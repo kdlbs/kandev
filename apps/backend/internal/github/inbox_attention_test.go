@@ -35,6 +35,7 @@ func TestInboxAttentionDecisionTable(t *testing.T) {
 		{"manual merge", func(*TaskPR) {}, false, []string{"awaiting_manual_merge"}, true},
 		{"required review", func(p *TaskPR) { v := "REVIEW_REQUIRED"; p.InboxEvidence.ReviewPolicy.ReviewDecision = &v }, false, []string{"review_required"}, true},
 		{"requested review", func(p *TaskPR) { v := 1; p.InboxEvidence.Reviews.RequestedReviewCount = &v }, false, []string{"review_requested"}, true},
+		{"unresolved review threads", func(p *TaskPR) { v := 1; p.InboxEvidence.Threads.UnresolvedReviewThreads = &v }, false, []string{"unresolved_threads"}, true},
 		{"historical comment is not request", func(p *TaskPR) { p.PendingReviewCount = 12; p.ReviewState = "pending" }, false, []string{"awaiting_manual_merge"}, true},
 		{"changes and check failure", func(p *TaskPR) {
 			v := "CHANGES_REQUESTED"
@@ -119,7 +120,7 @@ func TestInboxAttentionStaleWorkflowNoneQualifiesManualMerge(t *testing.T) {
 	for _, aged := range []bool{false, true} {
 		pr := inboxTestPR(now)
 		if aged {
-			pr.WorkflowAttention.ObservedAt = now.Add(-2 * PRSyncFreshnessWindow)
+			pr.WorkflowAttention.ObservedAt = now.Add(-2 * inboxEvidenceFreshnessWindow)
 		} else {
 			pr.WorkflowAttention.Stale = true
 		}

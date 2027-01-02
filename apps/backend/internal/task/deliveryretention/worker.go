@@ -86,6 +86,7 @@ type Snapshot struct {
 	DiscoveryBatches         int
 	BusyBatches              int
 	DeadlineBatches          int
+	AdaptedBatches           int
 	FailedBatches            int
 	Candidates               int
 	ProtectedCandidates      int
@@ -353,7 +354,9 @@ func (w *Worker) runPassBatch(ctx context.Context, phase string, remaining time.
 		reason := classifyError(err)
 		snapshot.FailureReason = reason
 		snapshot.FailureSource = failureSource(err)
-		w.recordBatchFailure(ctx, phase, reason, err)
+		if w.recordBatchFailure(ctx, phase, reason, err) {
+			snapshot.AdaptedBatches++
+		}
 		if reason != failureDeadline {
 			errorsTotal.Add(reason, 1)
 		}
@@ -579,8 +582,10 @@ func (w *Worker) report(snapshot Snapshot) {
 		if snapshot.FailureSource != "" {
 			fields = append(fields, zap.String("source", snapshot.FailureSource))
 		}
-		w.opts.Logger.Warn("agent_delivery.retention.snapshot", fields...)
-		return
+		if snapshot.AdaptedBatches < snapshot.FailedBatches {
+			w.opts.Logger.Warn("agent_delivery.retention.snapshot", fields...)
+			return
+		}
 	}
 	w.opts.Logger.Info("agent_delivery.retention.snapshot", fields...)
 }

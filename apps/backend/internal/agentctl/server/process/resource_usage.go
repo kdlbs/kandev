@@ -23,7 +23,11 @@ func (m *Manager) ReadResourceTree(
 	defer m.resourceProofs.Unlock()
 	before := liveIdentity(m.agentProcessIdentity.Load())
 	if before == nil {
-		return metrics.ResourceTreeCounters{}, probe.ErrResourceCountersUnavailable
+		// A running agent without a verified identity cannot be measured.
+		if status, _ := m.status.Load().(Status); status == StatusRunning {
+			return metrics.ResourceTreeCounters{}, probe.ErrResourceCountersUnavailable
+		}
+		return metrics.ResourceTreeCounters{}, probe.ErrResourceAgentNotRunning
 	}
 	generation := m.ProcessGeneration()
 	if m.resourceProofs.generation != generation || m.resourceProofs.foreign == nil {
@@ -61,7 +65,10 @@ func (m *Manager) ReadResourceTree(
 	labelResourceWorkloads(result.Processes, req.Candidates)
 	if req.Commands {
 		for i := range result.Processes {
-			result.Processes[i].Command = resourceCommand(result.Processes[i].Args)
+			args := result.Processes[i].Args
+			result.Processes[i].Command = resourceCommand(args)
+			result.Processes[i].Program = resourceProgram(args)
+			result.Processes[i].Arguments = resourceArguments(args)
 		}
 	}
 	return result, nil

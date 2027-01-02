@@ -67,6 +67,8 @@ Gate provider features on capabilities or live evidence. Use a minimum version
 only when no signal exists, and never an exact release list. Pins move often,
 so an exact list silently turns a feature off.
 
+For the scope of ACP fixes, read [provider-neutral ACP fixes](ADAPTERS.md#provider-neutral-acp-fixes).
+
 ## Built-in MCP package delivery
 
 See [MCP delivery](MCP_DELIVERY.md) for the configure record, helper capability,

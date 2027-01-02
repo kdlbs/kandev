@@ -63,7 +63,7 @@ CGO_ENABLED=1 go test -tags fts5 ./internal/agent/runtime/lifecycle -run TestNam
 
 Use temporary databases and directories, `httptest`, fake clocks/providers, and existing fixtures. Test validation and state transitions at the service layer, malformed transport input at handlers, and retry/cancellation/status at background boundaries.
 
-A persistence change needs fresh-schema, replay, and representative old-row coverage. PostgreSQL tests read `KANDEV_TEST_POSTGRES_DSN`; CI starts PostgreSQL 16 and gives tests isolated schemas. Run that path when SQL, rebinding, migrations, or backend startup changes.
+A persistence change needs fresh-schema, replay, and representative old-row coverage. PostgreSQL tests read `KANDEV_TEST_POSTGRES_DSN`; CI starts PostgreSQL 16 and gives tests isolated schemas. Run that path when SQL, rebinding, migrations, or backend startup changes. The PostgreSQL 16 jobs run only tests whose source can reach that variable or whose name contains `Postgres`; in the listed packages, read it directly or through `internal/testutil` rather than building the name at run time.
 
 ## Web and CLI tests
 
@@ -119,6 +119,8 @@ Projects in `apps/web/e2e/playwright.config.ts` are:
 | `containers` | Real Docker executor and Docker-hosted SSH target; selectable directly and skipped without Docker |
 
 The root `make test-e2e` target runs the managed runner once per declared project (`dynamic-routing`, `dynamic-routing-mobile`, `auth`, `chromium`, `mobile-chrome`, `containers`), so it covers the same projects Playwright would run unscoped. The managed `pnpm e2e:run` command defaults to `chromium`; select another project explicitly.
+
+Full review runs skip some mobile specs only when a pull request includes a non-test backend Go change and every changed path is backend, plugin SDK, documentation or release-note content. A mobile spec is skipped only when the run schedules its desktop twin, the same file name without `mobile-`. Runs on `main` keep all of them.
 
 Run container-backed cases explicitly:
 

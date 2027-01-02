@@ -140,6 +140,8 @@ test("removes only stopped Kandev-labeled containers and gates daemon-wide clean
     await openStorageRule(testPage, "docker");
     await expect(testPage.getByTestId("storage-docker-build-cache")).toBeDisabled();
     await submitStorageReviewFor(testPage, ["kandev_containers"]);
+    await testPage.getByTestId("storage-review-close").click();
+    await expect(testPage.getByTestId("storage-review-result")).toBeHidden();
     await expect.poll(() => dockerInspectExists(managed)).toBe(false);
     expect(dockerInspectExists(active)).toBe(true);
     expect(dockerInspectExists(unrelated)).toBe(true);

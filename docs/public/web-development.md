@@ -102,6 +102,8 @@ pnpm --dir apps/web run i18n:sweep lib/i18n
 
 `i18n:check` is a CI gate for catalog parity, placeholders, untranslated values, plurals, module-scope `t()`, `<Trans>` indices, punctuation, and non-JSX copy. `i18n:ratchet` gates added and changed code in pre-commit and CI. The separate parity and sweep commands are advisory reports: findings do not fail them, though unreadable or malformed input can. They do not relax the catalog gate.
 
+The parity report counts English keys and accepts extra plural forms used by the target language. When preparing a Russian catalog, run `i18n:check` to verify that each English pair has `_one`, `_few`, `_many` and `_other`.
+
 The JSX lint rule cannot inspect every copy position, including SCREAMING_CASE config tables. The non-JSX check scans the web tree by exclusion and covers those positions; use the pseudo-locale (**Settings > General > Appearance** in development builds) for a visual completeness check too. Shared `@kandev/ui` primitives cannot import the app's i18n runtime, so their accessibility labels are localized at the call site. Full guide: [`docs/i18n.md`](../i18n.md).
 
 ## Security, accessibility, and responsiveness

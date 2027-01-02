@@ -21,8 +21,7 @@ import {
   defaultCoordinatorsState,
   defaultSystemState,
   defaultReviewState,
-  defaultNeedsYouInboxState,
-  defaultFailedInboxState,
+  defaultInboxState,
   defaultPreviewFeedbackState,
   defaultInboxHistoryState,
   defaultAgentProjectsState,
@@ -90,9 +89,8 @@ export const defaultState = {
   taskPlans: defaultSessionState.taskPlans,
   walkthroughs: defaultSessionState.walkthroughs,
   taskReview: defaultReviewState.taskReview,
-  needsYouInbox: defaultNeedsYouInboxState.needsYouInbox,
+  inbox: defaultInboxState.inbox,
   prAttention: defaultPRAttentionState.prAttention,
-  failedInbox: defaultFailedInboxState.failedInbox,
   previewFeedback: defaultPreviewFeedbackState.previewFeedback,
   inboxHistory: defaultInboxHistoryState.inboxHistory,
   queue: defaultSessionState.queue,
@@ -324,6 +322,26 @@ function mergeAgentReviewArtifacts(initialState: HydrationState) {
   };
 }
 
+/** Merge Inbox rows and request generations without sharing mutable defaults. */
+function mergeInboxState(initialState: HydrationState): DefaultState["inbox"] {
+  return {
+    ...defaultState.inbox,
+    ...initialState.inbox,
+    byWorkspaceId: {
+      ...defaultState.inbox.byWorkspaceId,
+      ...initialState.inbox?.byWorkspaceId,
+    },
+    generationByWorkspaceId: {
+      ...defaultState.inbox.generationByWorkspaceId,
+      ...initialState.inbox?.generationByWorkspaceId,
+    },
+    hiddenGenerationByWorkspaceId: {
+      ...defaultState.inbox.hiddenGenerationByWorkspaceId,
+      ...initialState.inbox?.hiddenGenerationByWorkspaceId,
+    },
+  };
+}
+
 /** Merges the latest-prompt projection and resets its client-only authority. */
 function mergePromptHistoryState(initialState: HydrationState) {
   return {
@@ -549,16 +567,8 @@ export function mergeInitialState(initialState?: HydrationState): DefaultState {
     },
     office: { ...defaultState.office, ...initialState.office },
     agentProjects: mergeAgentProjectsState(initialState.agentProjects, defaultState.agentProjects),
-    needsYouInbox: { ...defaultState.needsYouInbox, ...initialState.needsYouInbox },
+    inbox: mergeInboxState(initialState),
     prAttention: { ...defaultState.prAttention, ...initialState.prAttention },
-    failedInbox: {
-      ...defaultState.failedInbox,
-      ...initialState.failedInbox,
-      readRevisionByWorkspaceId: {
-        ...defaultState.failedInbox.readRevisionByWorkspaceId,
-        ...initialState.failedInbox?.readRevisionByWorkspaceId,
-      },
-    },
     inboxHistory: { ...defaultState.inboxHistory, ...initialState.inboxHistory },
     environmentSetup: {
       tasksByWorkspaceId: {

@@ -140,12 +140,12 @@ describe("SessionResources", () => {
     render(<SessionResources sessionId="s1" detailActive />);
     await flushDemand();
     expect(send.mock.lastCall?.[0].detail_session_ids).toEqual([]);
-    expect(screen.queryByText("go test ./...")).toBeNull();
+    expect(screen.queryByTitle("go test ./...")).toBeNull();
 
     fireEvent.click(screen.getByTestId(CONTROL));
     await flushDemand();
     expect(send.mock.lastCall?.[0].detail_session_ids).toEqual(["s1"]);
-    expect(screen.getByText("go test ./...")).toBeTruthy();
+    expect(screen.getByTitle("go test ./...")).toBeTruthy();
   });
 
   // @covers AC-PLATFORM-RESOURCES-003.6
@@ -220,7 +220,8 @@ describe("SessionResources", () => {
     expect(screen.getByTestId(DETAILS)).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Open Task Manager" })).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Processes" })).toBeNull();
-    const command = screen.getByText("node_modules/.bin/vitest run --pool=forks --project=web");
+    const command = screen.getByTitle("node_modules/.bin/vitest run --pool=forks --project=web");
+    expect(command.textContent).toBe("vitest run --pool=forks --project=web");
     expect(command.className).toContain("truncate");
     expect(command.className).not.toContain("break-all");
     view.unmount();

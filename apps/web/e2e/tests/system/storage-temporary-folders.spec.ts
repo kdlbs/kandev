@@ -126,6 +126,16 @@ test.describe("System temporary folders", () => {
     await expect(resource).not.toContainText("context deadline exceeded");
     await expect(resource).toContainText(fixture.root);
     await expect(resource).toContainText("One fixture entry was skipped.");
+    await resource
+      .getByTestId("storage-resource-system-temporary-technical-details-trigger")
+      .click();
+    await expect
+      .poll(() =>
+        resource
+          .locator("[data-slot='accordion-content']")
+          .evaluate((content) => content.scrollHeight - content.clientHeight),
+      )
+      .toBe(0);
     await prCapture.screenshot("system-temporary-partial", {
       caption: "Desktop storage explains a partial system temporary measurement",
     });
@@ -149,8 +159,10 @@ test.describe("System temporary folders", () => {
     await expect(temporaryTrigger).toBeVisible();
     await temporaryTrigger.click();
     const entries = testPage.getByTestId("storage-temporary-entries");
+    const resource = testPage.getByTestId("storage-resource-system-temporary");
+    await expect(resource).toContainText("2 folders need permission. Their size is not included.");
     await expect(entries).toContainText("build-output");
-    await expect(entries).toContainText("900,000,000 B");
+    await expect(entries).toContainText("858.3 MB");
     await expect(entries).toContainText("Not tracked by Kandev");
     await expect(entries).toContainText("active-profile");
     await expect(entries).toContainText("Ownership unknown");
@@ -218,6 +230,9 @@ test.describe("System temporary folders", () => {
       caption: "Desktop storage reviews registered artifact cleanup before quarantine",
     });
     await confirmStorageReview(testPage);
-    await expect(testPage.getByTestId("storage-review-dialog")).toBeHidden({ timeout: 30_000 });
+    const result = testPage
+      .getByTestId("storage-review-dialog")
+      .getByTestId("storage-review-result");
+    await expect(result).toHaveAttribute("data-status", "unavailable", { timeout: 30_000 });
   });
 });

@@ -471,6 +471,22 @@ export function storageSelection<T extends { file: string; project: string }>(
   return selected;
 }
 
+// The planner and the catalog snapshot must agree, so shard and report jobs
+// that read the snapshot expect exactly the cases that were scheduled.
+// A mobile case is dropped only when its desktop twin is scheduled. Some areas,
+// such as auth, run in CI through their mobile specs alone.
+export function platformCases<T extends { project: string; file: string }>(
+  cases: T[],
+  mobile?: string,
+): T[] {
+  if (mobile !== "skip") return cases;
+  const isMobile = (entry: T) => entry.project.includes("mobile");
+  const desktop = new Set(cases.filter((entry) => !isMobile(entry)).map((entry) => entry.file));
+  return cases.filter(
+    (entry) => !isMobile(entry) || !desktop.has(entry.file.replace(/(^|\/)mobile-/, "$1")),
+  );
+}
+
 export function executionCatalog<T extends { file: string; project: string }>(all: T[]): T[] {
   const selection = process.env.KANDEV_E2E_SELECTION;
   if (!selection) return all;
@@ -486,8 +502,9 @@ function runCli(): void {
   const outputDir = path.resolve(args["output-dir"] ?? path.join(webRoot, "e2e", "manifests"));
   const profile = args.profile ? readTimingProfile(path.resolve(args.profile)) : undefined;
   const generatedAt = args.generated ?? new Date().toISOString();
-  const all = discoverTestCatalog(webRoot, "normal");
-  const allContainers = discoverTestCatalog(webRoot, "containers");
+  const cases = platformCases(discoverNativeCases(webRoot), process.env.KANDEV_E2E_MOBILE);
+  const all = catalogUnitsFromCases(webRoot, "normal", cases);
+  const allContainers = catalogUnitsFromCases(webRoot, "containers", cases);
   const impact = JSON.parse(process.env.KANDEV_CI_IMPACT || '{"mode":"full"}');
   let normalCatalog = all;
   let containerCatalog = allContainers;
@@ -533,7 +550,7 @@ function runCli(): void {
   validateShardManifest(normal, normalCatalog);
   validateShardManifest(containers, containerCatalog);
   if (process.env.GITHUB_ACTIONS === "true") {
-    writeCatalogSnapshot(path.join(outputDir, "native-catalog.json"), webRoot);
+    writeCatalogSnapshot(path.join(outputDir, "native-catalog.json"), webRoot, cases);
   }
   writePlans(outputDir, [normal, containers]);
   console.log(

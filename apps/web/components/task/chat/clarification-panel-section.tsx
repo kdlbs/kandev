@@ -12,7 +12,10 @@ import {
   type ClarificationReservation,
 } from "@/hooks/use-resizable-clarification-overlay";
 import type { ClarificationRequestMetadata, Message } from "@/lib/types/http";
-import type { ClarificationOutcome } from "@/hooks/domains/session/use-clarification-group";
+import type {
+  ClarificationGroupApi,
+  ClarificationOutcome,
+} from "@/hooks/domains/session/use-clarification-group";
 import type {
   LateClarificationSnapshot,
   LateClarificationState,
@@ -44,6 +47,8 @@ type ClarificationPanelSectionProps = {
   onOutcome?: (outcome: ClarificationOutcome) => void;
   onLateAnswer?: (snapshot: LateClarificationSnapshot) => Promise<MessageAdmissionOutcome>;
   lateAnswerState?: LateClarificationState;
+  clarificationGroup?: ClarificationGroupApi;
+  mode?: "active" | "late";
 };
 function pendingIdFromMessages(messages: readonly Message[] | null | undefined): string | null {
   const first = messages?.[0];
@@ -87,6 +92,8 @@ export function ClarificationPanelSection({
   onOutcome,
   onLateAnswer,
   lateAnswerState,
+  clarificationGroup,
+  mode,
 }: ClarificationPanelSectionProps) {
   const { t } = useTranslation();
   const disclosure = useComposerDisclosureContext();
@@ -149,6 +156,8 @@ export function ClarificationPanelSection({
       onOutcome={onOutcome}
       onLateAnswer={onLateAnswer}
       lateAnswerState={lateAnswerState}
+      clarificationGroup={clarificationGroup}
+      mode={mode}
       onResolved={onResolved}
       onToggleCollapse={() => setCollapsed((current) => !current)}
       questionCount={questionCount}
@@ -176,6 +185,8 @@ type ClarificationPanelContentProps = {
   onOutcome?: (outcome: ClarificationOutcome) => void;
   onLateAnswer?: (snapshot: LateClarificationSnapshot) => Promise<MessageAdmissionOutcome>;
   lateAnswerState?: LateClarificationState;
+  clarificationGroup?: ClarificationGroupApi;
+  mode?: "active" | "late";
   onResolved: () => void;
   onToggleCollapse: () => void;
   onToggleSize: () => void;
@@ -264,6 +275,8 @@ function ClarificationPanelContent({
   onOutcome,
   onLateAnswer,
   lateAnswerState,
+  clarificationGroup,
+  mode,
   onResolved,
   onToggleCollapse,
   onToggleSize,
@@ -315,6 +328,8 @@ function ClarificationPanelContent({
             onOutcome={onOutcome}
             onLateAnswer={onLateAnswer}
             lateAnswerState={lateAnswerState}
+            clarificationGroup={clarificationGroup}
+            mode={mode}
             shortcutScopeRef={shortcutScopeRef}
             keyboardShortcutsEnabled={!collapsed}
             previewsEnabled={!collapsed}

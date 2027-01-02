@@ -8,6 +8,9 @@ package instructionrefs
 
 import "regexp"
 
+// SpritesRuntimeBase is the shared on-sprite root for runtime instructions.
+const SpritesRuntimeBase = "/usr/local/libexec/kandev/runtime"
+
 // relativeMdRef matches `./<filename>.md` where filename is a single
 // path component (no slashes). Group 1 is the leading boundary
 // character (start-of-string or a non-path char), group 2 is the

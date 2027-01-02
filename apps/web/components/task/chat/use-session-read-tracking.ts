@@ -1,10 +1,17 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useTaskRouteSessionHydrated } from "@/components/task/task-route-session-hydration";
 import { markSessionRead } from "@/lib/api/domains/session-api";
 import { createDebugLogger } from "@/lib/debug/log";
+import { useFeature } from "@/hooks/domains/features/use-feature";
 
 const readTrackingDebug = createDebugLogger("messages:read-tracking");
 
@@ -185,8 +192,8 @@ function useReadTrackingEffects(params: {
  *   prevents a host where isVisible is true from its first render (such as
  *   mobile) from treating an unloaded session as a real empty cursor.
  *
- * Read tracking runs while either the "New" divider or the unread task dot
- * setting is on, because both read the same persisted cursor.
+ * Read tracking runs while either visible unread setting or the Inbox feature
+ * is on, because all three share the same persisted cursor.
  *
  * Returns the render-item key (see hooks/use-processed-messages.ts's
  * findUnreadDividerItemId) the "New" divider should render immediately
@@ -204,9 +211,11 @@ export function useSessionReadTracking(
   const trackedVisible = isVisible && routeSessionHydrated && pageVisible;
   const updateSessionReadCursor = useAppStore((state) => state.updateSessionReadCursor);
   const unreadDividerEnabled = useAppStore((state) => state.userSettings.unreadDivider);
+  const inboxEnabled = useFeature("needsYouInbox");
   const readTrackingEnabled = useAppStore(
     (state) => state.userSettings.unreadDivider || state.userSettings.unreadTaskDot,
   );
+  const shouldTrackRead = readTrackingEnabled || inboxEnabled;
   // Reactive (not store.getState()) so a session that hasn't loaded into the
   // store yet at mount — e.g. mobile, where isVisible defaults to true from
   // the very first render (see TaskChatPanelProps), unlike the dockview host
@@ -223,17 +232,16 @@ export function useSessionReadTracking(
   // immutable so live messages cannot create a new boundary mid-visit.
   const [visit, setVisit] = useState<Visit | null>(null);
 
-  if (readTrackingEnabled && trackedVisible && sessionId && sessionLoaded) {
-    if (visit?.sessionId !== sessionId) {
-      const priorCursor =
-        store.getState().taskSessions.items[sessionId]?.last_read_message_id ?? null;
-      const initialMessagesReady = !initialMessagesLoading;
-      setVisit({ sessionId, priorCursor, initialMessagesReady });
-      setAnchor(initialMessagesReady ? visitAnchor(sessionId, priorCursor, latestMessageId) : null);
-    } else if (!visit.initialMessagesReady && !initialMessagesLoading) {
-      setVisit({ ...visit, initialMessagesReady: true });
-      setAnchor(visitAnchor(sessionId, visit.priorCursor, latestMessageId));
-    }
+  if (shouldTrackRead && trackedVisible && sessionId && sessionLoaded) {
+    captureVisibleVisit({
+      sessionId,
+      visit,
+      initialMessagesLoading,
+      latestMessageId,
+      store,
+      setVisit,
+      setAnchor,
+    });
   }
 
   // The *hide* transition is debounced rather than immediate: Dockview
@@ -243,7 +251,7 @@ export function useSessionReadTracking(
   // two even though the user never actually left.
   useEffect(() => {
     if (visit === null) return;
-    if (!readTrackingEnabled) {
+    if (!shouldTrackRead) {
       setVisit(null);
       setAnchor(null);
       return;
@@ -254,17 +262,47 @@ export function useSessionReadTracking(
       setAnchor(null);
     }, 300);
     return () => clearTimeout(timer);
-  }, [trackedVisible, readTrackingEnabled, visit]);
+  }, [trackedVisible, shouldTrackRead, visit]);
 
   useReadTrackingEffects({
     sessionId,
     isVisible: trackedVisible,
     latestMessageId,
-    readTrackingEnabled,
+    readTrackingEnabled: shouldTrackRead,
     visit,
     store,
     updateSessionReadCursor,
   });
 
   return visibleAnchor(unreadDividerEnabled, trackedVisible, anchor, sessionId);
+}
+
+function captureVisibleVisit({
+  sessionId,
+  visit,
+  initialMessagesLoading,
+  latestMessageId,
+  store,
+  setVisit,
+  setAnchor,
+}: {
+  sessionId: string;
+  visit: Visit | null;
+  initialMessagesLoading: boolean;
+  latestMessageId: string | null;
+  store: ReturnType<typeof useAppStoreApi>;
+  setVisit: Dispatch<SetStateAction<Visit | null>>;
+  setAnchor: Dispatch<SetStateAction<Anchor | null>>;
+}) {
+  if (visit?.sessionId !== sessionId) {
+    const priorCursor =
+      store.getState().taskSessions.items[sessionId]?.last_read_message_id ?? null;
+    const initialMessagesReady = !initialMessagesLoading;
+    setVisit({ sessionId, priorCursor, initialMessagesReady });
+    setAnchor(initialMessagesReady ? visitAnchor(sessionId, priorCursor, latestMessageId) : null);
+    return;
+  }
+  if (visit.initialMessagesReady || initialMessagesLoading) return;
+  setVisit({ ...visit, initialMessagesReady: true });
+  setAnchor(visitAnchor(sessionId, visit.priorCursor, latestMessageId));
 }

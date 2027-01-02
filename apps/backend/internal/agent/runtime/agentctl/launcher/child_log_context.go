@@ -3,6 +3,7 @@ package launcher
 import (
 	"encoding/json"
 	"math"
+	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -25,6 +26,7 @@ type childLogRecordFields struct {
 	State         json.RawMessage `json:"state,omitempty"`
 	ErrorClass    json.RawMessage `json:"error_class,omitempty"`
 	Reason        json.RawMessage `json:"reason,omitempty"`
+	Evidence      json.RawMessage `json:"evidence,omitempty"`
 	Operation     json.RawMessage `json:"operation,omitempty"`
 	Trigger       json.RawMessage `json:"trigger,omitempty"`
 	Runtime       json.RawMessage `json:"runtime,omitempty"`
@@ -35,6 +37,12 @@ type childLogRecordFields struct {
 	Generation    json.RawMessage `json:"process_generation,omitempty"`
 	RetainedBytes json.RawMessage `json:"retained_bytes,omitempty"`
 	LimitBytes    json.RawMessage `json:"limit_bytes,omitempty"`
+	Method        json.RawMessage `json:"method,omitempty"`
+	Route         json.RawMessage `json:"route,omitempty"`
+	Status        json.RawMessage `json:"status,omitempty"`
+	DurationMS    json.RawMessage `json:"duration_ms,omitempty"`
+	TurnRunning   json.RawMessage `json:"turn_running,omitempty"`
+	RecordPresent json.RawMessage `json:"record_present,omitempty"`
 }
 
 const childLogComponentField = "component"
@@ -50,6 +58,7 @@ var childLogRecordFieldTargets = map[string]func(*childLogRecordFields) *json.Ra
 	"state":                func(f *childLogRecordFields) *json.RawMessage { return &f.State },
 	"error_class":          func(f *childLogRecordFields) *json.RawMessage { return &f.ErrorClass },
 	"reason":               func(f *childLogRecordFields) *json.RawMessage { return &f.Reason },
+	"evidence":             func(f *childLogRecordFields) *json.RawMessage { return &f.Evidence },
 	"operation":            func(f *childLogRecordFields) *json.RawMessage { return &f.Operation },
 	"trigger":              func(f *childLogRecordFields) *json.RawMessage { return &f.Trigger },
 	"runtime":              func(f *childLogRecordFields) *json.RawMessage { return &f.Runtime },
@@ -60,6 +69,12 @@ var childLogRecordFieldTargets = map[string]func(*childLogRecordFields) *json.Ra
 	"process_generation":   func(f *childLogRecordFields) *json.RawMessage { return &f.Generation },
 	"retained_bytes":       func(f *childLogRecordFields) *json.RawMessage { return &f.RetainedBytes },
 	"limit_bytes":          func(f *childLogRecordFields) *json.RawMessage { return &f.LimitBytes },
+	"method":               func(f *childLogRecordFields) *json.RawMessage { return &f.Method },
+	"route":                func(f *childLogRecordFields) *json.RawMessage { return &f.Route },
+	"status":               func(f *childLogRecordFields) *json.RawMessage { return &f.Status },
+	"duration_ms":          func(f *childLogRecordFields) *json.RawMessage { return &f.DurationMS },
+	"turn_running":         func(f *childLogRecordFields) *json.RawMessage { return &f.TurnRunning },
+	"record_present":       func(f *childLogRecordFields) *json.RawMessage { return &f.RecordPresent },
 }
 
 func (f *childLogRecordFields) set(key string, raw json.RawMessage) {
@@ -151,17 +166,24 @@ var childLogErrorClasses = stringSet(
 )
 
 var childLogReasons = func() map[string]struct{} {
-	reasons := make(map[string]struct{}, len(childLogErrorClasses)+1)
+	reasons := make(map[string]struct{}, len(childLogErrorClasses)+3)
 	for reason := range childLogErrorClasses {
 		reasons[reason] = struct{}{}
 	}
 	reasons["event_too_large"] = struct{}{}
+	reasons["budget_exhausted"] = struct{}{}
+	reasons["budget_cancel_failed"] = struct{}{}
 	return reasons
 }()
 
 var childLogOperations = stringSet(
 	"read_directory", "read_file", "stat", "git_inspection", "submodule_discovery",
 	"agent_configure", "agent_probe",
+)
+
+var childLogEvidence = stringSet(
+	"superseded", "incomplete", "environment", "comparison_target", "workspace_root",
+	"head", "index", "refs", "files",
 )
 
 var childLogTriggers = stringSet("manual_refresh", "user_select", "turn_complete", "startup_grace", "poll")
@@ -171,6 +193,12 @@ var childLogProcessReasons = stringSet("mise_config_untrusted", "unclassified")
 var childLogExitDispositions = stringSet(
 	"ordinary_exit", "intentional_stop", "signal_exit", "unknown",
 )
+
+var childLogHTTPMethods = stringSet("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+
+// childLogRoutePattern accepts a router template such as
+// /api/v1/instances/:id/reclaim. It admits no query, escape, or whitespace.
+var childLogRoutePattern = regexp.MustCompile(`^/$|^(/[A-Za-z0-9_-]+|/[:*][A-Za-z][A-Za-z0-9_]*)+/?$`)
 
 var childLogContextValidators = map[string]func(json.RawMessage) bool{
 	childLogComponentField: childLogAllowedString(childLogComponents, 64),
@@ -183,6 +211,7 @@ var childLogContextValidators = map[string]func(json.RawMessage) bool{
 	"state":                childLogAllowedString(childLogStates, 32),
 	"error_class":          childLogAllowedString(childLogErrorClasses, 40),
 	"reason":               childLogAllowedString(childLogReasons, 40),
+	"evidence":             childLogAllowedString(childLogEvidence, 32),
 	"operation":            childLogAllowedString(childLogOperations, 32),
 	"trigger":              childLogAllowedString(childLogTriggers, 32),
 	"runtime":              childLogAllowedString(stringSet("desktop", "server"), 16),
@@ -193,6 +222,12 @@ var childLogContextValidators = map[string]func(json.RawMessage) bool{
 	"process_generation":   childLogInteger(1, math.MaxInt64),
 	"retained_bytes":       childLogInteger(0, math.MaxInt64),
 	"limit_bytes":          childLogInteger(0, math.MaxInt64),
+	"method":               childLogAllowedString(childLogHTTPMethods, 8),
+	"route":                childLogRouteTemplate,
+	"status":               childLogInteger(100, 599),
+	"duration_ms":          childLogInteger(0, math.MaxInt64),
+	"turn_running":         childLogBoolean,
+	"record_present":       childLogBoolean,
 }
 
 func stringSet(values ...string) map[string]struct{} {
@@ -212,6 +247,16 @@ func childLogAllowedString(allowed map[string]struct{}, maxBytes int) func(json.
 		_, allowedValue := allowed[value]
 		return allowedValue
 	}
+}
+
+func childLogRouteTemplate(raw json.RawMessage) bool {
+	value, ok := childJSONString(raw)
+	return ok && len(value) <= 128 && childLogRoutePattern.MatchString(value)
+}
+
+func childLogBoolean(raw json.RawMessage) bool {
+	var value *bool
+	return json.Unmarshal(raw, &value) == nil && value != nil
 }
 
 func childLogUUID(raw json.RawMessage) bool {

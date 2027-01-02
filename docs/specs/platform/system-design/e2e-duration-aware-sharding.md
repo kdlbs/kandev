@@ -92,7 +92,7 @@ No unsafe-parallelism override participates in this CI decision.
 
 Sum the selected project costs for each file, sort files by descending cost
 with a lexical tie-break, and assign each whole file to the lightest local
-partition. Every original project/file identity must occur exactly once.
+partition. Every scheduled project/file identity must occur exactly once. [Mobile E2E selection](ci-mobile-e2e-selection.md) can remove duplicated mobile identities from a pull-request schedule.
 The global manifest and its twenty-eight/six parent metadata identities remain
 authoritative; local partitions are execution details, not new runner jobs.
 Serial groups, project-specific backend options, retries and timeouts retain

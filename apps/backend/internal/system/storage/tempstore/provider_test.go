@@ -235,11 +235,11 @@ func TestAnalyzeTemporaryRefreshesNestedMountBoundaryBetweenScans(t *testing.T) 
 	if err != nil {
 		t.Fatalf("second Analyze: %v", err)
 	}
-	if second.Status != StatusPartial || second.SizeBytes == nil || *second.SizeBytes != int64(len("parent")) {
-		t.Fatalf("second analysis = %#v, want parent-only partial footprint", second)
+	if second.Status != StatusMeasured || second.SizeBytes == nil || *second.SizeBytes != int64(len("parent")) {
+		t.Fatalf("second analysis = %#v, want measured parent-only footprint", second)
 	}
-	if len(second.Roots) != 1 || second.Roots[0].SkippedCount != 1 {
-		t.Fatalf("second roots = %#v, want one skipped nested mount", second.Roots)
+	if len(second.Roots) != 1 || second.Roots[0].SkippedCount != 0 || second.Roots[0].ExcludedCount != 1 {
+		t.Fatalf("second roots = %#v, want one excluded nested mount", second.Roots)
 	}
 }
 
@@ -294,6 +294,78 @@ func TestAnalyzeTemporaryReportsPartialAndUnavailableWithoutZeroingBytes(t *test
 	}
 	if analysis.Roots[1].Status != StatusUnavailable || analysis.Roots[1].SizeBytes != nil {
 		t.Fatalf("unavailable root = %#v, want no size", analysis.Roots[1])
+	}
+}
+
+func TestAnalyzeGroupsReadIssuesAndReportsExcludedEntries(t *testing.T) {
+	root := t.TempDir()
+	provider := NewProvider(Config{
+		GOOS:   "linux",
+		Mounts: testMountReader{},
+		RootResolver: func(context.Context) ([]RootCandidate, error) {
+			return []RootCandidate{{RequestedPath: root}}, nil
+		},
+		Scanner: testScanner{measure: func(
+			_ context.Context,
+			_ []filescan.Root,
+			options filescan.MeasureOptions,
+			_ func(filescan.Progress),
+		) []filescan.Result {
+			if !options.IgnoreMissingEntries || !options.CountExcluded || !options.TolerateEntryErrors {
+				t.Fatalf("scan options = %#v, want tolerant missing entries and excluded counts", options)
+			}
+			return []filescan.Result{{
+				Bytes: 64, Partial: true, SkippedCount: 11, ExcludedCount: 14,
+				Issues: []filescan.Issue{
+					{Code: "permission_denied", Count: 11, SamplePaths: []string{"/tmp/denied-a", "/tmp/denied-b"}},
+					{Code: "read_failed", Count: 1, SamplePaths: []string{"/tmp/read-failed"}},
+				},
+			}}
+		}},
+	})
+
+	analysis, err := provider.Analyze(context.Background())
+	if err != nil {
+		t.Fatalf("Analyze: %v", err)
+	}
+	if analysis.Status != StatusPartial || analysis.SizeBytes == nil || *analysis.SizeBytes != 64 ||
+		analysis.ExcludedCount != 14 || len(analysis.Issues) != 2 {
+		t.Fatalf("analysis = %#v, want partial 64-byte result with excluded count and issues", analysis)
+	}
+	rootResult := analysis.Roots[0]
+	if rootResult.ExcludedCount != 14 || rootResult.SkippedCount != 11 || len(rootResult.Issues) != 2 {
+		t.Fatalf("root result = %#v, want separated counts and issue groups", rootResult)
+	}
+	if analysis.Issues[0].Code != "permission_denied" || analysis.Issues[0].Count != 11 ||
+		analysis.Issues[1].Code != "read_failed" || analysis.Issues[1].Count != 1 {
+		t.Fatalf("analysis issues = %#v, want complete grouped counts", analysis.Issues)
+	}
+}
+
+func TestAnalyzeDoesNotMarkIntentionallyExcludedEntriesPartial(t *testing.T) {
+	root := t.TempDir()
+	provider := NewProvider(Config{
+		GOOS:   "linux",
+		Mounts: testMountReader{},
+		RootResolver: func(context.Context) ([]RootCandidate, error) {
+			return []RootCandidate{{RequestedPath: root}}, nil
+		},
+		Scanner: testScanner{measure: func(
+			context.Context,
+			[]filescan.Root,
+			filescan.MeasureOptions,
+			func(filescan.Progress),
+		) []filescan.Result {
+			return []filescan.Result{{Bytes: 64, ExcludedCount: 14}}
+		}},
+	})
+
+	analysis, err := provider.Analyze(context.Background())
+	if err != nil {
+		t.Fatalf("Analyze: %v", err)
+	}
+	if analysis.Status != StatusMeasured || analysis.ExcludedCount != 14 || len(analysis.Issues) != 0 {
+		t.Fatalf("analysis = %#v, want measured result with 14 intentional exclusions", analysis)
 	}
 }
 

@@ -205,7 +205,7 @@ function ResourceRow({
           </span>
         </span>
       </AccordionTrigger>
-      <AccordionContent className="px-3">
+      <AccordionContent className="h-auto px-3">
         <p className="break-words text-muted-foreground">{resource.detail}</p>
         {resource.detailLines && resource.detailLines.length > 0 && (
           <div className="mt-2 space-y-1 text-xs text-muted-foreground">
@@ -217,6 +217,10 @@ function ResourceRow({
           </div>
         )}
         {resource.warning && <p className="mt-2 break-words text-amber-600">{resource.warning}</p>}
+        <ResourceTechnicalDetails
+          resource={resource}
+          label={t("system:storageHistoryTechnicalDetails")}
+        />
         {resource.id === SYSTEM_TEMPORARY_RESOURCE_ID && resource.systemTemporary && (
           <StorageTemporaryEntries
             roots={resource.systemTemporary.roots}
@@ -245,6 +249,36 @@ function ResourceRow({
         )}
       </AccordionContent>
     </AccordionItem>
+  );
+}
+
+function ResourceTechnicalDetails({
+  resource,
+  label,
+}: {
+  resource: StorageResource;
+  label: string;
+}) {
+  if (!resource.technicalDetails?.length) return null;
+  return (
+    <details
+      className="mt-2 text-xs"
+      data-testid={`storage-resource-${resource.id}-technical-details`}
+    >
+      <summary
+        className="min-h-11 cursor-pointer py-3 text-muted-foreground md:min-h-7 md:py-1 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:py-3"
+        data-testid={`storage-resource-${resource.id}-technical-details-trigger`}
+      >
+        {label}
+      </summary>
+      <div className="space-y-1 pb-1 text-muted-foreground">
+        {resource.technicalDetails.map((line, index) => (
+          <p key={`${resource.id}-technical-${index}`} className="break-all">
+            {line}
+          </p>
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -376,13 +410,11 @@ function AnalysisTotal({
 
 function StorageOverviewHeader({
   overview,
-  displaySummary,
   loading,
   error,
   total,
 }: {
   overview: StorageOverviewResponse;
-  displaySummary: StorageSummaryPartial;
   loading?: boolean;
   error?: string | null;
   total: ReturnType<typeof storageAnalysisTotal>;
@@ -399,11 +431,16 @@ function StorageOverviewHeader({
         <IconChartPie className="size-4" /> {t("system:storageAnalysisTitle")}
         {isLoading && <Spinner className="size-4" data-testid="storage-overview-spinner" />}
         {isAnalysisFailed && <Badge variant="outline">{t("system:storageAnalysisFailed")}</Badge>}
-        {displaySummary.docker?.available === false && (
+        {overview.capabilities.docker_available === false && (
           <Badge variant="outline">{t("system:storageDockerUnavailableBadge")}</Badge>
         )}
       </CardTitle>
       <CardDescription>{t("system:storageAnalysisDescription")}</CardDescription>
+      {overview.capabilities.docker_available === false && (
+        <p className="text-xs text-muted-foreground" data-testid="storage-docker-unavailable">
+          {t("system:storageDockerUnavailable")}
+        </p>
+      )}
       <p className="text-xs text-muted-foreground" data-testid="storage-analysis-scope">
         {t("system:storageAnalysisScope")}
       </p>
@@ -511,13 +548,7 @@ export function StorageOverviewCard({
   const total = storageAnalysisTotal(displaySummary);
   return (
     <Card className="min-w-0" data-testid="storage-overview-card">
-      <StorageOverviewHeader
-        overview={overview}
-        displaySummary={displaySummary}
-        loading={loading}
-        error={error}
-        total={total}
-      />
+      <StorageOverviewHeader overview={overview} loading={loading} error={error} total={total} />
       <StorageOverviewResources
         resources={storageResources(t, overview)}
         focusTemporaryEntries={focusTemporaryEntries}

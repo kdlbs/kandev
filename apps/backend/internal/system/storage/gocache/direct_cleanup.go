@@ -51,6 +51,7 @@ type cacheRootHandle struct {
 	filesystem           string
 	descriptorFilesystem string
 	descriptorIdentity   func(*os.File) (string, error)
+	scanRestarts         int
 }
 
 func (h *cacheRootHandle) close() {

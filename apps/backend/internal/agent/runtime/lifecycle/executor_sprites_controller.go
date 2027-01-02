@@ -314,7 +314,7 @@ func (r *SpritesExecutor) recoverSpriteController(
 			if err != nil {
 				return err
 			}
-			_, err = r.runSpriteCommandCombinedEnv(ctx, token, sprite, backend, "sh", env, "-c", startCommand)
+			_, err = r.runSpriteLauncher(ctx, token, sprite, backend, req, env, []string{"sh", "-c", startCommand}, nil)
 			if r.logger != nil {
 				if err != nil {
 					r.logger.Warn("managed Sprite controller start failed",

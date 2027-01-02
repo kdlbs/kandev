@@ -2236,6 +2236,9 @@ func (m *Manager) publishLaunchPrepareCompleted(req *LaunchRequest, result *EnvP
 	if req.ACPSessionID != "" && !shouldPrepareEnvironment(req) && recorder.CurrentLen() == 0 {
 		return
 	}
+	if result != nil && !recorder.preparationStartedAt.IsZero() {
+		result.Duration = time.Since(recorder.preparationStartedAt)
+	}
 
 	steps := recorder.Steps()
 	if len(steps) == 0 && result != nil {

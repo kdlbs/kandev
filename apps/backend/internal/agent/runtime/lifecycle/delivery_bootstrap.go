@@ -37,9 +37,11 @@ func (e *AgentExecution) beginDeliveryStartupAttempt(ctx context.Context) *deliv
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	e.startupLifecycleMu.Lock()
+	defer e.startupLifecycleMu.Unlock()
 	attempt := &deliveryStartupAttempt{
 		ctx:               ctx,
-		startupGeneration: e.startupAttemptSnapshot(),
+		startupGeneration: e.startupAttemptGeneration,
 		negotiationDone:   make(chan struct{}),
 		nativeDone:        make(chan struct{}),
 	}
@@ -79,13 +81,27 @@ func (e *AgentExecution) deliveryStartupSnapshot() *deliveryStartupAttempt {
 
 // deliveryStreamStartupSnapshot returns one consistent startup generation and
 // attempt pair for a new connection. A replacement startup cannot split the
-// pair across the two reads.
+// pair across the two reads. A successful attempt stays recorded for queued
+// setup events after its generation retires, but it does not own a later
+// generation's stream; an unfinished older attempt still reports its own
+// generation so its connection is refused as superseded.
 func (e *AgentExecution) deliveryStreamStartupSnapshot() (uint64, *deliveryStartupAttempt) {
-	attempt := e.deliveryStartupSnapshot()
+	if e == nil {
+		return 0, nil
+	}
+	// The generation and stored attempt change under the same lock, so a
+	// replacement attempt can never be lost between the two reads.
+	e.startupLifecycleMu.Lock()
+	defer e.startupLifecycleMu.Unlock()
+	currentGeneration := e.startupAttemptGeneration
+	attempt := e.deliveryStartup.Load()
+	if attempt != nil && attempt.nativeSucceeded() && attempt.startupGeneration != currentGeneration {
+		return currentGeneration, nil
+	}
 	if attempt != nil {
 		return attempt.startupGeneration, attempt
 	}
-	return e.startupAttemptSnapshot(), nil
+	return currentGeneration, nil
 }
 
 func (a *deliveryStartupAttempt) finishNegotiation(err error) {

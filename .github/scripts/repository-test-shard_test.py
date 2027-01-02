@@ -79,6 +79,16 @@ class RepositoryShardTests(unittest.TestCase):
             with self.subTest(events=events), self.assertRaises(ValueError):
                 shard.validate_result(events, names)
 
+    def test_postgres_selection_narrows_to_this_package_and_rejects_drift(self):
+        names = ["TestAlpha", "TestBeta", "TestGamma", "TestSQLiteOnly"]
+        lines = "".join(f"{shard.PACKAGE} {name}\n" for name in names[:3])
+        lines += "github.com/kandev/kandev/internal/db TestElsewhere\n"
+        self.assertEqual(shard.postgres_subset(names, lines), names[:3])
+        for bad in ("", "github.com/kandev/kandev/internal/db TestElsewhere\n",
+                    lines + f"{shard.PACKAGE} TestRenamed\n"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                shard.postgres_subset(names, bad)
+
     def test_command_failure_cannot_be_hidden_by_existing_output(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(RuntimeError):

@@ -988,5 +988,11 @@
   "prepareScriptRowCustom": "カスタムスクリプト。エージェントの起動前に実行されます。",
   "cleanupScriptRowCustom": "カスタムスクリプト。セッション終了後に実行されます。",
   "prepareScriptRowUnset": "未設定。エージェントの起動前に実行されます。",
-  "cleanupScriptRowUnset": "未設定。セッション終了後に実行されます。"
+  "cleanupScriptRowUnset": "未設定。セッション終了後に実行されます。",
+  "spritesTestStepToken": "API トークンを取得",
+  "spritesTestStepList": "サンドボックスを一覧表示",
+  "spritesTestStepCreate": "一時サンドボックスを作成",
+  "spritesTestStepCommand": "コマンドを実行",
+  "spritesTestStepDelete": "一時サンドボックスを削除",
+  "spritesTestStepUnknown": "不明なテスト手順"
 }

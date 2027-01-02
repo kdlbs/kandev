@@ -27,7 +27,7 @@ func TestCleanupHotProtection(t *testing.T) {
 			usage:            diskCapacityFunc(metrics.DiskCapacity{TotalBytes: 1000, AvailableBytes: 500}, nil),
 			wantReclaimed:    0,
 			wantRemaining:    130,
-			wantPartial:      true,
+			wantPartial:      false,
 			wantHotProtected: true,
 		},
 		{
@@ -35,7 +35,7 @@ func TestCleanupHotProtection(t *testing.T) {
 			usage:            diskCapacityFunc(metrics.DiskCapacity{}, errors.New("capacity unavailable")),
 			wantReclaimed:    0,
 			wantRemaining:    130,
-			wantPartial:      true,
+			wantPartial:      false,
 			wantHotProtected: true,
 		},
 		{
@@ -82,11 +82,14 @@ func TestCleanupHotProtection(t *testing.T) {
 				if result.Reason != cleanupReasonTargetUnmet {
 					t.Fatalf("reason = %q, want %q", result.Reason, cleanupReasonTargetUnmet)
 				}
-				if !strings.Contains(strings.Join(result.Errors, ","), cleanupIssueHotProtected) {
-					t.Fatalf("errors = %#v, want %q", result.Errors, cleanupIssueHotProtected)
-				}
 			} else if err != nil || result.Partial {
 				t.Fatalf("cleanup = (%#v, %v), want clean completion", result, err)
+			}
+			if result.HotProtected != state.wantHotProtected {
+				t.Fatalf("hot protected = %v, want %v", result.HotProtected, state.wantHotProtected)
+			}
+			if state.wantHotProtected && (result.CanContinue == nil || *result.CanContinue) {
+				t.Fatalf("can continue = %v, want false when hot files are the only cause", result.CanContinue)
 			}
 			if result.ReclaimedBytes != state.wantReclaimed {
 				t.Fatalf("reclaimed bytes = %d, want %d", result.ReclaimedBytes, state.wantReclaimed)

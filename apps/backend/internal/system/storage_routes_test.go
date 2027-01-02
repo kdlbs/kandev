@@ -206,6 +206,10 @@ type fakeStorageMutations struct {
 	deleteErr  error
 }
 
+func (f *fakeStorageMutations) SaveDetectedGoCacheSettings(_ context.Context, settings storage.StorageMaintenanceSettings, _ string, _ storage.SaveConfirmations) (storage.StorageMaintenanceSettings, error) {
+	return settings, nil
+}
+
 func (f *fakeStorageMutations) AdoptGoCache(_ context.Context, _ string, _ string) (storage.StorageMaintenanceSettings, storage.Capabilities, error) {
 	return storage.DefaultSettings(), storage.Capabilities{}, nil
 }

@@ -36,8 +36,7 @@ import {
   createSystemSlice,
   createPluginsSlice,
   createReviewSlice,
-  createNeedsYouInboxSlice,
-  createFailedInboxSlice,
+  createInboxSlice,
   createPreviewFeedbackSlice,
   createInboxHistorySlice,
 } from "./slices";
@@ -81,9 +80,8 @@ export function createAppStore(initialState?: HydrationState) {
         ...createCoordinatorsSlice(set),
         ...createPluginsSlice(set, get),
         ...createReviewSlice(set),
-        ...createNeedsYouInboxSlice(set),
+        ...createInboxSlice(set, get),
         ...createPRAttentionSlice(set, get),
-        ...createFailedInboxSlice(set, get),
         ...createPreviewFeedbackSlice(set),
         ...createInboxHistorySlice(set),
         // Re-assert merged initial state so caller-supplied values win over slice defaults.

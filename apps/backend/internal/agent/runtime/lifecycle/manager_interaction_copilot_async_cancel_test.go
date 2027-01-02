@@ -262,6 +262,7 @@ func TestCopilotAsyncCancelReplacementResumesNativeSession(t *testing.T) {
 	shortenAgentStartedCancelWait(t)
 	manager, execution, mock := newCopilotAsyncCancelFixture(t, v1.AgentStatusRunning, nil)
 	manager.profileResolver = agentStartedProfileResolver{nativeResume: true}
+	retainSuccessfulDeliveryStartup(execution)
 
 	require.NoError(t, manager.CancelAgent(context.Background(), execution.ID))
 	require.True(t, execution.agentStartedTurnRetired.Load())

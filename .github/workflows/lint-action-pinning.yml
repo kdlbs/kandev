@@ -101,6 +101,10 @@ jobs:
           python3 .github/scripts/full-ci-gate_test.py
           node --test .github/scripts/full-ci-admission.test.cjs
           python3 .github/scripts/ci-impact_test.py
+          python3 .github/scripts/ci-mobile-selection_test.py
+          python3 .github/scripts/ci-coverage-check_test.py
+          python3 .github/scripts/ci-coverage-check.py
+          python3 .github/scripts/nightly-report_test.py
           python3 .github/scripts/ci-dependencies_test.py
           node --test .github/scripts/ci-web-dependencies.test.mjs
           python3 .github/scripts/ci-reuse_test.py
@@ -152,6 +156,9 @@ jobs:
 
       - name: Check repository cohort coverage contract
         run: python3 .github/scripts/repository-test-shard_test.py
+
+      - name: Check PostgreSQL selection backstop contract
+        run: python3 .github/scripts/postgres-selection-check_test.py
 
       - name: Test stale merge approval revocation workflow contract
         run: python3 .github/scripts/revoke-ready-to-merge-workflow-contract_test.py

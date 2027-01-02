@@ -13,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 )
 
@@ -75,6 +76,40 @@ func TestDeliveryRetentionExpiryDiagnostics(t *testing.T) {
 			fields := logs.FilterMessage(message).All()[0].ContextMap()
 			require.Equal(t, "receipts", fields["source"], message)
 			require.Equal(t, failureDeadline, fields["reason"], message)
+		}
+	})
+
+	t.Run("only a deadline that lowers the ceiling is routine", func(t *testing.T) {
+		repo := &scriptedExpiryRepository{err: context.DeadlineExceeded}
+		worker, logs := newScriptedExpiryWorker(t, repo)
+		worker.recordBatchFailure(t.Context(), "retention", failureDeadline, context.DeadlineExceeded)
+		worker.batchRows["retention"] = 1
+		worker.recordBatchFailure(t.Context(), "retention", failureDeadline, context.DeadlineExceeded)
+		worker.recordBatchFailure(t.Context(), "orphans", "error", errors.New("structural"))
+		entries := logs.FilterMessage("agent_delivery.retention.batch_failed").All()
+		require.Len(t, entries, 3)
+		require.Equal(t, zap.DebugLevel, entries[0].Level)
+		require.Equal(t, zap.WarnLevel, entries[1].Level, "a single row cannot shrink further")
+		require.Equal(t, zap.WarnLevel, entries[2].Level)
+	})
+
+	t.Run("a pass that only lowered the ceiling is routine", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			err  error
+			rows int
+			want zapcore.Level
+		}{
+			{"lowered", context.DeadlineExceeded, 2, zap.InfoLevel},
+			{"single row", context.DeadlineExceeded, 1, zap.WarnLevel},
+			{"other error", errors.New("structural"), 2, zap.WarnLevel},
+		} {
+			worker, logs := newScriptedExpiryWorker(t, &scriptedExpiryRepository{errs: map[int]error{0: tc.err}})
+			worker.batchRows = map[string]int{"retention": tc.rows}
+			worker.report(worker.runPass(t.Context()))
+			entry := logs.FilterMessage("agent_delivery.retention.snapshot").All()[0]
+			require.Equal(t, tc.want, entry.Level, tc.name)
+			require.EqualValues(t, 1, entry.ContextMap()["failed_batches"], tc.name)
 		}
 	})
 

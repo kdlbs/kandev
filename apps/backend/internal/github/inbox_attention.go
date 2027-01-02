@@ -5,9 +5,28 @@ import (
 	"time"
 )
 
+// inboxEvidenceFreshnessWindow spans several one-minute polls, so an ordinary
+// gap between refreshes never makes the Inbox incomplete.
+const inboxEvidenceFreshnessWindow = 3 * time.Minute
+
 type inboxPRClassification struct {
 	reasons  []InboxAttentionReason
 	complete bool
+}
+
+// inboxStatusObservedAt returns the latest status refresh, or zero without one.
+// Workflow evidence has its own cache and cannot show that status refreshes work.
+func inboxStatusObservedAt(e *InboxEvidence) time.Time {
+	var latest time.Time
+	if e == nil {
+		return latest
+	}
+	for _, group := range []*InboxEvidenceGroup{e.Reviews, e.ReviewHistory, e.ReviewPolicy, e.Threads, e.Checks, e.Mergeability, e.Queue, e.AutoMerge} {
+		if group != nil && group.ObservedAt.After(latest) {
+			latest = group.ObservedAt
+		}
+	}
+	return latest
 }
 
 func classifyCurrentInboxPR(pr *TaskPR, autoMerge bool, fingerprint string, now time.Time) inboxPRClassification {
@@ -32,7 +51,7 @@ func classifyCurrentInboxPR(pr *TaskPR, autoMerge bool, fingerprint string, now 
 	}
 	add := func(kind string, g *InboxEvidenceGroup) {
 		at := g.ObservedAt
-		out.reasons = append(out.reasons, InboxAttentionReason{Kind: kind, Stale: g.Stale || now.Sub(at) > PRSyncFreshnessWindow, ObservedAt: &at})
+		out.reasons = append(out.reasons, InboxAttentionReason{Kind: kind, Stale: g.Stale || now.Sub(at) > inboxEvidenceFreshnessWindow, ObservedAt: &at})
 	}
 	groups := []*InboxEvidenceGroup{e.Reviews, e.ReviewHistory, e.ReviewPolicy, e.Threads, e.Checks, e.Mergeability, e.Queue, e.AutoMerge, e.Workflow}
 	for _, group := range groups {
@@ -84,7 +103,7 @@ func finishInboxClassification(out *inboxPRClassification, pr *TaskPR, autoMerge
 		}
 	}
 	for _, group := range groups {
-		if group != nil && (group.Stale || now.Sub(group.ObservedAt) > PRSyncFreshnessWindow) {
+		if group != nil && (group.Stale || now.Sub(group.ObservedAt) > inboxEvidenceFreshnessWindow) {
 			out.complete = false
 		}
 	}
@@ -98,7 +117,7 @@ func finishInboxClassification(out *inboxPRClassification, pr *TaskPR, autoMerge
 
 func inboxWorkflowStale(pr *TaskPR, now time.Time) bool {
 	w := pr.WorkflowAttention
-	return w != nil && (w.Stale || now.Sub(w.ObservedAt) > PRSyncFreshnessWindow)
+	return w != nil && (w.Stale || now.Sub(w.ObservedAt) > inboxEvidenceFreshnessWindow)
 }
 
 func collectInboxReviewReasons(out *inboxPRClassification, e *InboxEvidence, known func(*InboxEvidenceGroup) bool, add func(string, *InboxEvidenceGroup)) {

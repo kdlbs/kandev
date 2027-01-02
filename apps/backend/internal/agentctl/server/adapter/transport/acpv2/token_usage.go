@@ -10,6 +10,14 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
+// rootModel is the latest model the root conversation is known to have used.
+type rootModel struct {
+	name string
+	// reported marks a name from a token report. State metadata can spell the
+	// same model differently, so it does not replace one.
+	reported bool
+}
+
 // tokenCounts holds one report, or the sum of several. incomplete marks a sum
 // whose categories do not cover its total, so it must not be priced.
 type tokenCounts struct {
@@ -75,7 +83,16 @@ func parseTokenCounts(usage wire.TokenUsage) (tokenCounts, bool) {
 }
 
 func (a *Adapter) recordTokenUsageLocked(session wire.SessionID, update *wire.TokenUsageUpdate) {
-	if update == nil || !a.tokenUsageIntakeEnabled() {
+	if update == nil || shared.FeatureDisabled(tokenUsageDisableEnv, a.cfg.AgentID) {
+		return
+	}
+	model, _ := update.Model.Get()
+	model = strings.TrimSpace(model)
+	// A model name needs no qualification, unlike the counts beside it.
+	if session == a.session && model != "" {
+		a.state.model = rootModel{name: model, reported: true}
+	}
+	if !a.tokenUsageIntakeEnabled() {
 		return
 	}
 	tokens, child := a.tokenOwnerLocked(session)
@@ -87,8 +104,7 @@ func (a *Adapter) recordTokenUsageLocked(session wire.SessionID, update *wire.To
 		tokens.counts.incomplete = true
 		return
 	}
-	model, _ := update.Model.Get()
-	tokens.add(counts, strings.TrimSpace(model), child)
+	tokens.add(counts, model, child)
 }
 
 // tokenOwnerLocked returns the accumulator of the work that produced a report
@@ -166,6 +182,18 @@ func (t *turnTokens) observeState(update *wire.StateUpdate) {
 	if update.State == wire.StateIdle {
 		t.idleModel = model
 	}
+}
+
+// observeRootTokenStateLocked adds a root state update to tokens and remembers
+// the model it names. It does so on arrival, so that a later model change is
+// not undone when the turn settles. The caller must hold a.mu.
+func (a *Adapter) observeRootTokenStateLocked(tokens *turnTokens, update *wire.StateUpdate) {
+	tokens.observeState(update)
+	model, _ := codexQuotaModel(update.Meta)
+	if update.State != wire.StateIdle || model == "" || tokens.quotaConflict || a.state.model.reported {
+		return
+	}
+	a.state.model = rootModel{name: model}
 }
 
 // codexQuotaModel returns the only model listed in _meta.quota. An ambiguous or

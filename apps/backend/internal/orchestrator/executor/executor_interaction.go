@@ -1303,6 +1303,7 @@ func (e *Executor) switchModel(
 	if err != nil {
 		return nil, err
 	}
+	syncLaunchRequestEnvironmentPaths(req, selectedEnv)
 	launchCtx := ctx
 	if recoveryAdmission != nil {
 		launchCtx = worktree.WithRecoveryAdmission(ctx, recoveryAdmission)

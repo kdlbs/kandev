@@ -96,3 +96,20 @@ it("keeps cancellation available when the action is disabled", () => {
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(onCancel).toHaveBeenCalledOnce();
 });
+
+it("can place cancellation before the confirm action", () => {
+  render(
+    <MobileConfirmationContent
+      title="Destroy sandbox?"
+      cancelLabel="Cancel"
+      confirmLabel="Destroy sandbox"
+      cancelFirst
+      onCancel={vi.fn()}
+      onConfirm={vi.fn()}
+    />,
+  );
+  expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+    "Cancel",
+    "Destroy sandbox",
+  ]);
+});

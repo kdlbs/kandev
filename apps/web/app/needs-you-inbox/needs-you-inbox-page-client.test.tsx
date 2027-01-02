@@ -1,87 +1,65 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sessionId as toSessionId, taskId as toTaskId } from "@/lib/types/http";
-import type { ClarificationInboxBundle } from "@/lib/types/clarification-inbox";
-import type { FailedInboxRow as FailedInboxRowData } from "@/lib/types/failed-inbox";
+import type { InboxItem } from "@/lib/types/inbox";
+import { attentionTask } from "@/lib/state/slices/pr-attention/test-helpers";
+import type { PRAttentionWorkspaceState } from "@/lib/state/slices/pr-attention/types";
 
 const mocks = vi.hoisted(() => ({
-  bumpRefreshTick: vi.fn(),
-  useFailedInboxController: vi.fn(),
-  inboxHistoryRefresh: vi.fn(),
-  inboxHistoryLoadMore: vi.fn(),
+  state: {} as Record<string, unknown>,
+  historyRefresh: vi.fn(),
+  historyLoadMore: vi.fn(),
+  updatesRefresh: vi.fn(),
+  updatesMark: vi.fn(),
 }));
 
-const EMPTY_TESTID = "needs-you-inbox-empty";
-const ERROR_TESTID = "needs-you-inbox-error";
-const HISTORY_TAB_TESTID = "inbox-tab-history";
-
-let needsYouState: {
-  status: "idle" | "loading" | "ready" | "error";
-  bundles: ClarificationInboxBundle[];
-  hiddenCount: number;
-  hasMore: boolean;
-  appliedGeneration?: number;
-  lastAppliedOk?: boolean;
-};
-let workspacesActiveId: string | null;
-let prIncomplete: boolean;
-let prHealthState: "ready" | "not_configured" | "auth_required" | "degraded" | "unknown";
-
-let failedState: {
-  rows: FailedInboxRowData[];
-  count: number;
-  truncated: boolean;
-  status: "idle" | "loading" | "ready" | "error";
-};
-
-let historyState: {
-  status: "idle" | "loading" | "ready" | "error";
-  bundles: unknown[];
-  total: number;
-  hasMore: boolean;
-  isLoadingMore?: boolean;
-  loadMoreError?: boolean;
-};
-
 vi.mock("@/components/state-provider", () => ({
-  useOptionalAppStoreApi: () => null,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  useAppStore: (selector: (s: any) => unknown) =>
-    selector({
-      auth: { mode: "none", user: null },
-      prAttention: {
-        byWorkspaceId: {
-          w1: {
-            tasks: [],
-            count: 0,
-            complete: !prIncomplete,
-            hasMore: false,
-            status: "ready",
-            health: { state: prHealthState },
-          },
-        },
-      },
-      needsYouInbox: { byWorkspaceId: { w1: needsYouState } },
-      failedInbox: { byWorkspaceId: { w1: failedState } },
-      inboxHistory: { byWorkspaceId: { w1: historyState } },
-      workspaces: { activeId: workspacesActiveId, items: [{ id: "w1", name: "Kegmil V2" }] },
-      bumpNeedsYouInboxRefreshTick: mocks.bumpRefreshTick,
-    }),
+  useAppStore: (selector: (state: any) => unknown) => selector(mocks.state),
+  useOptionalAppStoreApi: () => null,
 }));
 
 vi.mock("@/hooks/domains/inbox-history/use-inbox-history-controller", () => ({
   useInboxHistoryController: () => ({
-    refresh: mocks.inboxHistoryRefresh,
-    loadMore: mocks.inboxHistoryLoadMore,
+    refresh: mocks.historyRefresh,
+    loadMore: mocks.historyLoadMore,
   }),
+}));
+
+vi.mock("@/hooks/domains/inbox/use-inbox-updates-controller", () => ({
+  useInboxUpdatesController: () => ({
+    page: null,
+    status: "idle",
+    actionPending: false,
+    actionError: false,
+    refresh: mocks.updatesRefresh,
+    markRead: mocks.updatesMark,
+  }),
+}));
+
+vi.mock("@/hooks/use-message-handler", () => ({
+  useMessageHandler: () => ({ handleSendMessageWithOutcome: vi.fn() }),
+}));
+
+vi.mock("@/hooks/use-session-message-admission", () => ({
+  useSessionMessageAdmission: () => ({ send: vi.fn(), state: { status: "idle", context: null } }),
+}));
+
+vi.mock("@/components/page-shell", () => ({
+  PageShell: ({ title, children }: { title: string; children: React.ReactNode }) => (
+    <div data-testid="stub-page-shell" data-title={title}>
+      {children}
+    </div>
+  ),
 }));
 
 vi.mock("@/components/inbox-history/inbox-history-list", () => ({
   InboxHistoryList: ({ bundles, onLoadMore }: { bundles: unknown[]; onLoadMore: () => void }) => (
-    <>
-      <div data-testid="stub-history-list">{bundles.length}</div>
-      <button type="button" data-testid="stub-history-load-more" onClick={onLoadMore} />
-    </>
+    <div data-testid="stub-history-list">
+      <span>{bundles.length}</span>
+      <button type="button" onClick={onLoadMore}>
+        Load more
+      </button>
+    </div>
   ),
 }));
 
@@ -92,84 +70,41 @@ vi.mock("@/components/inbox-history/inbox-history-empty-state", () => ({
 vi.mock("@/components/inbox-history/inbox-history-error-state", () => ({
   InboxHistoryErrorState: ({ onRetry }: { onRetry: () => void }) => (
     <button type="button" data-testid="inbox-history-error" onClick={onRetry}>
-      retry
+      Retry
     </button>
   ),
 }));
 
-// The shell is the app's own chrome (topbar, nav trigger, scroll container)
-// and pulls the whole nav context in with it; these cases are about which view
-// the page resolves to, so it is stubbed down to the title it is handed.
-vi.mock("@/components/page-shell", () => ({
-  PageShell: ({ title, children }: { title: string; children: React.ReactNode }) => (
-    <div data-testid="stub-page-shell" data-title={title}>
-      {children}
-    </div>
-  ),
-}));
-
-vi.mock("@/components/needs-you-inbox/needs-you-inbox-row", () => ({
-  NeedsYouInboxRow: ({ bundle }: { bundle: ClarificationInboxBundle }) => (
-    <div data-testid="stub-row">{bundle.pending_id}</div>
-  ),
-}));
-
-vi.mock("@/components/needs-you-inbox/needs-you-inbox-hidden-panel", () => ({
-  NeedsYouInboxHiddenPanel: ({ hiddenCount }: { hiddenCount: number }) => (
-    <div data-testid="stub-hidden-panel">{hiddenCount}</div>
-  ),
-}));
-
-// The controller owns its own refresh triggers (mount, tab change, workspace
-// change, foreground, periodic 60s) and is covered by its own test suite;
-// this page-level suite is about which view renders, so the controller is a
-// no-op here.
-vi.mock("@/hooks/domains/failed-inbox/use-failed-inbox-controller", () => ({
-  useFailedInboxController: (...args: unknown[]) => mocks.useFailedInboxController(...args),
-}));
-
-vi.mock("@/hooks/use-late-clarification-message", () => ({
-  useLateClarificationMessage: () => ({ send: vi.fn() }),
-}));
-
 import { NeedsYouInboxPageClient } from "./needs-you-inbox-page-client";
 
-function bundle(id: string): ClarificationInboxBundle {
-  return {
-    pending_id: id,
-    task_id: "t1",
-    session_id: "s1",
-    session_state: "WAITING_FOR_INPUT",
-    task_title: "Task",
-    created_at: "2026-09-03T04:54:02Z",
-    context: "",
-    messages: [
-      {
-        id: "m1",
-        session_id: toSessionId("s1"),
-        task_id: toTaskId("t1"),
-        author_type: "agent",
-        content: "",
-        type: "clarification_request",
-        created_at: "2026-09-03T04:54:02Z",
-        metadata: {
-          pending_id: id,
-          session_id: "s1",
-          question: { id: "q1", title: "Q", prompt: "", options: [] },
-        },
-      },
-    ],
-  };
-}
+const INBOX_EMPTY = "inbox-empty";
+const DEFAULT_SOURCES = { questions: { status: "ok" as const, has_more: false } };
 
-function failedRow(id: string): FailedInboxRowData {
+type StateOverrides = {
+  items?: InboxItem[];
+  hiddenItems?: InboxItem[];
+  sources?: Record<string, { status: "ok" | "unavailable"; has_more: boolean }>;
+  inboxStatus?: string;
+  lastAppliedOk?: boolean;
+  hiddenStatus?: string;
+  hiddenTotal?: number;
+  history?: Record<string, unknown>;
+  activeWorkspaceId?: string | null;
+  pr?: Partial<PRAttentionWorkspaceState>;
+};
+
+function item(kind: InboxItem["kind"], key = `${kind}-1`): InboxItem {
   return {
-    task_id: id,
-    title: `Failed task ${id}`,
-    workspace_id: "w1",
-    origin: "manual",
-    failure_instant: "2026-09-14T00:00:00Z",
-    reason: "boom",
+    kind,
+    key,
+    revision: kind === "failed" ? "session:2026-12-31T12:00:00Z" : "",
+    group: kind === "failed" || kind === "unanswered" ? "waiting" : "blocking",
+    task_id: `task-${key}`,
+    task_title: `Task ${key}`,
+    session_id: `session-${key}`,
+    since: "2026-12-31T12:00:00Z",
+    hidden: null,
+    detail: kind === "failed" ? { reason: "Build failed" } : {},
   };
 }
 
@@ -177,17 +112,75 @@ function setLocation(path: string) {
   window.history.replaceState({}, "", path);
 }
 
+function makeInboxState(overrides: StateOverrides) {
+  const items = overrides.items ?? [];
+  const sources = overrides.sources ?? DEFAULT_SOURCES;
+  const hiddenItems = overrides.hiddenItems ?? [];
+  const inbox = {
+    items,
+    sources,
+    count: items.length,
+    hasMore: Object.values(sources).some((source) => source.has_more),
+    hiddenItems,
+    hiddenSources: { questions: { status: "ok", has_more: false } },
+    hiddenTotal: overrides.hiddenTotal ?? hiddenItems.length,
+    nextWakeAt: null,
+    status: overrides.inboxStatus ?? "ready",
+    hiddenStatus: overrides.hiddenStatus ?? "ready",
+    lastAppliedOk: overrides.lastAppliedOk ?? true,
+  };
+  return inbox;
+}
+
+function makePageState(overrides: StateOverrides) {
+  return {
+    auth: { mode: "none", user: null },
+    workspaces: {
+      activeId: overrides.activeWorkspaceId === undefined ? "w1" : overrides.activeWorkspaceId,
+      items: [{ id: "w1", name: "Workspace" }],
+    },
+    inbox: { byWorkspaceId: { w1: makeInboxState(overrides) } },
+    prAttention: {
+      byWorkspaceId: {
+        w1: {
+          tasks: [],
+          count: 0,
+          hiddenTasks: [],
+          hiddenTotal: 0,
+          hiddenHasMore: false,
+          hiddenStatus: "ready",
+          complete: true,
+          hasMore: false,
+          status: "ready",
+          health: { state: "ready" },
+          loadingMore: false,
+          ...overrides.pr,
+        },
+      },
+    },
+    inboxHistory: {
+      byWorkspaceId: {
+        w1: overrides.history ?? { bundles: [], total: 0, hasMore: false, status: "ready" },
+      },
+    },
+    requestInboxRetry: vi.fn(),
+    requestPRAttentionRetry: vi.fn(),
+    requestPRAttentionLoadMore: vi.fn(),
+    bumpInboxRefreshTick: vi.fn(),
+    bumpPRAttentionRefreshTick: vi.fn(),
+    requestHiddenInboxRefresh: vi.fn(),
+    requestPRAttentionHiddenRefresh: vi.fn(),
+  };
+}
+
+function setState(overrides: StateOverrides = {}) {
+  mocks.state = makePageState(overrides);
+}
+
 beforeEach(() => {
-  mocks.bumpRefreshTick.mockReset();
-  mocks.useFailedInboxController.mockReset();
-  mocks.inboxHistoryRefresh.mockReset();
-  mocks.inboxHistoryLoadMore.mockReset();
-  needsYouState = { status: "idle", bundles: [], hiddenCount: 0, hasMore: false };
-  failedState = { rows: [], count: 0, truncated: false, status: "idle" };
-  historyState = { status: "idle", bundles: [], total: 0, hasMore: false };
-  workspacesActiveId = "w1";
-  prIncomplete = false;
-  prHealthState = "ready";
+  mocks.historyRefresh.mockReset();
+  mocks.historyLoadMore.mockReset();
+  setState();
   setLocation("/needs-you-inbox");
 });
 
@@ -196,331 +189,245 @@ afterEach(() => {
   setLocation("/needs-you-inbox");
 });
 
-describe("NeedsYouInboxPageClient", () => {
-  it("keeps hidden Questions restore available while PR status is incomplete", () => {
-    prIncomplete = true;
-    needsYouState = { status: "ready", bundles: [], hiddenCount: 2, hasMore: false };
-    render(<NeedsYouInboxPageClient />);
-    expect(screen.getByTestId("stub-hidden-panel").textContent).toBe("2");
-  });
-  it("titles the route Inbox, which the app top bar owns (design-03#D4)", () => {
+describe("NeedsYouInboxPageClient loading and source states", () => {
+  it("shows loading before the first Inbox read succeeds", () => {
+    setState({ inboxStatus: "loading", lastAppliedOk: false });
     render(<NeedsYouInboxPageClient />);
 
-    expect(screen.getByTestId("stub-page-shell").getAttribute("data-title")).toBe("Inbox");
+    expect(screen.getByRole("status").textContent).toBe("Loading…");
+    expect(screen.queryByTestId(INBOX_EMPTY)).toBeNull();
   });
 
-  it("renders a row per listed bundle", () => {
-    needsYouState = {
-      status: "ready",
-      bundles: [bundle("p1"), bundle("p2")],
-      hiddenCount: 0,
-      hasMore: false,
-    };
+  it("shows a page error after a failed Inbox read", () => {
+    setState({ inboxStatus: "error" });
     render(<NeedsYouInboxPageClient />);
 
-    expect(screen.getAllByTestId("stub-row")).toHaveLength(2);
+    expect(screen.getByTestId("needs-you-inbox-error")).not.toBeNull();
+    expect(screen.queryByTestId(INBOX_EMPTY)).toBeNull();
   });
 
-  it("renders the empty state and stays quiet when GitHub is not_configured with no open PRs", () => {
-    prHealthState = "not_configured";
-    prIncomplete = false;
-    needsYouState = { status: "ready", bundles: [], hiddenCount: 0, hasMore: false };
-    failedState = { rows: [failedRow("t1")], count: 1, truncated: false, status: "ready" };
+  it("does not present a truncated empty page as caught up", () => {
+    setState({ sources: { questions: { status: "ok", has_more: true } } });
     render(<NeedsYouInboxPageClient />);
 
-    expect(screen.getByTestId(EMPTY_TESTID)).not.toBeNull();
-    expect(screen.getByText(/also failed/)).not.toBeNull();
-    expect(screen.queryByTestId("pr-attention-status")).toBeNull();
+    expect(screen.getByTestId("needs-you-inbox-error")).not.toBeNull();
+    expect(screen.queryByTestId(INBOX_EMPTY)).toBeNull();
   });
 
-  it("shows the connection notice and suppresses empty state when not_configured has open PRs", () => {
-    prHealthState = "not_configured";
-    prIncomplete = true;
-    needsYouState = { status: "ready", bundles: [], hiddenCount: 0, hasMore: false };
+  it("shows the empty state when no workspace is active", () => {
+    setState({ activeWorkspaceId: null });
     render(<NeedsYouInboxPageClient />);
 
-    expect(screen.queryByTestId(EMPTY_TESTID)).toBeNull();
-    expect(screen.getByTestId("pr-attention-status")).not.toBeNull();
+    expect(screen.getByTestId(INBOX_EMPTY)).not.toBeNull();
+    expect(screen.queryByTestId("inbox-item-list")).toBeNull();
   });
 
-  it("renders the empty state when the read succeeded with no rows and no truncation", () => {
-    needsYouState = { status: "ready", bundles: [], hiddenCount: 0, hasMore: false };
+  it("renders the combined failed row in Needs you and includes it in the tab count", () => {
+    setState({ items: [item("failed")] });
     render(<NeedsYouInboxPageClient />);
 
-    expect(screen.getByTestId(EMPTY_TESTID)).not.toBeNull();
+    expect(screen.getByTestId("failed-inbox-row").textContent).toContain("Build failed");
+    expect(screen.getByTestId("inbox-tab-needs-you-badge").textContent).toBe("1");
   });
 
-  it("renders the error state, not the empty state, when the read failed (AC .21)", () => {
-    needsYouState = { status: "error", bundles: [], hiddenCount: 0, hasMore: false };
-    render(<NeedsYouInboxPageClient />);
-
-    expect(screen.getByTestId(ERROR_TESTID)).not.toBeNull();
-    expect(screen.queryByTestId(EMPTY_TESTID)).toBeNull();
-  });
-
-  it("renders the error state for a zero-row truncated page rather than caught up (F42)", () => {
-    needsYouState = { status: "ready", bundles: [], hiddenCount: 0, hasMore: true };
-    render(<NeedsYouInboxPageClient />);
-
-    expect(screen.getByTestId(ERROR_TESTID)).not.toBeNull();
-    expect(screen.queryByTestId(EMPTY_TESTID)).toBeNull();
-  });
-
-  it("shows the truncation notice when the page is bounded (AC .11)", () => {
-    needsYouState = { status: "ready", bundles: [bundle("p1")], hiddenCount: 0, hasMore: true };
-    render(<NeedsYouInboxPageClient />);
-
-    expect(screen.getByTestId("needs-you-inbox-truncated")).not.toBeNull();
-  });
-
-  it("does not show the truncation notice when the page is exhaustive", () => {
-    needsYouState = { status: "ready", bundles: [bundle("p1")], hiddenCount: 0, hasMore: false };
-    render(<NeedsYouInboxPageClient />);
-
-    expect(screen.queryByTestId("needs-you-inbox-truncated")).toBeNull();
-  });
-
-  it("shows the hidden panel alongside a non-empty list when bundles are hidden", () => {
-    needsYouState = { status: "ready", bundles: [bundle("p1")], hiddenCount: 2, hasMore: false };
-    render(<NeedsYouInboxPageClient />);
-
-    expect(screen.getByTestId("stub-hidden-panel").textContent).toBe("2");
-  });
-});
-
-describe("NeedsYouInboxPageClient loading vs. settled/refresh states", () => {
-  it("shows a loading indicator on the very first read, not the empty state", () => {
-    needsYouState = {
-      status: "loading",
-      bundles: [],
-      hiddenCount: 0,
-      hasMore: false,
-      appliedGeneration: 0,
-      lastAppliedOk: false,
-    };
-    render(<NeedsYouInboxPageClient />);
-
-    expect(screen.getByRole("status")).not.toBeNull();
-    expect(screen.queryByTestId(EMPTY_TESTID)).toBeNull();
-  });
-
-  it("keeps the settled empty state during a background refresh, instead of re-flashing loading", () => {
-    needsYouState = {
-      status: "loading",
-      bundles: [],
-      hiddenCount: 0,
-      hasMore: false,
-      appliedGeneration: 1,
-      lastAppliedOk: true,
-    };
-    render(<NeedsYouInboxPageClient />);
-
-    expect(screen.getByTestId(EMPTY_TESTID)).not.toBeNull();
-    expect(screen.queryByRole("status")).toBeNull();
-  });
-
-  it("keeps the settled list during a background refresh, instead of re-flashing loading", () => {
-    needsYouState = {
-      status: "loading",
-      bundles: [bundle("p1")],
-      hiddenCount: 0,
-      hasMore: false,
-      appliedGeneration: 1,
-      lastAppliedOk: true,
-    };
-    render(<NeedsYouInboxPageClient />);
-
-    expect(screen.getAllByTestId("stub-row")).toHaveLength(1);
-    expect(screen.queryByRole("status")).toBeNull();
-  });
-
-  it("does not flash the error state for a truncated boot payload before the first read resolves", () => {
-    needsYouState = {
-      status: "loading",
-      bundles: [],
-      hiddenCount: 0,
-      hasMore: true,
-      appliedGeneration: 0,
-      lastAppliedOk: false,
-    };
-    render(<NeedsYouInboxPageClient />);
-
-    expect(screen.getByRole("status")).not.toBeNull();
-    expect(screen.queryByTestId(ERROR_TESTID)).toBeNull();
-  });
-
-  // R2-F1: a refresh that follows a FAILED read reaches resolveViewMode as
-  // the same (loading, 0 bundles, 0 hidden, hasMore=false) tuple as a refresh
-  // over an already-settled empty inbox -- only `lastAppliedOk` (false here,
-  // since the last applied response was the error, not a page) tells them
-  // apart. Getting this wrong renders a false "Nothing needs your attention"
-  // over a read that is still failing.
-  it("shows the loading indicator, not a false empty state, during a refresh that follows a failed read", () => {
-    needsYouState = {
-      status: "loading",
-      bundles: [],
-      hiddenCount: 0,
-      hasMore: false,
-      appliedGeneration: 3,
-      lastAppliedOk: false,
-    };
-    render(<NeedsYouInboxPageClient />);
-
-    expect(screen.getByRole("status")).not.toBeNull();
-    expect(screen.queryByTestId(EMPTY_TESTID)).toBeNull();
-    expect(screen.queryByTestId(ERROR_TESTID)).toBeNull();
-  });
-
-  // R2-F5: the boot seed applies before the first read starts, so `status`
-  // can observably be "idle" (not yet "loading") with a truncation flag
-  // already set. That must read the same as any other pre-first-read state:
-  // the honest spinner, not a false empty.
-  it("shows the loading indicator, not a false empty state, for an idle truncated boot seed", () => {
-    needsYouState = {
-      status: "idle",
-      bundles: [],
-      hiddenCount: 0,
-      hasMore: true,
-      appliedGeneration: 0,
-      lastAppliedOk: false,
-    };
-    render(<NeedsYouInboxPageClient />);
-
-    expect(screen.getByRole("status")).not.toBeNull();
-    expect(screen.queryByTestId(EMPTY_TESTID)).toBeNull();
-    expect(screen.queryByTestId(ERROR_TESTID)).toBeNull();
-  });
-
-  // R3-F1: with no active workspace the controller never issues a read (every
-  // trigger is guarded on `workspaceId`), so `lastAppliedOk` can never flip
-  // and the pre-read "idle"/`!lastAppliedOk` spinner would otherwise never
-  // resolve. This must render the empty state, not a permanent spinner.
-  it("renders the empty state, not a permanent spinner, when no active workspace resolves", () => {
-    workspacesActiveId = null;
-    needsYouState = {
-      status: "idle",
-      bundles: [],
-      hiddenCount: 0,
-      hasMore: false,
-      appliedGeneration: 0,
-      lastAppliedOk: false,
-    };
-    render(<NeedsYouInboxPageClient />);
-
-    expect(screen.getByTestId(EMPTY_TESTID)).not.toBeNull();
-    expect(screen.queryByRole("status")).toBeNull();
-  });
-});
-
-describe("NeedsYouInboxPageClient — Failed tab (REQ-UI-INBOX-FAILED-001)", () => {
-  it("renders the tab strip with Needs you selected by default", () => {
-    render(<NeedsYouInboxPageClient />);
-    expect(screen.getByRole("tab", { name: /Needs you/ }).getAttribute("aria-selected")).toBe(
-      "true",
-    );
-  });
-
-  it("renders the Failed tab directly from ?tab=failed, without first rendering Needs you (AC .2)", () => {
+  it("renders the four tabs in order and maps the saved Failed link to Needs you", () => {
+    setState({ items: [item("failed")] });
     setLocation("/needs-you-inbox?tab=failed");
-    needsYouState = { status: "ready", bundles: [bundle("p1")], hiddenCount: 0, hasMore: false };
-    failedState = { rows: [failedRow("t1")], count: 1, truncated: false, status: "ready" };
-
     render(<NeedsYouInboxPageClient />);
-
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      "Needs you1",
+      "Updates",
+      "Snoozed",
+      "History",
+    ]);
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true");
     expect(screen.getByTestId("failed-inbox-row")).not.toBeNull();
-    expect(screen.queryByTestId("stub-row")).toBeNull();
   });
 
-  it("renders Needs you for an unrecognised tab value rather than an error (AC .2)", () => {
-    setLocation("/needs-you-inbox?tab=bogus");
-    needsYouState = { status: "ready", bundles: [bundle("p1")], hiddenCount: 0, hasMore: false };
-
+  it("shows a named source failure and does not claim the Inbox is empty", () => {
+    setState({ sources: { questions: { status: "unavailable", has_more: false } } });
     render(<NeedsYouInboxPageClient />);
 
-    expect(screen.getByTestId("stub-row")).not.toBeNull();
-  });
-
-  it("shows the Failed tab's own badge count once known, even while Needs you is selected (AC .16)", () => {
-    failedState = { rows: [failedRow("t1")], count: 1, truncated: false, status: "ready" };
-    render(<NeedsYouInboxPageClient />);
-
-    expect(screen.getByTestId("inbox-tab-failed-badge").textContent).toBe("1");
-  });
-
-  it("passes the failed count into the Needs-you empty state's AC .23 clause", () => {
-    needsYouState = { status: "ready", bundles: [], hiddenCount: 0, hasMore: false };
-    failedState = { rows: [failedRow("t1")], count: 1, truncated: false, status: "ready" };
-
-    render(<NeedsYouInboxPageClient />);
-
-    expect(screen.getByText(/also failed/)).not.toBeNull();
-  });
-
-  it("mounts the failed-inbox controller with the currently selected tab", () => {
-    setLocation("/needs-you-inbox?tab=failed");
-    render(<NeedsYouInboxPageClient />);
-
-    expect(mocks.useFailedInboxController).toHaveBeenCalledWith("failed");
+    expect(screen.getByTestId("inbox-source-status").textContent).toContain(
+      "Questions could not be loaded",
+    );
+    expect(screen.queryByTestId(INBOX_EMPTY)).toBeNull();
+    expect(screen.queryByTestId("inbox-tab-needs-you-badge")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mocks.state.requestInboxRetry).toHaveBeenCalledOnce();
   });
 });
 
-// AC .1: a variant="line" tab strip, "Needs you" first and default-selected,
-// "History" second. AC .16: the History tab's own bundle count.
-describe("NeedsYouInboxPageClient — tab strip", () => {
-  it("selects Needs you by default, with its row set, count and behavior unchanged (AC .1)", () => {
-    needsYouState = { status: "ready", bundles: [bundle("p1")], hiddenCount: 0, hasMore: false };
+describe("NeedsYouInboxPageClient pull request status", () => {
+  const unknown = { complete: false, health: { state: "unknown" } } as const;
+
+  it("keeps an unknown status quiet but does not claim the Inbox is empty", () => {
+    setState({ pr: unknown });
     render(<NeedsYouInboxPageClient />);
 
-    expect(screen.getAllByTestId("stub-row")).toHaveLength(1);
-    expect(screen.queryByTestId("stub-history-list")).toBeNull();
+    expect(screen.queryByTestId("pr-attention-status")).toBeNull();
+    expect(screen.queryByTestId(INBOX_EMPTY)).toBeNull();
+    expect(screen.getByTestId("inbox-status-unknown")).not.toBeNull();
   });
 
-  it("renders History as the second tab and switches content on selection", () => {
-    historyState = { status: "ready", bundles: [{ pending_id: "h1" }], total: 1, hasMore: false };
+  it("shows loading until the first pull request read finishes", () => {
+    setState({ pr: { ...unknown, status: "loading", generation: 1 } });
     render(<NeedsYouInboxPageClient />);
 
-    // Radix TabsTrigger switches tabs on mousedown, not click.
-    fireEvent.mouseDown(screen.getByTestId(HISTORY_TAB_TESTID));
-
-    expect(screen.getByTestId("stub-history-list").textContent).toBe("1");
+    expect(screen.getByRole("status").textContent).toBe("Loading…");
+    expect(screen.queryByTestId("inbox-status-unknown")).toBeNull();
   });
 
-  it("loads another History page from the tab list", () => {
-    historyState = { status: "ready", bundles: [{ pending_id: "h1" }], total: 2, hasMore: true };
+  it("explains a real problem", () => {
+    setState({
+      pr: { complete: false, health: { state: "degraded", category: "rate_limited" } },
+    });
     render(<NeedsYouInboxPageClient />);
 
-    fireEvent.mouseDown(screen.getByTestId(HISTORY_TAB_TESTID));
-    fireEvent.click(screen.getByTestId("stub-history-load-more"));
-
-    expect(mocks.inboxHistoryLoadMore).toHaveBeenCalledWith("w1");
+    expect(screen.getByTestId("pr-attention-status").textContent).toContain(
+      "GitHub is rate limited",
+    );
+    expect(screen.queryByTestId("inbox-status-unknown")).toBeNull();
   });
+});
 
-  it("shows the History count badge in the Badge variant=secondary idiom, omitted at zero (AC .16)", () => {
-    historyState = { status: "ready", bundles: [], total: 0, hasMore: false };
-    const { rerender } = render(<NeedsYouInboxPageClient />);
-    expect(screen.getByTestId(HISTORY_TAB_TESTID).querySelector("[data-slot=badge]")).toBeNull();
-
-    historyState = { status: "ready", bundles: [], total: 3, hasMore: false };
-    rerender(<NeedsYouInboxPageClient />);
-    const badge = screen.getByTestId(HISTORY_TAB_TESTID).querySelector("[data-slot=badge]");
-    expect(badge).not.toBeNull();
-    expect(badge?.textContent).toBe("3");
-  });
-
-  it("renders the History error state, not the empty state, when the history read failed (AC .25)", () => {
-    historyState = { status: "error", bundles: [], total: 0, hasMore: false };
+describe("NeedsYouInboxPageClient visible and hidden lists", () => {
+  it("names snoozed items in the empty Needs you state", () => {
+    setState({ hiddenTotal: 1 });
     render(<NeedsYouInboxPageClient />);
-    fireEvent.mouseDown(screen.getByTestId(HISTORY_TAB_TESTID));
 
-    expect(screen.getByTestId("inbox-history-error")).not.toBeNull();
+    expect(screen.getByTestId(INBOX_EMPTY).textContent).toContain("1 item is snoozed");
+    expect(screen.queryByTestId("inbox-item-list")).toBeNull();
+  });
+
+  it("renders hidden rows in Snoozed and requests the hidden reads", () => {
+    setState({
+      hiddenItems: [
+        {
+          ...item("failed", "hidden-failed"),
+          hidden: { state: "snoozed", snooze_until: "2027-01-01T00:00:00Z" },
+        },
+      ],
+      hiddenTotal: 1,
+    });
+    setLocation("/needs-you-inbox?tab=snoozed");
+    render(<NeedsYouInboxPageClient />);
+
+    expect(screen.getByTestId("inbox-tab-snoozed-badge").textContent).toBe("1");
+    expect(screen.getByTestId("inbox-hidden-list")).not.toBeNull();
+    expect(screen.getByTestId("inbox-restore").textContent).toContain("Restore");
+    expect(mocks.state.requestHiddenInboxRefresh).toHaveBeenCalled();
+    expect(mocks.state.requestPRAttentionHiddenRefresh).toHaveBeenCalled();
+  });
+
+  it("offers a retry when the Snoozed list cannot be read", () => {
+    setState({ hiddenStatus: "error" });
+    setLocation("/needs-you-inbox?tab=snoozed");
+    render(<NeedsYouInboxPageClient />);
+    const refresh = mocks.state.requestHiddenInboxRefresh as ReturnType<typeof vi.fn>;
+    refresh.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+});
+
+describe("NeedsYouInboxPageClient partial failures", () => {
+  const PR_ROW = "pr-attention-row";
+  const FAILED_ROW = "failed-inbox-row";
+  const PARTIAL_FAILURE = "inbox-partial-failure";
+  const hiddenItem: InboxItem = {
+    ...item("failed", "hidden-failed"),
+    hidden: { state: "dismissed", snooze_until: null },
+  };
+
+  it.each(["error", "loading"])("keeps pull request rows while the Inbox read is %s", (status) => {
+    setState({
+      inboxStatus: status,
+      lastAppliedOk: false,
+      pr: { tasks: [attentionTask()], count: 1 },
+    });
+    render(<NeedsYouInboxPageClient />);
+
+    expect(screen.getByTestId(PR_ROW)).not.toBeNull();
+    if (status === "loading") return;
+    fireEvent.click(within(screen.getByTestId(PARTIAL_FAILURE)).getByRole("button"));
+    expect(mocks.state.requestInboxRetry).toHaveBeenCalledOnce();
+  });
+
+  it("keeps Inbox rows after a failed pull request read", () => {
+    setState({ items: [item("failed")], pr: { status: "error", complete: false } });
+    render(<NeedsYouInboxPageClient />);
+
+    expect(screen.getByTestId(FAILED_ROW)).not.toBeNull();
+    fireEvent.click(
+      within(screen.getByTestId("pr-attention-status")).getByRole("button", { name: "Retry" }),
+    );
+    expect(mocks.state.requestPRAttentionRetry).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    {
+      failed: "Inbox",
+      state: {
+        hiddenStatus: "error",
+        pr: { hiddenTasks: [attentionTask()], hiddenTotal: 1 },
+      } as StateOverrides,
+      row: PR_ROW,
+    },
+    {
+      failed: "pull request",
+      state: {
+        hiddenItems: [hiddenItem],
+        pr: { hiddenStatus: "error" },
+      } as StateOverrides,
+      row: FAILED_ROW,
+    },
+  ])("keeps the other Snoozed rows after a failed $failed read", ({ state, row }) => {
+    setState(state);
+    setLocation("/needs-you-inbox?tab=snoozed");
+    render(<NeedsYouInboxPageClient />);
+    const refresh = mocks.state.requestHiddenInboxRefresh as ReturnType<typeof vi.fn>;
+    const refreshPR = mocks.state.requestPRAttentionHiddenRefresh as ReturnType<typeof vi.fn>;
+    refresh.mockClear();
+    refreshPR.mockClear();
+
+    expect(screen.getByTestId(row)).not.toBeNull();
+    fireEvent.click(within(screen.getByTestId(PARTIAL_FAILURE)).getByRole("button"));
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(refreshPR).toHaveBeenCalledOnce();
+  });
+});
+
+describe("NeedsYouInboxPageClient History", () => {
+  it("keeps History as the fourth tab and loads another page from its panel", () => {
+    setState({
+      history: { bundles: [{ pending_id: "history-1" }], total: 1, hasMore: true, status: "ready" },
+    });
+    render(<NeedsYouInboxPageClient />);
+    fireEvent.mouseDown(screen.getByTestId("inbox-tab-history"));
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+
+    expect(mocks.historyLoadMore).toHaveBeenCalledWith("w1");
+  });
+
+  it("shows the History error state and retries its read", () => {
+    setState({ history: { bundles: [], total: 0, hasMore: false, status: "error" } });
+    render(<NeedsYouInboxPageClient />);
+    fireEvent.mouseDown(screen.getByTestId("inbox-tab-history"));
+
+    fireEvent.click(screen.getByTestId("inbox-history-error"));
+    expect(mocks.historyRefresh).toHaveBeenCalledWith("w1");
     expect(screen.queryByTestId("inbox-history-empty")).toBeNull();
   });
 
-  it("renders the History empty state naming the bucket when there is nothing to show (AC .24)", () => {
-    historyState = { status: "ready", bundles: [], total: 0, hasMore: false };
+  it("shows the History empty state after a successful empty read", () => {
+    setState({ history: { bundles: [], total: 0, hasMore: false, status: "ready" } });
     render(<NeedsYouInboxPageClient />);
-    fireEvent.mouseDown(screen.getByTestId(HISTORY_TAB_TESTID));
+    fireEvent.mouseDown(screen.getByTestId("inbox-tab-history"));
 
     expect(screen.getByTestId("inbox-history-empty")).not.toBeNull();
+    expect(screen.queryByTestId("inbox-history-error")).toBeNull();
   });
 });

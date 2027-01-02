@@ -47,6 +47,10 @@ export type SessionResourceProcess = SessionResourceTotals & {
   name: string;
   /** Command line with likely secrets masked; only in detail frames. */
   command?: string;
+  /** Masked executable file name; set with `arguments` in detail frames. */
+  program?: string;
+  /** Masked command line after the executable. */
+  arguments?: string;
   work_id?: string;
   age_seconds?: number;
   overhead?: boolean;

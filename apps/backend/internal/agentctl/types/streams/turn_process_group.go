@@ -50,6 +50,10 @@ func ParseTurnProcessGroupStopData(data string) (string, bool) {
 	return handle, ok && handle != ""
 }
 
+// ResourceAgentNotRunningCode marks a counters response of an instance that has
+// no live agent.
+const ResourceAgentNotRunningCode = "agent_not_running"
+
 // ResourceCountersRequest asks agentctl for the processes one execution owns.
 type ResourceCountersRequest struct {
 	// Candidates let agentctl label processes of a background workload.

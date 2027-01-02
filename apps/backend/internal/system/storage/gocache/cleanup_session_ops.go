@@ -471,8 +471,8 @@ func (s *cleanupSession) deleteCandidates(ctx context.Context, budget *cleanupEn
 		bytes, err := s.removeEntry(entry)
 		removed += bytes
 		if errors.Is(err, errCleanupEntryChanged) {
-			s.retireInvalidatedScanWith(issuePathChangedOrUnsafe)
-			return removed, nil
+			s.skippedChangedCount++
+			continue
 		}
 		if errors.Is(err, errCacheScanInvalidated) {
 			s.retireInvalidatedScan()
@@ -797,7 +797,9 @@ func (p *Provider) CleanupContinuationWithSettings(
 		return result, false, nil
 	}
 	budget := &cleanupEntryBudget{remaining: p.cleanupEntryLimit()}
-	restartRoot, err := p.reuseCleanupSession(cleanupCtx, session, cachePath, adopted, cacheFilesystemIdentity, budget)
+	restartRoot, err := p.reuseCleanupSession(
+		cleanupCtx, session, cachePath, adopted, cacheFilesystemIdentity, budget, 0,
+	)
 	if errors.Is(err, errCleanupValidationPending) {
 		result.BytesBefore = session.bytes
 		result.BytesBeforeComplete = session.discoveryComplete
@@ -813,7 +815,9 @@ func (p *Provider) CleanupContinuationWithSettings(
 		restartRoot.close()
 		return result, false, nil
 	}
-	session, result, handled, passError, discoverErr := p.discoverCleanup(cleanupCtx, session, budget, result)
+	session, result, handled, passError, discoverErr := p.discoverCleanup(
+		cleanupCtx, session, budget, result, 0,
+	)
 	if handled {
 		return result, true, discoverErr
 	}

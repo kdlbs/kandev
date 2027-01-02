@@ -1,6 +1,7 @@
 package github
 
 import (
+	"github.com/kandev/kandev/internal/task/models"
 	"testing"
 	"time"
 
@@ -64,4 +65,34 @@ func TestTaskPRWorkflowWaitCursorIsOpaqueAndTracksChecks(t *testing.T) {
 		"selected failure with active jobs takes precedence over a pending batch")
 	changed.CheckSummary.HeadSHA = "stale"
 	require.Empty(t, TaskPRWorkflowWaitObservation(&changed).State)
+}
+
+func TestTaskPRWorkflowWaitReportsFailureTwiceWhenOtherChecksKeepRunning(t *testing.T) {
+	observedAt := time.Now().UTC()
+	pr := &TaskPR{ID: "pr", HeadSHA: "head", ChecksState: "pending"}
+	pending := TaskPRWorkflowWaitObservation(pr)
+	failed := func(active bool) models.WorkflowWaitCIObservation {
+		failing := *pr
+		failing.ChecksState = "failure"
+		failing.CheckSummary = &CheckSummary{HeadSHA: pr.HeadSHA, Display: &CheckDisplayObservation{
+			State: "failure", Source: checkDisplaySourceSelected, ObservedAt: observedAt, HasActiveChecks: active,
+		}}
+		return TaskPRWorkflowWaitObservation(&failing)
+	}
+	running, finished := failed(true), failed(false)
+
+	result, rebase := running.Compare(pending.Cursor)
+	require.Equal(t, "ci:updated:failure", result)
+	require.False(t, rebase)
+
+	result, rebase = finished.Compare(running.Cursor)
+	require.Equal(t, "ci:updated:failure", result, "the remaining checks finished")
+	require.False(t, rebase)
+
+	result, rebase = running.Compare(finished.Cursor)
+	require.Empty(t, result, "a restart under a finished failure must not wake the agent")
+	require.True(t, rebase)
+
+	result, _ = finished.Compare(running.Cursor)
+	require.Equal(t, "ci:updated:failure", result, "the rerun produced a new outcome")
 }

@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/task/models"
@@ -46,6 +49,76 @@ func newTestSpritesExecutor(store secrets.SecretStore) *SpritesExecutor {
 		tokens:      make(map[string]string),
 		proxies:     make(map[string]*SpritesProxySession),
 		mu:          sync.RWMutex{},
+	}
+}
+
+func TestSpritesExecutorTracksLaunchingNames(t *testing.T) {
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseLaunch := func() { releaseOnce.Do(func() { close(release) }) }
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/sprites" {
+			http.NotFound(w, r)
+			return
+		}
+		close(entered)
+		<-release
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = w.Write([]byte(`{"error":"invalid_request","message":"refused"}`))
+	}))
+	defer func() {
+		releaseLaunch()
+		server.Close()
+	}()
+
+	executor := newTestSpritesExecutor(nil)
+	executor.spriteAPIBaseURL = server.URL
+	launchCtx, launchCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer launchCancel()
+	launchDone := make(chan error, 1)
+	go func() {
+		_, err := executor.CreateInstance(launchCtx, &ExecutorCreateRequest{
+			InstanceID: "launch-fails-123",
+			Env:        map[string]string{"SPRITES_API_TOKEN": "fixture-token"},
+		})
+		launchDone <- err
+	}()
+
+	select {
+	case <-entered:
+	case <-launchCtx.Done():
+		t.Fatalf("Sprite create request did not start: %v", launchCtx.Err())
+	}
+	used, err := executor.SpriteNamesInUse([]string{"kandev-launch-fails"})
+	if err != nil || !used["kandev-launch-fails"] {
+		t.Fatalf("launching Sprite was not marked in use: used=%v err=%v", used, err)
+	}
+	releaseLaunch()
+	select {
+	case err := <-launchDone:
+		if err == nil {
+			t.Fatal("expected create refusal")
+		}
+	case <-launchCtx.Done():
+		t.Fatalf("failed launch did not finish: %v", launchCtx.Err())
+	}
+	used, err = executor.SpriteNamesInUse([]string{"kandev-launch-fails"})
+	if err != nil || used["kandev-launch-fails"] {
+		t.Fatalf("failed launch remained in use: used=%v err=%v", used, err)
+	}
+
+	executor.trackSpriteName("active-instance", "kandev-stopped")
+	if err := executor.StopInstance(context.Background(), &ExecutorInstance{
+		InstanceID: "active-instance",
+		StopReason: "user stop",
+		Metadata:   map[string]interface{}{MetadataKeySpriteName: "kandev-stopped"},
+	}, false); err != nil {
+		t.Fatalf("normal stop: %v", err)
+	}
+	used, err = executor.SpriteNamesInUse([]string{"kandev-stopped"})
+	if err != nil || used["kandev-stopped"] {
+		t.Fatalf("stopped instance remained in use: used=%v err=%v", used, err)
 	}
 }
 

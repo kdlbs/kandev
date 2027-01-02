@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -29,20 +30,26 @@ import (
 // plain-HTTP endpoints the executor uses are served; the WebSocket exec channel
 // is deliberately out of scope (see the package test notes).
 type spritesAPIServer struct {
-	mu              sync.Mutex
-	created         []string
-	fileWrites      []spritesFileWrite
-	fileStatuses    []int
-	fileDisconnects int
-	execCommands    [][]string
-	operations      []string
-	fileStatus      int
-	fileError       string
-	execHandler     http.Handler
-	getStatus       int
-	getBody         string
-	createStatus    int
-	server          *httptest.Server
+	mu                     sync.Mutex
+	created                []string
+	fileWrites             []spritesFileWrite
+	fileStatuses           []int
+	fileDisconnects        int
+	execCommands           [][]string
+	requestURLs            []string
+	operations             []string
+	fileStatus             int
+	fileError              string
+	execHandler            http.Handler
+	getStatus              int
+	getBody                string
+	createStatus           int
+	createDisconnect       bool
+	deleteStatus           int
+	deleteRequests         []string
+	deleted                map[string]bool
+	createAfterFirstDelete string
+	server                 *httptest.Server
 }
 
 type spritesFileWrite struct {
@@ -57,8 +64,12 @@ func newSpritesAPIServer(t *testing.T) *spritesAPIServer {
 		getStatus:    http.StatusOK,
 		createStatus: http.StatusCreated,
 		getBody:      `{"name":"kandev-abc","id":"sprite-1","status":"running","backend":"sprites_1"}`,
+		deleted:      make(map[string]bool),
 	}
 	s.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.mu.Lock()
+		s.requestURLs = append(s.requestURLs, r.URL.String())
+		s.mu.Unlock()
 		s.mu.Lock()
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/sprites":
@@ -68,7 +79,25 @@ func newSpritesAPIServer(t *testing.T) *spritesAPIServer {
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			s.created = append(s.created, body.Name)
 			status := s.createStatus
+			disconnect := s.createDisconnect
+			if status < http.StatusBadRequest && (!disconnect || s.createAfterFirstDelete == "") {
+				s.deleted[body.Name] = true
+			}
 			s.mu.Unlock()
+			if disconnect {
+				hijacker, ok := w.(http.Hijacker)
+				if !ok {
+					t.Errorf("Sprite test server does not support connection reset")
+					return
+				}
+				connection, _, err := hijacker.Hijack()
+				if err != nil {
+					t.Errorf("hijack Sprite create connection: %v", err)
+					return
+				}
+				_ = connection.Close()
+				return
+			}
 			w.WriteHeader(status)
 			_, _ = w.Write([]byte(`{"name":"` + body.Name + `"}`))
 		case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/fs/write"):
@@ -122,9 +151,26 @@ func newSpritesAPIServer(t *testing.T) *spritesAPIServer {
 				_, _ = w.Write([]byte(body))
 			}
 		case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/v1/sprites/"):
+			name := strings.TrimPrefix(r.URL.Path, "/v1/sprites/")
+			s.deleteRequests = append(s.deleteRequests, name)
 			s.operations = append(s.operations, "delete")
+			status := s.deleteStatus
+			if status == 0 {
+				if s.deleted[name] {
+					status = http.StatusNoContent
+					s.deleted[name] = false
+				} else {
+					status = http.StatusNotFound
+				}
+			}
+			if s.createAfterFirstDelete == name && len(s.deleteRequests) == 1 {
+				status = http.StatusNotFound
+				// Simulate a create request that committed after the first name-based
+				// cleanup check observed that the sandbox was absent.
+				s.deleted[name] = true
+			}
 			s.mu.Unlock()
-			w.WriteHeader(http.StatusNoContent)
+			w.WriteHeader(status)
 		default:
 			s.mu.Unlock()
 			http.NotFound(w, r)
@@ -663,7 +709,7 @@ func TestSpriteCreateInstanceRequestMapsEveryField(t *testing.T) {
 	if got.AgentType != "codex" || !got.RequiresProcessKill {
 		t.Fatalf("agent fields = %+v", got)
 	}
-	if !equalStrings(got.StripEnv, []string{"NODE_OPTIONS"}) {
+	if !equalStrings(got.StripEnv, []string{"NODE_OPTIONS", "SPRITES_API_TOKEN"}) {
 		t.Fatalf("StripEnv = %v", got.StripEnv)
 	}
 	if got.AutoApprovePermissions == nil || *got.AutoApprovePermissions {
@@ -884,6 +930,168 @@ func TestSpritesExecutorCleanupOnFailure(t *testing.T) {
 			t.Fatal("the cached token must be dropped")
 		}
 	})
+
+	t.Run("failed delete is bounded and ignores caller cancellation", func(t *testing.T) {
+		api := newSpritesAPIServer(t)
+		api.deleteStatus = http.StatusInternalServerError
+		exec := newTestSpritesExecutor(nil)
+		exec.spriteAPIBaseURL = api.server.URL
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+
+		err := exec.cleanupOnFailure(ctx, api.client().Sprite("kandev-exact"), "i", true)
+		if err == nil {
+			t.Fatal("cleanup should report an unconfirmed delete")
+		}
+		api.mu.Lock()
+		deletes := append([]string(nil), api.deleteRequests...)
+		api.mu.Unlock()
+		if len(deletes) != 3 {
+			t.Fatalf("delete requests = %d, want three attempts", len(deletes))
+		}
+		for _, name := range deletes {
+			if name != "kandev-exact" {
+				t.Fatalf("delete targeted %q, want exact sandbox name", name)
+			}
+		}
+	})
+}
+
+func TestSpritesAmbiguousCreateDeletesSandbox(t *testing.T) {
+	for _, test := range []struct {
+		name                   string
+		createAfterFirstDelete bool
+	}{
+		{name: "create committed before response was dropped"},
+		{name: "create committed after first delete", createAfterFirstDelete: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			api := newSpritesAPIServer(t)
+			api.createDisconnect = true
+			exec := newTestSpritesExecutor(nil)
+			exec.spriteAPIBaseURL = api.server.URL
+			const sandbox = "kandev-exact-attempt"
+			if test.createAfterFirstDelete {
+				api.createAfterFirstDelete = sandbox
+			}
+			var steps []PrepareStep
+			exec.tokens["instance"] = "cached-token"
+			sprite, err := exec.stepCreateSprite(context.Background(), exec.newSpritesClient("test-token"), "test-token", sandbox, nil, false,
+				func(_ spritesStepKey, step PrepareStep) { steps = append(steps, step) })
+			if err == nil || sprite != nil {
+				t.Fatalf("stepCreateSprite() = (%v, %v), want an ambiguous create error", sprite, err)
+			}
+			api.mu.Lock()
+			deletes := append([]string(nil), api.deleteRequests...)
+			remaining := api.deleted[sandbox]
+			api.mu.Unlock()
+			if remaining {
+				t.Fatalf("sandbox %q remains after cleanup", sandbox)
+			}
+			if len(deletes) == 0 {
+				t.Fatal("ambiguous create did not trigger delete by name")
+			}
+			for _, name := range deletes {
+				if name != sandbox {
+					t.Fatalf("delete targeted %q, want exact sandbox name %q", name, sandbox)
+				}
+			}
+			if test.createAfterFirstDelete && len(deletes) < 2 {
+				t.Fatalf("late create was not checked after the first delete: %v", deletes)
+			}
+			if len(steps) < 2 {
+				t.Fatalf("create step progress updates = %d, want start and completion", len(steps))
+			}
+			_ = exec.cleanupOnFailure(context.Background(), sprite, "instance", true)
+			if _, ok := exec.tokens["instance"]; ok {
+				t.Fatal("cached token was not dropped after failed create")
+			}
+		})
+	}
+
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusUnprocessableEntity} {
+		t.Run(fmt.Sprintf("HTTP %d refusal does not delete", status), func(t *testing.T) {
+			api := newSpritesAPIServer(t)
+			api.createStatus = status
+			exec := newTestSpritesExecutor(nil)
+			exec.spriteAPIBaseURL = api.server.URL
+			_, err := exec.stepCreateSprite(context.Background(), exec.newSpritesClient("test-token"), "test-token", "kandev-refused", nil, false,
+				func(spritesStepKey, PrepareStep) {})
+			if err == nil {
+				t.Fatal("create should return the provider refusal")
+			}
+			api.mu.Lock()
+			deletes := len(api.deleteRequests)
+			api.mu.Unlock()
+			if deletes != 0 {
+				t.Fatalf("delete requests = %d, want none for definite refusal", deletes)
+			}
+		})
+	}
+
+	t.Run("unconfirmed cleanup names the remaining sandbox", func(t *testing.T) {
+		api := newSpritesAPIServer(t)
+		api.getStatus = http.StatusInternalServerError
+		api.deleteStatus = http.StatusInternalServerError
+		exec := newTestSpritesExecutor(nil)
+		exec.spriteAPIBaseURL = api.server.URL
+		const sandbox = "kandev-abcdef012345"
+		var steps []PrepareStep
+		_, err := exec.CreateInstance(context.Background(), &ExecutorCreateRequest{
+			InstanceID: "abcdef0123456789",
+			Env:        map[string]string{"SPRITES_API_TOKEN": "test-token"},
+			OnProgress: func(step PrepareStep, _, _ int) { steps = append(steps, step) },
+		})
+		if err == nil || !strings.Contains(err.Error(), sandbox) {
+			t.Fatalf("CreateInstance error = %v, want sandbox name", err)
+		}
+		var createStep *PrepareStep
+		for i := range steps {
+			if steps[i].Kind == string(spriteStepCreateSprite) {
+				createStep = &steps[i]
+			}
+		}
+		if createStep == nil || createStep.Warning == "" || !strings.Contains(createStep.WarningDetail, sandbox) {
+			t.Fatalf("final create step did not warn with sandbox name: %#v", steps)
+		}
+	})
+}
+
+func TestSpritesSlowProxyCloseDoesNotHoldLock(t *testing.T) {
+	exec := newTestSpritesExecutor(nil)
+	done := make(chan struct{})
+	exec.proxies["closing"] = &SpritesProxySession{done: done}
+	exec.tokens["other"] = "available"
+
+	cleanupDone := make(chan struct{})
+	go func() {
+		_ = exec.cleanupOnFailure(context.Background(), &sprites.Sprite{}, "closing", false)
+		close(cleanupDone)
+	}()
+
+	readDone := make(chan string, 1)
+	go func() {
+		exec.mu.RLock()
+		readDone <- exec.tokens["other"]
+		exec.mu.RUnlock()
+	}()
+	select {
+	case got := <-readDone:
+		if got != "available" {
+			t.Fatalf("other instance token = %q", got)
+		}
+	case <-time.After(100 * time.Millisecond):
+		close(done)
+		<-cleanupDone
+		t.Fatal("another instance could not read its token while a proxy was closing")
+	}
+
+	close(done)
+	select {
+	case <-cleanupDone:
+	case <-time.After(time.Second):
+		t.Fatal("cleanup did not finish after proxy close completed")
+	}
 }
 
 func TestSpritesCloseProxySessionIsNilSafe(t *testing.T) {

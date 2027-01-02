@@ -45,12 +45,12 @@ function goOption(currentOverview: StorageOverviewResponse | null) {
 }
 
 describe("buildStorageReviewOptions Go eligibility", () => {
-  it("preserves Go eligibility for below, equality, above, stale, missing, unowned and legacy size_bytes", () => {
+  it("distinguishes measured, unmeasured and unavailable estimates", () => {
     for (const eligibleBytes of [24 * GIB, 25 * GIB]) {
       expect(
         goOption(overview({ owned: true, cleanup_eligible_size_bytes: eligibleBytes })),
       ).toMatchObject({
-        estimateBytes: null,
+        estimate: { status: "measured", bytes: 0 },
         unavailableReason: "system:storageGoCacheWithinLimit",
         withinLimit: { eligibleBytes, triggerBytes: 25 * GIB },
       });
@@ -59,7 +59,7 @@ describe("buildStorageReviewOptions Go eligibility", () => {
     expect(
       goOption(overview({ owned: true, cleanup_eligible_size_bytes: 30 * GIB })),
     ).toMatchObject({
-      estimateBytes: 11.25 * GIB,
+      estimate: { status: "measured", bytes: 11.25 * GIB },
       unavailableReason: undefined,
       withinLimit: undefined,
     });
@@ -74,23 +74,55 @@ describe("buildStorageReviewOptions Go eligibility", () => {
           },
         ),
       ),
-    ).toMatchObject({ estimateBytes: null, unavailableReason: undefined, withinLimit: undefined });
+    ).toMatchObject({
+      estimate: { status: "not_measured" },
+      unavailableReason: undefined,
+      withinLimit: undefined,
+    });
+    expect(
+      buildStorageReviewOptions({
+        overview: null,
+        settings,
+        capabilities,
+        t: translate,
+      }).find((option) => option.id === "go_cache"),
+    ).toMatchObject({ estimate: { status: "not_measured" } });
     expect(goOption(overview(undefined))).toMatchObject({
-      estimateBytes: null,
+      estimate: { status: "no_estimate" },
       unavailableReason: undefined,
       withinLimit: undefined,
     });
     expect(
       goOption(overview({ owned: false, cleanup_eligible_size_bytes: 30 * GIB })),
     ).toMatchObject({
-      estimateBytes: null,
+      estimate: { status: "no_estimate" },
       unavailableReason: "system:storageGoCacheNotOwned",
       withinLimit: undefined,
     });
+    expect(
+      goOption(overview({ owned: true, available: false, warnings: ["scan failed"] })),
+    ).toMatchObject({
+      estimate: { status: "not_measured" },
+      unavailableReason: undefined,
+      withinLimit: undefined,
+    });
     expect(goOption(overview({ owned: true, size_bytes: 25 * GIB }))).toMatchObject({
-      estimateBytes: null,
+      estimate: { status: "measured", bytes: 0 },
       unavailableReason: "system:storageGoCacheWithinLimit",
       withinLimit: { eligibleBytes: 25 * GIB, triggerBytes: 25 * GIB },
+    });
+
+    const options = buildStorageReviewOptions({
+      overview: null,
+      settings,
+      capabilities,
+      t: translate,
+    });
+    expect(options.find((option) => option.id === "workspaces")?.estimate).toEqual({
+      status: "not_measured",
+    });
+    expect(options.find((option) => option.id === "archived_managed_branches")?.estimate).toEqual({
+      status: "no_estimate",
     });
   });
 });

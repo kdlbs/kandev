@@ -32,7 +32,7 @@ Resolve explicit environment over persisted installation override over profile o
 
 ## Inbox
 
-Change only the production value of KANDEV_FEATURES_NEEDS_YOU_INBOX in profiles.yaml. Keep features.needsYouInbox paired across startup route registration and web navigation. Do not couple it to Office. Use existing question identity for answer and reload verification. Cover Failed, history, PR attention and unanswered HTTP routes. Verify include_unanswered in MCP respects workspace scope. backendapp/orchestrator.go wires duplicate detection only when enabled. Persist merged_into without deleting source messages. After opt-out preserve existing metadata and turn history, stop new duplicate merges and ignore include_unanswered. Test absent GitHub, connected PRs and read failures.
+Set the production value of KANDEV_FEATURES_NEEDS_YOU_INBOX to false in profiles.yaml and keep dev and e2e true. Keep features.needsYouInbox paired across startup route registration and web navigation. Do not couple it to Office. Use existing question identity for answer and reload verification. Cover Failed, history, PR attention and unanswered HTTP routes. Verify include_unanswered in MCP respects workspace scope. backendapp/orchestrator.go wires duplicate detection only when enabled. Persist merged_into without deleting source messages. While off preserve existing metadata and turn history, stop new duplicate merges and ignore include_unanswered. Test absent GitHub, connected PRs and read failures.
 
 ## Integrated Control
 

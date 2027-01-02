@@ -423,6 +423,7 @@ func TestGetStorageSettingsReturnsPolicyWithoutOverviewScan(t *testing.T) {
 	settings := DefaultSettings()
 	capabilities := Capabilities{
 		ManagedGoCachePath:       "/data/cache/go-build",
+		DetectedGoCachePath:      "/home/dev/.cache/go-build",
 		GoCacheAdoptionAvailable: true,
 		DockerAvailable:          true,
 		DockerHost:               "unix:///var/run/docker.sock",
@@ -518,10 +519,27 @@ func TestDeleteQuarantineBulkValidatesConfirmation(t *testing.T) {
 	}
 }
 
-type recordingMutations struct{ purgeCalls int }
+type recordingMutations struct {
+	purgeCalls            int
+	detectedCalls         int
+	detectedPath          string
+	detectedConfirmations SaveConfirmations
+	detectedErr           error
+}
 
 func (m *recordingMutations) AdoptGoCache(context.Context, string, string) (StorageMaintenanceSettings, Capabilities, error) {
 	return DefaultSettings(), Capabilities{}, nil
+}
+func (m *recordingMutations) SaveDetectedGoCacheSettings(
+	_ context.Context,
+	settings StorageMaintenanceSettings,
+	path string,
+	confirmations SaveConfirmations,
+) (StorageMaintenanceSettings, error) {
+	m.detectedCalls++
+	m.detectedPath = path
+	m.detectedConfirmations = confirmations
+	return settings, m.detectedErr
 }
 func (m *recordingMutations) Analyze(context.Context) (string, error) { return "job", nil }
 func (m *recordingMutations) RunNow(context.Context, []string, bool) (string, error) {

@@ -11,6 +11,10 @@ type ResourceProcessCounters struct {
 	Name      string `json:"name"`
 	// Command is set only on request, with likely secrets masked.
 	Command string `json:"command,omitempty"`
+	// Program and Arguments split Command for display, from argv[0] and the rest
+	// of argv. Each is set only on request, with likely secrets masked.
+	Program   string `json:"program,omitempty"`
+	Arguments string `json:"arguments,omitempty"`
 	// WorkID is set only for a unique match with a background workload.
 	WorkID     string  `json:"work_id,omitempty"`
 	AgeSeconds float64 `json:"age_seconds"`

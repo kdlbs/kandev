@@ -495,12 +495,27 @@ describe("storage maintenance", () => {
 
   it("saves dedicated Docker acknowledgement with its confirmation", async () => {
     fetchSpy.mockResolvedValueOnce(jsonResponse({ settings: storageSettings }));
-    await saveStorageSettings(storageSettings, "DEDICATED");
+    await saveStorageSettings(storageSettings, { dedicatedDocker: "DEDICATED" });
     expect(lastCall().url).toBe(`${BASE}/storage/settings`);
     expect(method()).toBe("PATCH");
     expect(JSON.parse(String(lastCall().init?.body))).toEqual({
       settings: storageSettings,
       confirmations: { dedicated_docker: "DEDICATED" },
+    });
+  });
+
+  it("sends detected Go-cache confirmation only with the settings save", async () => {
+    fetchSpy.mockResolvedValueOnce(jsonResponse({ settings: storageSettings }));
+    await saveStorageSettings(storageSettings, {
+      dedicatedDocker: "DEDICATED",
+      detectedGoCachePath: "/home/dev/.cache/go-build",
+    });
+    expect(JSON.parse(String(lastCall().init?.body))).toEqual({
+      settings: storageSettings,
+      confirmations: {
+        dedicated_docker: "DEDICATED",
+        detected_go_cache_path: "/home/dev/.cache/go-build",
+      },
     });
   });
 });

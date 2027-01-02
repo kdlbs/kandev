@@ -14,7 +14,7 @@ import (
 )
 
 func TestAgentSubscriptionCheckWakePersistsObservedHeadForDelayedDelivery(t *testing.T) {
-	fixture := newLifecycleDeliveryFixture(t, false)
+	fixture := newQueuedChangeRequestWakeFixture(t)
 	ctx := context.Background()
 	base := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	first := taskPRWithSettlement("abcdef1234567890", "complete-set", base, base,
@@ -347,7 +347,7 @@ func TestAgentSubscriptionCheckWakeShortensDescriptionsNamesThenCounts(t *testin
 }
 
 func TestAgentSubscriptionWakeTextPreservesSystemBlockWithinLimit(t *testing.T) {
-	fixture := newLifecycleDeliveryFixture(t, false)
+	fixture := newQueuedChangeRequestWakeFixture(t)
 	ctx := context.Background()
 	base := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 	path := strings.Repeat("nested-group/", 20) + "billing-service"

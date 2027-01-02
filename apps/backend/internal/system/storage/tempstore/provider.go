@@ -49,6 +49,8 @@ type MountReader interface {
 	Identity(string) (string, error)
 }
 
+type Issue = filescan.Issue
+
 // MountSnapshotter can provide one mount table for a traversal boundary. A
 // snapshot avoids reparsing the host mount table for every file while the
 // guard still refreshes it when entering a directory and before a partition.
@@ -85,6 +87,8 @@ type RootMeasurement struct {
 	SizeBytes     *int64          `json:"size_bytes,omitempty"`
 	Breakdown     *EntryBreakdown `json:"breakdown,omitempty"`
 	SkippedCount  int             `json:"skipped_count,omitempty"`
+	ExcludedCount int             `json:"excluded_count,omitempty"`
+	Issues        []Issue         `json:"issues,omitempty"`
 	Reason        string          `json:"reason,omitempty"`
 	Warnings      []string        `json:"warnings,omitempty"`
 }
@@ -118,6 +122,8 @@ type Analysis struct {
 	SizeBytes       *int64            `json:"size_bytes,omitempty"`
 	IncludedInTotal bool              `json:"included_in_total"`
 	Reason          string            `json:"reason,omitempty"`
+	ExcludedCount   int               `json:"excluded_count,omitempty"`
+	Issues          []Issue           `json:"issues,omitempty"`
 	Warnings        []string          `json:"warnings,omitempty"`
 }
 
@@ -215,7 +221,8 @@ func (p *Provider) Analyze(ctx context.Context) (Analysis, error) {
 		results := p.scanner.MeasureWithOptions(
 			scanCtx, scanRoots,
 			filescan.MeasureOptions{
-				TolerateEntryErrors: true, CountSkipped: true, MaxWarnings: 10,
+				IgnoreMissingEntries: true, TolerateEntryErrors: true,
+				CountExcluded: true, MaxWarnings: 10,
 				ChildSummaryLimit: 20,
 			},
 			p.onProgress,
@@ -538,6 +545,8 @@ func measurementFromResult(
 	deadline bool,
 ) RootMeasurement {
 	measurement.SkippedCount = result.SkippedCount
+	measurement.ExcludedCount = result.ExcludedCount
+	measurement.Issues = filescan.MergeIssues(nil, result.Issues)
 	measurement.Warnings = appendDistinctBounded(nil, result.Warnings, 10)
 	if result.Err != nil {
 		if deadline && errors.Is(result.Err, context.DeadlineExceeded) {
@@ -634,6 +643,8 @@ func summarize(analysis Analysis) Analysis {
 		if root.SizeBytes != nil {
 			total += *root.SizeBytes
 		}
+		analysis.ExcludedCount += root.ExcludedCount
+		analysis.Issues = filescan.MergeIssues(analysis.Issues, root.Issues)
 		analysis.Warnings = appendDistinctBounded(analysis.Warnings, root.Warnings, 10)
 	}
 	switch {

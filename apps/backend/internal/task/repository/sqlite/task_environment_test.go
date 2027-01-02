@@ -12,6 +12,43 @@ import (
 	"github.com/kandev/kandev/internal/testutil"
 )
 
+func TestSpriteNamesInUseIgnoresRetiredTaskEnvironments(t *testing.T) {
+	repo := newRepoForEntityTests(t)
+	ctx := context.Background()
+	workspaceID := "workspace-sprite-use"
+	seedWorkspace(t, repo, workspaceID)
+	for _, taskID := range []string{"task-sprite-active", "task-sprite-retired"} {
+		if err := repo.CreateTask(ctx, &models.Task{ID: taskID, WorkspaceID: workspaceID, Title: taskID}); err != nil {
+			t.Fatalf("CreateTask: %v", err)
+		}
+	}
+	for _, env := range []*models.TaskEnvironment{
+		{ID: "env-sprite-active", TaskID: "task-sprite-active", ExecutorType: string(models.ExecutorTypeSprites), Status: models.TaskEnvironmentStatusReady, SandboxID: "kandev-active"},
+		{ID: "env-sprite-retired", TaskID: "task-sprite-retired", ExecutorType: string(models.ExecutorTypeSprites), Status: models.TaskEnvironmentStatusReady, SandboxID: "kandev-retired"},
+	} {
+		if err := repo.CreateTaskEnvironment(ctx, env); err != nil {
+			t.Fatalf("CreateTaskEnvironment: %v", err)
+		}
+	}
+	retiredAt := time.Now().UTC()
+	if _, err := repo.db.ExecContext(ctx, `UPDATE task_environments SET retired_at = ? WHERE id = ?`, retiredAt, "env-sprite-retired"); err != nil {
+		t.Fatalf("retire task environment: %v", err)
+	}
+
+	got, err := repo.SpriteNamesInUse(ctx, []string{"kandev-active", "kandev-retired", "kandev-absent"})
+	if err != nil {
+		t.Fatalf("SpriteNamesInUse: %v", err)
+	}
+	if !got["kandev-active"] || got["kandev-retired"] || got["kandev-absent"] {
+		t.Fatalf("SpriteNamesInUse = %#v, want only active task environment", got)
+	}
+
+	empty, err := repo.SpriteNamesInUse(ctx, nil)
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("SpriteNamesInUse(empty) = %#v, %v, want empty map and nil error", empty, err)
+	}
+}
+
 func TestTaskEnvironmentSpritesTokenSecretReferencePersists(t *testing.T) {
 	repo := newRepoForEntityTests(t)
 	ctx := context.Background()
