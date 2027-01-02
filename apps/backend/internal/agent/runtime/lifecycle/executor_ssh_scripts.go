@@ -429,8 +429,8 @@ func (r *SSHExecutor) verifyPrimaryCheckout(ctx context.Context, client *ssh.Cli
 // sshCheckoutProbe holds the primary-checkout probe commands for one host
 // family and the runner that executes them.
 type sshCheckoutProbe struct {
-	run                                       func(command string) (string, string, error)
-	canonicalDir, gitRoot, gitOrigin, gitHead string
+	run                                                  func(command string) (string, string, error)
+	canonicalDir, gitRoot, gitOrigin, gitHead, gitBranch string
 }
 
 func newSSHCheckoutProbe(ctx context.Context, client *ssh.Client, shell, taskDir string) sshCheckoutProbe {
@@ -444,6 +444,7 @@ func newSSHCheckoutProbe(ctx context.Context, client *ssh.Client, shell, taskDir
 			gitRoot:      "& git -C " + dir + " rev-parse --show-toplevel",
 			gitOrigin:    "& git -C " + dir + " config --get remote.origin.url",
 			gitHead:      "& git -C " + dir + " rev-parse --verify HEAD",
+			gitBranch:    "& git -C " + dir + " symbolic-ref --quiet --short HEAD",
 		}
 	}
 	dir := shellQuote(taskDir)
@@ -455,6 +456,7 @@ func newSSHCheckoutProbe(ctx context.Context, client *ssh.Client, shell, taskDir
 		gitRoot:      "git -C " + dir + " rev-parse --show-toplevel",
 		gitOrigin:    "git -C " + dir + " config --get remote.origin.url",
 		gitHead:      "git -C " + dir + " rev-parse --verify HEAD",
+		gitBranch:    "git -C " + dir + " symbolic-ref --quiet --short HEAD",
 	}
 }
 
