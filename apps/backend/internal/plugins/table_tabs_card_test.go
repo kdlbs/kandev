@@ -40,7 +40,7 @@ func TestTableTabsCardModuleBindsHostUI(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.True(t, result.OK, "diagnostics: %+v", result.Diagnostics)
-	require.Contains(t, string(result.Module), "EmptyState, ListItem, Chart, Table, Tabs, Markdown } = host.ui;")
+	require.Contains(t, string(result.Module), "EmptyState, ListItem, Chart, Table, Tabs, Markdown, Switch, ConfirmButton } = host.ui;")
 }
 
 func TestTableTabsCardPassesRealCompiler(t *testing.T) {
@@ -165,5 +165,5 @@ export default function BudgetCard() {
 	res, err := checker.Check(ctx, "budget-table-tabs-card", draftRecipeTasks, source)
 	require.NoError(t, err)
 	require.True(t, res.OK, "diagnostics: %+v", res.Diagnostics)
-	require.Contains(t, string(res.Module), "EmptyState, ListItem, Chart, Table, Tabs, Markdown } = host.ui;")
+	require.Contains(t, string(res.Module), "EmptyState, ListItem, Chart, Table, Tabs, Markdown, Switch, ConfirmButton } = host.ui;")
 }

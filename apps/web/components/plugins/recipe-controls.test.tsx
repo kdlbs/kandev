@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   Checkbox,
+  ConfirmButton,
   Badge,
   Button,
   EmptyState,
@@ -11,10 +12,20 @@ import {
   Progress,
   Select,
   Stack,
+  Switch,
   Textarea,
 } from "./recipe-controls";
 
-afterEach(cleanup);
+const useTouchTargetsMock = vi.hoisted(() => vi.fn(() => false));
+
+vi.mock("./use-touch-targets", () => ({
+  useTouchTargets: useTouchTargetsMock,
+}));
+
+afterEach(() => {
+  cleanup();
+  useTouchTargetsMock.mockReturnValue(false);
+});
 
 describe("recipe controls", () => {
   it("keeps labelled text, number, and date inputs controlled", () => {
@@ -100,6 +111,8 @@ describe("recipe controls", () => {
 });
 
 const LAYOUT_ATTR = "data-layout";
+const VARIANT_ATTR = "data-variant";
+const SHOW_ARCHIVED_LABEL = "Show archived";
 
 describe("recipe form layout", () => {
   it("stacks multi-field forms full width with the submit button below", () => {
@@ -297,9 +310,160 @@ describe("recipe control defaults", () => {
       </ListItem>,
     );
 
-    expect(screen.getByRole("button", { name: "Remove" }).getAttribute("data-variant")).toBe(
-      "ghost",
+    expect(screen.getByRole("button", { name: "Remove" }).getAttribute(VARIANT_ATTR)).toBe("ghost");
+    expect(screen.getByText("2").getAttribute(VARIANT_ATTR)).toBe("secondary");
+  });
+});
+
+describe("Switch control", () => {
+  it("toggles controlled state by switch or label and respects disabled", () => {
+    const onCheckedChange = vi.fn();
+    const { rerender } = render(
+      <Switch label={SHOW_ARCHIVED_LABEL} checked={false} onCheckedChange={onCheckedChange} />,
     );
-    expect(screen.getByText("2").getAttribute("data-variant")).toBe("secondary");
+
+    const toggle = screen.getByRole("switch", { name: SHOW_ARCHIVED_LABEL });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(toggle);
+    expect(onCheckedChange).toHaveBeenCalledWith(true);
+
+    rerender(
+      <Switch label={SHOW_ARCHIVED_LABEL} checked={true} onCheckedChange={onCheckedChange} />,
+    );
+    expect(
+      screen.getByRole("switch", { name: SHOW_ARCHIVED_LABEL }).getAttribute("aria-checked"),
+    ).toBe("true");
+    fireEvent.click(screen.getByText(SHOW_ARCHIVED_LABEL));
+    expect(onCheckedChange).toHaveBeenCalledWith(false);
+
+    onCheckedChange.mockClear();
+    rerender(
+      <Switch
+        label={SHOW_ARCHIVED_LABEL}
+        checked={true}
+        disabled
+        onCheckedChange={onCheckedChange}
+      />,
+    );
+    const disabledToggle = screen.getByRole("switch", { name: SHOW_ARCHIVED_LABEL });
+    expect(disabledToggle.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(disabledToggle);
+    expect(onCheckedChange).not.toHaveBeenCalled();
+  });
+
+  it("stacks multi-field forms containing a switch and expands a single inline switch", () => {
+    const { container, rerender } = render(
+      <Form onSubmit={vi.fn()}>
+        <Switch label="Reminders" checked={false} onCheckedChange={vi.fn()} />
+        <Input label="Note" value="" onValueChange={vi.fn()} />
+        <Button type="submit">Save</Button>
+      </Form>,
+    );
+
+    expect(container.querySelector("form")?.getAttribute(LAYOUT_ATTR)).toBe("stacked");
+    expect(screen.getByRole("switch", { name: "Reminders" }).parentElement?.className).toContain(
+      "w-full",
+    );
+
+    rerender(
+      <Form onSubmit={vi.fn()}>
+        <Switch label="Reminders" checked={false} onCheckedChange={vi.fn()} />
+        <Button type="submit">Save</Button>
+      </Form>,
+    );
+
+    expect(container.querySelector("form")?.getAttribute(LAYOUT_ATTR)).toBe("inline");
+    const wrapperClass = screen.getByRole("switch", { name: "Reminders" }).parentElement?.className;
+    expect(wrapperClass).toContain("flex-1");
+    expect(wrapperClass).toContain("self-center");
+  });
+
+  it("applies 44px touch target classes on phone", () => {
+    useTouchTargetsMock.mockReturnValue(true);
+    render(<Switch label="Compact mode" checked={false} onCheckedChange={vi.fn()} />);
+
+    const toggle = screen.getByRole("switch", { name: "Compact mode" });
+    expect(toggle.parentElement?.className).toContain("min-h-11");
+    expect(screen.getByText("Compact mode").className).toContain("min-h-11");
+  });
+});
+
+describe("ConfirmButton control", () => {
+  it("opens a dialog and only calls onConfirm when confirmed", () => {
+    const onConfirm = vi.fn();
+    render(
+      <ConfirmButton
+        label="Clear completed"
+        title="Clear completed items?"
+        description="This removes every completed item."
+        confirmLabel="Clear all"
+        onConfirm={onConfirm}
+      />,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Clear completed" });
+    expect(trigger.getAttribute(VARIANT_ATTR)).toBe("destructive");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(screen.getByText("Clear completed items?")).toBeTruthy();
+    expect(screen.getByText("This removes every completed item.")).toBeTruthy();
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("uses translated default confirm label and supports non-destructive variants and disabled state", () => {
+    const onConfirm = vi.fn();
+    const { rerender } = render(
+      <ConfirmButton
+        label="Archive"
+        title="Archive this list?"
+        variant="outline"
+        onConfirm={onConfirm}
+      />,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Archive" });
+    expect(trigger.getAttribute(VARIANT_ATTR)).toBe("outline");
+    fireEvent.click(trigger);
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    rerender(
+      <ConfirmButton label="Archive" title="Archive this list?" disabled onConfirm={onConfirm} />,
+    );
+    const disabledTrigger = screen.getByRole("button", { name: "Archive" });
+    expect(disabledTrigger.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(disabledTrigger);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("applies 44px touch targets on trigger and dialog actions on phone", () => {
+    useTouchTargetsMock.mockReturnValue(true);
+    render(
+      <ConfirmButton
+        label="Reset month"
+        title="Reset month?"
+        confirmLabel="Reset"
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Reset month" });
+    expect(trigger.className).toContain("min-h-11");
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole("button", { name: "Cancel" }).className).toContain("min-h-11");
+    expect(screen.getByRole("button", { name: "Reset" }).className).toContain("min-h-11");
   });
 });

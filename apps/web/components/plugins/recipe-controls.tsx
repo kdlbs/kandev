@@ -10,6 +10,18 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@kandev/ui/alert-dialog";
 import { Badge as BadgePrimitive } from "@kandev/ui/badge";
 import { Button as ButtonPrimitive } from "@kandev/ui/button";
 import { Checkbox as CheckboxPrimitive } from "@kandev/ui/checkbox";
@@ -24,6 +36,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@kandev/ui/select";
+import { Switch as SwitchPrimitive } from "@kandev/ui/switch";
 import { Textarea as TextareaPrimitive } from "@kandev/ui/textarea";
 import { cn } from "@kandev/ui/utils";
 import { RecipeButtonScope } from "./recipe-control-context";
@@ -45,7 +58,12 @@ function shouldStackForm(children: ReactNode): boolean {
         stacked = true;
         return;
       }
-      if (child.type === Input || child.type === Select || child.type === Checkbox) {
+      if (
+        child.type === Input ||
+        child.type === Select ||
+        child.type === Checkbox ||
+        child.type === Switch
+      ) {
         fields += 1;
         if (fields >= 2) {
           stacked = true;
@@ -200,6 +218,99 @@ export function Checkbox({ label, checked, onCheckedChange, disabled }: Checkbox
         {label}
       </Label>
     </div>
+  );
+}
+
+export type SwitchProps = {
+  label: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+  disabled?: boolean;
+};
+
+export function Switch({ label, checked, onCheckedChange, disabled }: SwitchProps) {
+  const id = useId();
+  const touchTargets = useTouchTargets();
+  const layout = useContext(RecipeFormLayoutContext);
+  return (
+    <div
+      className={cn(
+        "flex min-w-0 items-center justify-between gap-3",
+        layout === "stacked" && "w-full",
+        layout === "inline" && "flex-1 self-center",
+        touchTargets && "min-h-11",
+      )}
+    >
+      <Label
+        id={`${id}-label`}
+        htmlFor={id}
+        className={cn(
+          "min-w-0 flex-1 break-words text-sm",
+          disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
+          touchTargets && "flex min-h-11 items-center",
+        )}
+      >
+        {label}
+      </Label>
+      <SwitchPrimitive
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(next) => onCheckedChange(next === true)}
+        aria-labelledby={`${id}-label`}
+      />
+    </div>
+  );
+}
+
+export type ConfirmButtonProps = {
+  label: string;
+  title: string;
+  description?: string;
+  confirmLabel?: string;
+  variant?: ComponentProps<typeof ButtonPrimitive>["variant"];
+  disabled?: boolean;
+  onConfirm: () => void;
+};
+
+export function ConfirmButton({
+  label,
+  title,
+  description,
+  confirmLabel,
+  variant = "destructive",
+  disabled,
+  onConfirm,
+}: ConfirmButtonProps) {
+  const { t } = useTranslation();
+  const touchTargets = useTouchTargets();
+  const actionVariant = variant === "destructive" ? "destructive" : "default";
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button type="button" variant={variant} disabled={disabled}>
+          {label}
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent {...(description ? {} : { "aria-describedby": undefined })}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          {description ? <AlertDialogDescription>{description}</AlertDialogDescription> : null}
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel className={cn(touchTargets && "min-h-11")}>
+            {t("plugins:cancel")}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            variant={actionVariant}
+            className={cn(touchTargets && "min-h-11")}
+            onClick={onConfirm}
+          >
+            {confirmLabel ?? t("plugins:chatCardConfirm")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

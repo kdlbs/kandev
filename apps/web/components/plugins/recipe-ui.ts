@@ -6,6 +6,7 @@ import { TasksFrame } from "./recipe-tasks-frame";
 import { Column, Columns, TaskList, TaskRow } from "./recipe-tasks-layout";
 import {
   Checkbox,
+  ConfirmButton,
   Badge,
   Button,
   EmptyState,
@@ -15,6 +16,7 @@ import {
   Progress,
   Select,
   Stack,
+  Switch,
   Textarea,
 } from "./recipe-controls";
 
@@ -32,6 +34,7 @@ export const RECIPE_CONTROLS_UI = {
   Button,
   Chart,
   Checkbox,
+  ConfirmButton,
   EmptyState,
   Form,
   Input,
@@ -40,6 +43,7 @@ export const RECIPE_CONTROLS_UI = {
   Progress,
   Select,
   Stack,
+  Switch,
   Table,
   Tabs,
   Textarea,

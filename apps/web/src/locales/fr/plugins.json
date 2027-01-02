@@ -516,5 +516,6 @@
   "chatCardSendError": "Impossible d'envoyer le message. Réessayez.",
   "chatCardDownloadTypeNotAllowed": "Seuls les fichiers texte, CSV ou JSON peuvent être téléchargés.",
   "chatCardDownloadTooLarge": "Ce fichier est trop volumineux pour être téléchargé (max 1 Mo).",
-  "chatCardDownloadInvalidContent": "Impossible de télécharger ce fichier. Le contenu doit être du texte."
+  "chatCardDownloadInvalidContent": "Impossible de télécharger ce fichier. Le contenu doit être du texte.",
+  "chatCardConfirm": "Confirmer"
 }
