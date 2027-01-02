@@ -18,6 +18,7 @@ import {
 } from "@/hooks/use-task-actions";
 import { useTaskDetachDialog } from "@/hooks/use-detach-task";
 import { useUnarchiveTask } from "@/hooks/use-unarchive-task";
+import { announceTaskUnarchived } from "@/lib/tasks/task-unarchived-events";
 import { useNestTaskByDrag } from "@/hooks/use-nest-task";
 import { usePendingTaskRemovalIds, useTaskRemoval } from "@/hooks/use-task-removal";
 import { workspaceModeFromMetadata } from "@/lib/kanban/map-task";
@@ -852,7 +853,10 @@ function useSheetUnarchiveActions(refreshTasks?: () => void) {
   const { pendingTaskIds: unarchivingTaskIds, unarchive } = useUnarchiveTask();
   const handleUnarchiveTask = useCallback(
     (taskId: string) => {
-      void unarchive(taskId, () => refreshTasks?.());
+      void unarchive(taskId, (settledTaskId, isActive) => {
+        refreshTasks?.();
+        if (isActive) announceTaskUnarchived(settledTaskId);
+      });
     },
     [refreshTasks, unarchive],
   );

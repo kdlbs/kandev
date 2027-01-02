@@ -47,6 +47,7 @@ import type { WipQueueStatus } from "@/lib/kanban/wip-queue";
 import { applySidebarPageMetadata } from "./sidebar-page-metadata";
 import { findSidebarTask } from "./task-session-sidebar-task-lookup";
 import { useArchiveActions } from "./task-session-sidebar-archive-actions";
+import { announceTaskUnarchived } from "@/lib/tasks/task-unarchived-events";
 
 type TaskSessionSidebarProps = {
   workspaceId: string | null;
@@ -489,7 +490,10 @@ export const TaskSessionSidebar = memo(function TaskSessionSidebar({
   const { pendingTaskIds: unarchivingTaskIds, unarchive } = useUnarchiveTask();
   const handleUnarchiveTask = useCallback(
     (taskId: string) => {
-      void unarchive(taskId, () => page.refresh());
+      void unarchive(taskId, (settledTaskId, isActive) => {
+        page.refresh();
+        if (isActive) announceTaskUnarchived(settledTaskId);
+      });
     },
     [page.refresh, unarchive],
   );

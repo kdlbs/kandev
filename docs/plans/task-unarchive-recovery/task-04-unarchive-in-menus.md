@@ -70,6 +70,10 @@ UI-02 shows the sidebar row menu and UI-03 the phone action sheet (004.1, 004.2)
     "apps/web/components/task/task-switcher-action-items.tsx",
     "apps/web/components/task/task-switcher-action-items.test.tsx",
     "apps/web/components/task/task-session-sidebar.tsx",
+    "apps/web/components/task/task-page-content.tsx",
+    "apps/web/components/task/task-page-content.test.tsx",
+    "apps/web/lib/tasks/task-unarchived-events.ts",
+    "apps/web/hooks/domains/task/use-task-details-unarchive-refresh.ts",
     "apps/web/components/task/task-top-bar-actions-menu.tsx",
     "apps/web/components/task/task-top-bar.tsx",
     "apps/web/components/task/mobile/mobile-task-list.tsx",
@@ -110,9 +114,9 @@ UI-02 shows the sidebar row menu and UI-03 the phone action sheet (004.1, 004.2)
         "AC-TASKS-UNARCHIVE-004.5"
       ],
       "owner": "04-unarchive-in-menus",
-      "setup": "an open active task, and an archived task in an archived sidebar view",
-      "action": "unarchive from the row menu with a delayed response, and try again while it is pending",
-      "expected": "one request; the row leaves; the open task, URL, and conversation stay",
+      "setup": "an open active task and an archived sidebar row, then an archived task open while its row is visible",
+      "action": "unarchive from the row menu with a delayed response and retry while pending; then unarchive the currently open task from its sidebar row",
+      "expected": "one request for the delayed action; the row leaves; the open task, URL, and conversation stay; the current archived task refreshes its detail state",
       "check": "unarchive-menus.spec.ts",
       "surfaces": [
         "desktop/sidebar",
@@ -126,9 +130,9 @@ UI-02 shows the sidebar row menu and UI-03 the phone action sheet (004.1, 004.2)
         "AC-TASKS-UNARCHIVE-004.5"
       ],
       "owner": "04-unarchive-in-menus",
-      "setup": "an archived task on a phone",
-      "action": "unarchive from the Tasks page and then from the task switcher",
-      "expected": "the target is at least 44 CSS px, the row leaves, and the list stays open",
+      "setup": "an archived task on a phone, then an archived task open while its task switcher is visible",
+      "action": "unarchive from the Tasks page and task switcher, including the currently open task",
+      "expected": "the target is at least 44 CSS px, the row leaves, the list stays open, and current task details refresh after unarchive",
       "check": "mobile-unarchive-menus.spec.ts",
       "surfaces": [
         "phone/tasks",
@@ -142,8 +146,8 @@ UI-02 shows the sidebar row menu and UI-03 the phone action sheet (004.1, 004.2)
 ## Verification
 
 - entries (AC-TASKS-UNARCHIVE-004.1, AC-TASKS-UNARCHIVE-004.3, AC-TASKS-TASK-ACTIONS-MENU-002.4, AC-TASKS-TASK-ACTIONS-MENU-002.4c): archived and active subjects, with and without a plugin action; build the menu entries; expect the specified order; no leading separator; no Unarchive for active tasks. Check: extend task-actions-menu-entries.test.ts.
-- desktop-menus (AC-TASKS-UNARCHIVE-004.1, AC-TASKS-UNARCHIVE-004.4, AC-TASKS-UNARCHIVE-004.5): an open active task, and an archived task in an archived sidebar view; unarchive from the row menu with a delayed response, and try again while it is pending; expect one request; the row leaves; the open task, URL, and conversation stay. Check: unarchive-menus.spec.ts.
-- phone-menus (AC-TASKS-UNARCHIVE-004.2, AC-TASKS-UNARCHIVE-004.5): an archived task on a phone; unarchive from the Tasks page and then from the task switcher; expect the target is at least 44 CSS px, the row leaves, and the list stays open. Check: mobile-unarchive-menus.spec.ts.
+- desktop-menus (AC-TASKS-UNARCHIVE-004.1, AC-TASKS-UNARCHIVE-004.4, AC-TASKS-UNARCHIVE-004.5): an open active task and archived sidebar row, then an archived task open while its row is visible; unarchive from the row menu with a delayed response and try again while pending, then unarchive the current task from its sidebar row; expect one request for the delayed action, the row leaves, the open task, URL, and conversation stay, and current detail state refreshes. Check: unarchive-menus.spec.ts.
+- phone-menus (AC-TASKS-UNARCHIVE-004.2, AC-TASKS-UNARCHIVE-004.5): an archived task on a phone, then an archived task open while its switcher is visible; unarchive from the Tasks page and switcher, including the current task; expect a target at least 44 CSS px, the row leaves, the list stays open, and current detail state refreshes. Check: mobile-unarchive-menus.spec.ts.
 
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
@@ -168,6 +172,10 @@ make build-backend build-web-e2e
 - `apps/web/components/task/task-switcher-context-menu-items.tsx`
 - `apps/web/components/task/task-switcher-action-items.tsx`
 - `apps/web/components/task/task-session-sidebar.tsx`
+- `apps/web/components/task/task-page-content.tsx`
+- `apps/web/components/task/task-page-content.test.tsx`
+- `apps/web/lib/tasks/task-unarchived-events.ts`
+- `apps/web/hooks/domains/task/use-task-details-unarchive-refresh.ts`
 - `apps/web/components/task/mobile/mobile-task-list.tsx`
 - `apps/web/components/task/mobile/session-task-switcher-sheet-props.ts`
 - `apps/web/components/task/mobile/session-task-switcher-sheet-hooks.ts`

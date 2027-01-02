@@ -27,6 +27,25 @@ type stubWorktreeRecovery struct {
 	exactCalls    int
 }
 
+type sqliteBranchHistoryProbe struct {
+	store        *worktree.SQLiteStore
+	historyCalls int
+	statusCalls  int
+}
+
+func (s *sqliteBranchHistoryProbe) OnTaskDeleted(context.Context, string) error { return nil }
+func (s *sqliteBranchHistoryProbe) ListBranchHistoryByTaskID(
+	ctx context.Context,
+	taskID string,
+) ([]*worktree.Worktree, error) {
+	s.historyCalls++
+	return s.store.ListBranchHistoryByTaskID(ctx, taskID)
+}
+func (s *sqliteBranchHistoryProbe) BranchRecoveryStatus(context.Context, string, string) string {
+	s.statusCalls++
+	return worktree.BranchStatusLocal
+}
+
 func (s *stubWorktreeRecovery) OnTaskDeleted(context.Context, string) error { return nil }
 func (s *stubWorktreeRecovery) GetAllByTaskID(context.Context, string) ([]*worktree.Worktree, error) {
 	return s.worktrees, nil
@@ -454,6 +473,140 @@ func TestRecoverTaskBranches_AfterArchiveCleanup(t *testing.T) {
 	}
 	if len(history) != 4 {
 		t.Fatalf("retained branch history = %d rows, want 4 including detached repository and old empty-slug row", len(history))
+	}
+}
+
+func TestRecoverTaskBranchesIgnoresRowsWithoutWorktreeID(t *testing.T) {
+	for _, executorType := range []models.ExecutorType{models.ExecutorTypeSSH, models.ExecutorTypeLocal} {
+		t.Run(string(executorType), func(t *testing.T) {
+			svc, _, repo := createTestService(t)
+			ctx := context.Background()
+			taskID := "task-no-worktree-" + string(executorType)
+			if err := svc.tasks.CreateTask(ctx, &models.Task{
+				ID: taskID, WorkspaceID: "ws-1", WorkflowID: "wf-1", WorkflowStepID: "step-1", Title: "no worktree",
+			}); err != nil {
+				t.Fatalf("seed task: %v", err)
+			}
+
+			store, err := worktree.NewSQLiteStore(repo.DBX(), repo.DBX())
+			if err != nil {
+				t.Fatalf("new worktree store: %v", err)
+			}
+			const repositoryID = "repo-no-worktree"
+			if _, err := repo.DB().ExecContext(ctx, `
+				INSERT INTO workspaces (id, name, created_at, updated_at)
+				VALUES ('ws-1', 'Workspace', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			`); err != nil {
+				t.Fatalf("seed workspace: %v", err)
+			}
+			if _, err := repo.DB().ExecContext(ctx, `
+				INSERT INTO repositories (id, workspace_id, name, source_type, local_path, created_at, updated_at)
+				VALUES (?, 'ws-1', ?, 'local', '/repos/no-worktree', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			`, repositoryID, repositoryID); err != nil {
+				t.Fatalf("seed repository: %v", err)
+			}
+			const environmentID = "env-no-worktree"
+			if _, err := repo.DB().ExecContext(ctx, `
+				INSERT INTO task_environments (id, task_id, executor_type, status, workspace_path, created_at, updated_at)
+				VALUES (?, ?, ?, 'ready', '/tasks/no-worktree', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			`, environmentID, taskID, string(executorType)); err != nil {
+				t.Fatalf("seed %s task environment: %v", executorType, err)
+			}
+			if _, err := repo.DB().ExecContext(ctx, `
+				INSERT INTO task_environment_repos (
+					id, task_environment_id, repository_id, branch_slug, worktree_id,
+					worktree_branch, worktree_branch_owner, status, created_at, updated_at
+				) VALUES (?, ?, ?, '', '', ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+			`, "row-no-worktree", environmentID, repositoryID, "feature/remote-only", worktree.BranchOwnerManaged,
+				worktree.StatusActive); err != nil {
+				t.Fatalf("seed %s branch tracking row: %v", executorType, err)
+			}
+
+			branchProbe := &sqliteBranchHistoryProbe{store: store}
+			svc.SetWorktreeCleanup(branchProbe)
+			taskRepos := &stubTaskRepoRepo{repos: []*models.TaskRepository{{
+				TaskID: taskID, RepositoryID: repositoryID,
+			}}}
+			svc.taskRepos = taskRepos
+
+			recovery, err := svc.RecoverTaskBranches(ctx, taskID)
+			if err != nil {
+				t.Fatalf("recover task branches: %v", err)
+			}
+			if len(recovery) != 0 {
+				t.Fatalf("recovery = %+v, want no branch without a worktree ID", recovery)
+			}
+			if branchProbe.historyCalls != 1 || branchProbe.statusCalls != 0 {
+				t.Fatalf("branch history/probe calls = %d/%d, want one history read and no probe",
+					branchProbe.historyCalls, branchProbe.statusCalls)
+			}
+			if len(taskRepos.updated) != 0 {
+				t.Fatalf("checkout_branch writes = %+v, want none", taskRepos.updated)
+			}
+		})
+	}
+}
+
+func TestRecoverTaskBranchesIncludesLocalWorktreeID(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	const taskID = "task-local-adopted-worktree"
+	if err := svc.tasks.CreateTask(ctx, &models.Task{
+		ID: taskID, WorkspaceID: "ws-1", WorkflowID: "wf-1", WorkflowStepID: "step-1", Title: "adopted worktree",
+	}); err != nil {
+		t.Fatalf("seed task: %v", err)
+	}
+	if _, err := repo.DB().ExecContext(ctx, `
+		INSERT INTO workspaces (id, name, created_at, updated_at)
+		VALUES ('ws-1', 'Workspace', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+	`); err != nil {
+		t.Fatalf("seed workspace: %v", err)
+	}
+	const repositoryID = "repo-local-adopted-worktree"
+	if _, err := repo.DB().ExecContext(ctx, `
+		INSERT INTO repositories (id, workspace_id, name, source_type, local_path, created_at, updated_at)
+		VALUES (?, 'ws-1', 'adopted', 'local', '/repos/adopted', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+	`, repositoryID); err != nil {
+		t.Fatalf("seed repository: %v", err)
+	}
+	const environmentID = "env-local-adopted-worktree"
+	if _, err := repo.DB().ExecContext(ctx, `
+		INSERT INTO task_environments (id, task_id, executor_type, status, workspace_path, created_at, updated_at)
+		VALUES (?, ?, ?, 'ready', '/tasks/adopted', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+	`, environmentID, taskID, string(models.ExecutorTypeLocal)); err != nil {
+		t.Fatalf("seed local task environment: %v", err)
+	}
+	const branch = "feature/adopted"
+	if _, err := repo.DB().ExecContext(ctx, `
+		INSERT INTO task_environment_repos (
+			id, task_environment_id, repository_id, branch_slug, worktree_id,
+			worktree_branch, worktree_branch_owner, status, created_at, updated_at
+		) VALUES ('row-local-adopted', ?, ?, 'adopted', 'wt-local-adopted', ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+	`, environmentID, repositoryID, branch, worktree.BranchOwnerManaged, worktree.StatusActive); err != nil {
+		t.Fatalf("seed adopted worktree: %v", err)
+	}
+
+	store, err := worktree.NewSQLiteStore(repo.DBX(), repo.DBX())
+	if err != nil {
+		t.Fatalf("new worktree store: %v", err)
+	}
+	branchProbe := &sqliteBranchHistoryProbe{store: store}
+	svc.SetWorktreeCleanup(branchProbe)
+	taskRepos := &stubTaskRepoRepo{repos: []*models.TaskRepository{{TaskID: taskID, RepositoryID: repositoryID}}}
+	svc.taskRepos = taskRepos
+
+	recovery, err := svc.RecoverTaskBranches(ctx, taskID)
+	if err != nil {
+		t.Fatalf("recover task branches: %v", err)
+	}
+	if len(recovery) != 1 || recovery[0].Branch != branch || recovery[0].Status != worktree.BranchStatusLocal {
+		t.Fatalf("recovery = %+v, want the adopted local worktree branch", recovery)
+	}
+	if branchProbe.historyCalls != 1 || branchProbe.statusCalls != 1 {
+		t.Fatalf("branch history/probe calls = %d/%d, want one each", branchProbe.historyCalls, branchProbe.statusCalls)
+	}
+	if len(taskRepos.updated) != 1 || taskRepos.updated[0].CheckoutBranch != branch {
+		t.Fatalf("checkout_branch updates = %+v, want %q", taskRepos.updated, branch)
 	}
 }
 

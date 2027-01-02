@@ -23,7 +23,9 @@ type unarchiveWorkspaceRepo struct {
 	archived         bool
 	cascadeID        string
 	taskRepositories []*models.TaskRepository
-	readbackErr      error
+	readbackErrors   []error
+	readbackCalls    int
+	taskRepoUpdates  []*models.TaskRepository
 }
 
 func (r *unarchiveWorkspaceRepo) ListTaskRepositories(
@@ -31,6 +33,11 @@ func (r *unarchiveWorkspaceRepo) ListTaskRepositories(
 	string,
 ) ([]*models.TaskRepository, error) {
 	return r.taskRepositories, nil
+}
+
+func (r *unarchiveWorkspaceRepo) UpdateTaskRepository(_ context.Context, taskRepo *models.TaskRepository) error {
+	r.taskRepoUpdates = append(r.taskRepoUpdates, taskRepo)
+	return nil
 }
 
 func (r *unarchiveWorkspaceRepo) GetTask(context.Context, string) (*models.Task, error) {
@@ -67,8 +74,13 @@ func (r *unarchiveWorkspaceRepo) ArchiveTaskIfActive(_ context.Context, taskID, 
 }
 
 func (r *unarchiveWorkspaceRepo) GetTasksByIDs(ctx context.Context, ids []string) ([]*models.Task, error) {
-	if r.readbackErr != nil {
-		return nil, r.readbackErr
+	r.readbackCalls++
+	if len(r.readbackErrors) > 0 {
+		err := r.readbackErrors[0]
+		r.readbackErrors = r.readbackErrors[1:]
+		if err != nil {
+			return nil, err
+		}
 	}
 	tasks := make([]*models.Task, 0, len(ids))
 	for _, id := range ids {
@@ -123,13 +135,18 @@ type blockingWorkspaceRestorer struct {
 }
 
 type branchFirstWorktreeCleanup struct {
-	called     chan struct{}
-	worktrees  []*worktree.Worktree
-	historyErr error
+	called       chan struct{}
+	worktrees    []*worktree.Worktree
+	historyErr   error
+	branchStatus string
+	getAllCalls  int
+	historyCalls int
+	statusCalls  int
 }
 
 func (c *branchFirstWorktreeCleanup) OnTaskDeleted(context.Context, string) error { return nil }
 func (c *branchFirstWorktreeCleanup) GetAllByTaskID(context.Context, string) ([]*worktree.Worktree, error) {
+	c.getAllCalls++
 	select {
 	case <-c.called:
 	default:
@@ -138,6 +155,7 @@ func (c *branchFirstWorktreeCleanup) GetAllByTaskID(context.Context, string) ([]
 	return nil, nil
 }
 func (c *branchFirstWorktreeCleanup) ListBranchHistoryByTaskID(context.Context, string) ([]*worktree.Worktree, error) {
+	c.historyCalls++
 	select {
 	case <-c.called:
 	default:
@@ -146,6 +164,10 @@ func (c *branchFirstWorktreeCleanup) ListBranchHistoryByTaskID(context.Context, 
 	return c.worktrees, c.historyErr
 }
 func (c *branchFirstWorktreeCleanup) BranchRecoveryStatus(context.Context, string, string) string {
+	c.statusCalls++
+	if c.branchStatus != "" {
+		return c.branchStatus
+	}
 	return worktree.BranchStatusMissing
 }
 
@@ -477,12 +499,24 @@ func TestHTTPUnarchiveCleanupStillRunning(t *testing.T) {
 
 func TestHTTPUnarchiveAlreadyActive(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	repo := &unarchiveWorkspaceRepo{}
+	repo := &unarchiveWorkspaceRepo{
+		taskRepositories: []*models.TaskRepository{{TaskID: "task-1", RepositoryID: "repo-1"}},
+	}
 	taskSvc := service.NewService(service.Repos{Tasks: repo, TaskRepos: repo}, nil, newTestLogger(t), service.RepositoryDiscoveryConfig{})
+	branchCleanup := &branchFirstWorktreeCleanup{
+		called:       make(chan struct{}),
+		branchStatus: worktree.BranchStatusLocal,
+		worktrees: []*worktree.Worktree{{
+			TaskID: "task-1", RepositoryID: "repo-1", Branch: "feature/one",
+		}},
+	}
+	taskSvc.SetWorktreeCleanup(branchCleanup)
 	handler := &TaskHandlers{
 		service: taskSvc, handoffSvc: service.NewHandoffService(repo, nil, nil, nil, nil, nil),
 		logger: newTestLogger(t),
 	}
+	restorer := &recordingWorkspaceRestorer{result: storageworkspaces.WorkspaceRecovery{Status: "restored"}}
+	handler.SetWorkspaceQuarantineRestorer(restorer)
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
 	ctx.Request = httptest.NewRequest("POST", "/api/v1/tasks/task-1/unarchive", nil)
@@ -501,11 +535,23 @@ func TestHTTPUnarchiveAlreadyActive(t *testing.T) {
 	if recorder.Code != http.StatusOK || !response.Success || !response.AlreadyActive || len(response.UnarchivedIDs) != 0 {
 		t.Fatalf("already-active response code=%d body=%s", recorder.Code, recorder.Body.String())
 	}
+	if repo.readbackCalls != 1 {
+		t.Fatalf("task readback calls = %d, want one", repo.readbackCalls)
+	}
+	if branchCleanup.getAllCalls != 0 || branchCleanup.historyCalls != 0 || branchCleanup.statusCalls != 0 {
+		t.Fatalf("branch recovery ran for an active task: inventory=%d history=%d status=%d",
+			branchCleanup.getAllCalls, branchCleanup.historyCalls, branchCleanup.statusCalls)
+	}
+	if len(repo.taskRepoUpdates) != 0 || len(restorer.calls) != 0 {
+		t.Fatalf("recovery changed an active task: checkout updates=%+v workspace calls=%v",
+			repo.taskRepoUpdates, restorer.calls)
+	}
 }
 
 func TestHTTPUnarchiveMarksUnreadableBranchRecoveryIncomplete(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := &unarchiveWorkspaceRepo{
+		archived: true,
 		taskRepositories: []*models.TaskRepository{{
 			TaskID: "task-1", RepositoryID: "repo-1",
 		}},
@@ -539,7 +585,7 @@ func TestHTTPUnarchiveMarksUnreadableBranchRecoveryIncomplete(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if recorder.Code != http.StatusOK || !response.Success || !response.AlreadyActive || !response.FollowUpIncomplete {
+	if recorder.Code != http.StatusOK || !response.Success || response.AlreadyActive || !response.FollowUpIncomplete {
 		t.Fatalf("response code=%d body=%s", recorder.Code, recorder.Body.String())
 	}
 	if response.Recovery == nil || len(response.Recovery) != 0 {
@@ -547,69 +593,122 @@ func TestHTTPUnarchiveMarksUnreadableBranchRecoveryIncomplete(t *testing.T) {
 	}
 }
 
-func TestHTTPUnarchiveRetryRecoversAfterReadbackFailure(t *testing.T) {
+func TestHTTPUnarchiveRetriesReadbackBeforeRecovery(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	repo := &unarchiveWorkspaceRepo{
-		archived:    true,
-		readbackErr: errors.New("temporary task read failure"),
-		taskRepositories: []*models.TaskRepository{{
-			TaskID: "task-1", RepositoryID: "repo-1",
-		}},
-	}
-	taskSvc := service.NewService(
-		service.Repos{Tasks: repo, TaskRepos: repo}, nil, newTestLogger(t), service.RepositoryDiscoveryConfig{},
-	)
-	branchCleanup := &branchFirstWorktreeCleanup{
-		called: make(chan struct{}),
-		worktrees: []*worktree.Worktree{{
-			TaskID: "task-1", RepositoryID: "repo-1", Branch: "feature/one",
-		}},
-	}
-	taskSvc.SetWorktreeCleanup(branchCleanup)
-	restorer := &recordingWorkspaceRestorer{result: storageworkspaces.WorkspaceRecovery{Status: "restored"}}
-	handler := &TaskHandlers{
-		service:    taskSvc,
-		handoffSvc: service.NewHandoffService(repo, nil, nil, nil, nil, nil),
-		logger:     newTestLogger(t),
-	}
-	handler.SetWorkspaceQuarantineRestorer(restorer)
-	request := func() *httptest.ResponseRecorder {
+	t.Run("first read fails then succeeds in the same request", func(t *testing.T) {
+		repo := &unarchiveWorkspaceRepo{
+			archived:       true,
+			readbackErrors: []error{errors.New("temporary task read failure")},
+			taskRepositories: []*models.TaskRepository{{
+				TaskID: "task-1", RepositoryID: "repo-1",
+			}},
+		}
+		taskSvc := service.NewService(
+			service.Repos{Tasks: repo, TaskRepos: repo}, nil, newTestLogger(t), service.RepositoryDiscoveryConfig{},
+		)
+		branchCleanup := &branchFirstWorktreeCleanup{
+			called:       make(chan struct{}),
+			branchStatus: worktree.BranchStatusLocal,
+			worktrees: []*worktree.Worktree{{
+				TaskID: "task-1", RepositoryID: "repo-1", Branch: "feature/one",
+			}},
+		}
+		taskSvc.SetWorktreeCleanup(branchCleanup)
+		restorer := &recordingWorkspaceRestorer{result: storageworkspaces.WorkspaceRecovery{Status: "restored"}}
+		handler := &TaskHandlers{
+			service:    taskSvc,
+			handoffSvc: service.NewHandoffService(repo, nil, nil, nil, nil, nil),
+			logger:     newTestLogger(t),
+		}
+		handler.SetWorkspaceQuarantineRestorer(restorer)
 		recorder := httptest.NewRecorder()
 		ctx, _ := gin.CreateTestContext(recorder)
 		ctx.Request = httptest.NewRequest("POST", "/api/v1/tasks/task-1/unarchive", nil)
 		ctx.Params = gin.Params{{Key: "id", Value: "task-1"}}
+
 		handler.httpUnarchiveTask(ctx)
-		return recorder
-	}
 
-	first := request()
-	if first.Code != http.StatusServiceUnavailable || repo.archived {
-		t.Fatalf("first response code=%d archived=%v body=%s", first.Code, repo.archived, first.Body.String())
-	}
-	if len(restorer.calls) != 0 {
-		t.Fatalf("workspace recovery ran without confirmed task state: %v", restorer.calls)
-	}
+		var response struct {
+			Success           bool                                  `json:"success"`
+			AlreadyActive     bool                                  `json:"already_active"`
+			Recovery          []service.BranchRecovery              `json:"recovery"`
+			WorkspaceRecovery []storageworkspaces.WorkspaceRecovery `json:"workspace_recovery"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+			t.Fatalf("decode response: %v", err)
+		}
+		if recorder.Code != http.StatusOK || !response.Success || response.AlreadyActive {
+			t.Fatalf("response code=%d body=%s", recorder.Code, recorder.Body.String())
+		}
+		if repo.readbackCalls != 2 {
+			t.Fatalf("task readback calls = %d, want first failed read plus one retry", repo.readbackCalls)
+		}
+		if len(response.Recovery) != 1 || response.Recovery[0].Branch != "feature/one" {
+			t.Fatalf("branch recovery = %+v, want feature/one", response.Recovery)
+		}
+		if len(response.WorkspaceRecovery) != 1 || response.WorkspaceRecovery[0].TaskID != "task-1" {
+			t.Fatalf("workspace recovery = %+v, want root recovery", response.WorkspaceRecovery)
+		}
+	})
 
-	repo.readbackErr = nil
-	second := request()
-	var response struct {
-		Success           bool                                  `json:"success"`
-		AlreadyActive     bool                                  `json:"already_active"`
-		Recovery          []service.BranchRecovery              `json:"recovery"`
-		WorkspaceRecovery []storageworkspaces.WorkspaceRecovery `json:"workspace_recovery"`
-	}
-	if err := json.Unmarshal(second.Body.Bytes(), &response); err != nil {
-		t.Fatalf("decode retry response: %v", err)
-	}
-	if second.Code != http.StatusOK || !response.Success || !response.AlreadyActive {
-		t.Fatalf("retry response code=%d body=%s", second.Code, second.Body.String())
-	}
-	if len(response.Recovery) != 1 || response.Recovery[0].Branch != "feature/one" {
-		t.Fatalf("branch recovery = %+v, want feature/one", response.Recovery)
-	}
-	if len(response.WorkspaceRecovery) != 1 || response.WorkspaceRecovery[0].TaskID != "task-1" {
-		t.Fatalf("workspace recovery = %+v, want root recovery", response.WorkspaceRecovery)
-	}
+	t.Run("all reads fail without recovery", func(t *testing.T) {
+		readErr := errors.New("task read unavailable")
+		repo := &unarchiveWorkspaceRepo{
+			archived:       true,
+			readbackErrors: []error{readErr, readErr, readErr},
+			taskRepositories: []*models.TaskRepository{{
+				TaskID: "task-1", RepositoryID: "repo-1",
+			}},
+		}
+		taskSvc := service.NewService(
+			service.Repos{Tasks: repo, TaskRepos: repo}, nil, newTestLogger(t), service.RepositoryDiscoveryConfig{},
+		)
+		branchCleanup := &branchFirstWorktreeCleanup{
+			called:       make(chan struct{}),
+			branchStatus: worktree.BranchStatusLocal,
+			worktrees: []*worktree.Worktree{{
+				TaskID: "task-1", RepositoryID: "repo-1", Branch: "feature/one",
+			}},
+		}
+		taskSvc.SetWorktreeCleanup(branchCleanup)
+		restorer := &recordingWorkspaceRestorer{result: storageworkspaces.WorkspaceRecovery{Status: "restored"}}
+		handler := &TaskHandlers{
+			service:    taskSvc,
+			handoffSvc: service.NewHandoffService(repo, nil, nil, nil, nil, nil),
+			logger:     newTestLogger(t),
+		}
+		handler.SetWorkspaceQuarantineRestorer(restorer)
+		recorder := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(recorder)
+		ctx.Request = httptest.NewRequest("POST", "/api/v1/tasks/task-1/unarchive", nil)
+		ctx.Params = gin.Params{{Key: "id", Value: "task-1"}}
+
+		handler.httpUnarchiveTask(ctx)
+
+		var response struct {
+			ErrorCode string `json:"error_code"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+			t.Fatalf("decode response: %v", err)
+		}
+		if recorder.Code != http.StatusServiceUnavailable || response.ErrorCode != "unarchive_not_restored" {
+			t.Fatalf("response code=%d error_code=%q body=%s", recorder.Code, response.ErrorCode, recorder.Body.String())
+		}
+		if repo.archived {
+			t.Fatal("task remained archived after unarchive")
+		}
+		if repo.readbackCalls != unarchiveReadbackMaxAttempts {
+			t.Fatalf("task readback calls = %d, want %d", repo.readbackCalls, unarchiveReadbackMaxAttempts)
+		}
+		if branchCleanup.getAllCalls != 0 || branchCleanup.historyCalls != 0 || branchCleanup.statusCalls != 0 {
+			t.Fatalf("branch recovery ran after failed reads: inventory=%d history=%d status=%d",
+				branchCleanup.getAllCalls, branchCleanup.historyCalls, branchCleanup.statusCalls)
+		}
+		if len(repo.taskRepoUpdates) != 0 || len(restorer.calls) != 0 {
+			t.Fatalf("recovery ran after failed reads: checkout updates=%+v workspace calls=%v",
+				repo.taskRepoUpdates, restorer.calls)
+		}
+	})
 }
 
 func TestHTTPUnarchiveReportsActualState(t *testing.T) {

@@ -93,6 +93,14 @@ returns, the web handler reads the requested task again:
 Branch and workspace recovery run only for those tasks. Every error after a
 restore is logged with the task ID.
 
+If that read returns an error, the handler tries it again, at most three times in
+total, within the 30-second recovery budget. A task that is not found is a result,
+not an error, and is not tried again.
+
+Recovery never runs when this request restored no task. This covers
+`ErrTaskNotArchived` and `ErrArchiveCleanupStillRunning`, also when the requested
+task is active on the read.
+
 The external API keeps its statuses. `ErrArchiveCleanupStillRunning` uses its
 documented 503 response, and the other rows keep their current mapping.
 
@@ -120,8 +128,13 @@ remote check.
 Archive cleanup marks each removed worktree record as deleted, but keeps its
 branch and recovery head. Recovery therefore reads the task's worktree history,
 including deleted records, through a dedicated `ListBranchHistoryByTaskID`
-query. `GetWorktreesByTaskID` continues to exclude deleted records, because
-cleanup, deletion, and the archive details depend on that.
+query. A nonempty `worktree_id` is the complete criterion for a worktree record.
+Records with only a branch can describe an SSH clone on another host or a live
+branch tracked by a local executor, so the query excludes them. It does not
+filter by executor type: that value is the environment's current executor, and a
+task on a local executor can have adopted worktrees. `GetWorktreesByTaskID`
+continues to exclude deleted records, because cleanup, deletion, and the archive
+details depend on that.
 
 Recovery uses only records of repositories that are still attached to the task,
 and ignores records with status `detached`. It groups them as follows, and never
@@ -246,7 +259,8 @@ refetch in every case.
 The sidebar and both phone lists share the row menu. `onUnarchiveTask` passes
 through `TaskSwitcher`, and `getContextMenuProps` keeps it only for archived
 rows, the reverse of `archiveAware`. The phone keeps its current action sheet,
-scroll owner, and safe-area handling.
+scroll owner, and safe-area handling. A successful list action also refreshes
+an open detail page for the same task so it drops archived-only UI.
 
 Pending state is held by task ID in the hook, so a row stays disabled when its
 menu closes and opens again. Existing task events move the row between the
@@ -255,7 +269,10 @@ active and archived caches. The refetch covers a missed event.
 ## Failure and recovery
 
 - A client that disconnects does not stop a restore that has started.
-- If the response is lost, a retry returns `already_active`.
+- If the response is lost, a retry returns `already_active` and changes nothing.
+- If every read of the restored tasks fails, the response is
+  `unarchive_not_restored` and recovery does not run. A later request finds the
+  task active, so it does not run recovery either.
 - A failed branch check, or a failed read of the branch records, never blocks the
   restore.
 - If the operation deadline expires during a cascade restore, restored tasks stay

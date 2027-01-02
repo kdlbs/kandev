@@ -132,3 +132,35 @@ test("desktop detail menu unarchives in place", async ({
   await expect(testPage.getByTestId("task-unarchive-button")).toHaveCount(0);
   await expect(testPage).toHaveURL(startingUrl);
 });
+
+test("desktop sidebar refreshes the open task after unarchive", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const task = await apiClient.createTask(seedData.workspaceId, "Open archived sidebar target", {
+    workflow_id: seedData.workflowId,
+    workflow_step_id: seedData.startStepId,
+  });
+  await apiClient.archiveTask(task.id);
+
+  await testPage.goto(`/t/${task.id}`);
+  const session = new SessionPage(testPage);
+  await session.waitForLoad();
+  await expect(testPage.getByTestId("task-unarchive-button")).toBeVisible();
+  const startingUrl = testPage.url();
+  await selectArchivedSidebarView(testPage);
+
+  const row = session.sidebar.getByTestId("sidebar-task-item").filter({ hasText: task.title });
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  await row.click({ button: "right" });
+  const menu = testPage.locator('[data-slot="context-menu-content"][data-state="open"]').last();
+  const responsePromise = testPage.waitForResponse((response) =>
+    response.url().endsWith(`/api/v1/tasks/${task.id}/unarchive`),
+  );
+  await menu.getByTestId("task-context-unarchive").click();
+  await responsePromise;
+
+  await expect(testPage.getByTestId("task-unarchive-button")).toHaveCount(0, { timeout: 20_000 });
+  await expect(testPage).toHaveURL(startingUrl);
+});

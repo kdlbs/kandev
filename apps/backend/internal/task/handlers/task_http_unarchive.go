@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
@@ -17,6 +18,11 @@ type unarchiveReadback struct {
 	requestedFound  bool
 	requestedActive bool
 }
+
+const (
+	unarchiveReadbackMaxAttempts = 3
+	unarchiveReadbackRetryDelay  = 200 * time.Millisecond
+)
 
 func (h *TaskHandlers) httpUnarchiveTask(c *gin.Context) {
 	if h.handoffSvc == nil {
@@ -32,12 +38,11 @@ func (h *TaskHandlers) httpUnarchiveTask(c *gin.Context) {
 		context.WithoutCancel(c.Request.Context()), h.detachedRecoveryTimeout(),
 	)
 	defer cancelRecovery()
-	readback, readErr := h.readUnarchiveState(recoveryCtx, taskID, outcome)
+	readback, readErr := h.readUnarchiveStateWithRetry(recoveryCtx, taskID, outcome)
 	var recovery []service.BranchRecovery
 	var workspaceRecovery []storageworkspaces.WorkspaceRecovery
 	recoveryIncomplete := false
-	if err == nil || isCascadePostCommitError(err) || errors.Is(err, service.ErrTaskNotArchived) ||
-		errors.Is(err, service.ErrArchiveCleanupStillRunning) {
+	if readErr == nil && (err == nil || isCascadePostCommitError(err)) {
 		recovery, workspaceRecovery, recoveryIncomplete = h.recoverUnarchivedTasks(
 			recoveryCtx, readback.activeTaskIDs,
 		)
@@ -141,6 +146,29 @@ func (h *TaskHandlers) setUnarchiveResponseDeadline(c *gin.Context, ctx context.
 	if err := http.NewResponseController(c.Writer).SetWriteDeadline(deadline); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		h.logger.Warn("failed to set unarchive response write deadline", zap.Error(err))
 	}
+}
+
+func (h *TaskHandlers) readUnarchiveStateWithRetry(
+	ctx context.Context,
+	taskID string,
+	outcome *service.CascadeOutcome,
+) (unarchiveReadback, error) {
+	var readback unarchiveReadback
+	var err error
+	for attempt := 0; attempt < unarchiveReadbackMaxAttempts; attempt++ {
+		readback, err = h.readUnarchiveState(ctx, taskID, outcome)
+		if err == nil || attempt == unarchiveReadbackMaxAttempts-1 {
+			return readback, err
+		}
+		timer := time.NewTimer(unarchiveReadbackRetryDelay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return readback, err
+		case <-timer.C:
+		}
+	}
+	return readback, err
 }
 
 func (h *TaskHandlers) readUnarchiveState(

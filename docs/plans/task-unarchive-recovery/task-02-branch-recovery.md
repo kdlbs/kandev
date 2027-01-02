@@ -130,6 +130,26 @@ Recovery reports each repository and branch identity. It separates missing, chan
       "surfaces": []
     },
     {
+      "id": "branch-only-records",
+      "ac": ["AC-TASKS-UNARCHIVE-003.1", "AC-TASKS-UNARCHIVE-003.2"],
+      "owner": "02-branch-recovery",
+      "setup": "an attached SSH repository and an attached local-executor repository, each with a branch-tracking row and no worktree_id",
+      "action": "call RecoverTaskBranches",
+      "expected": "no branch result, probe, or checkout_branch write for either branch-only row",
+      "check": "TestRecoverTaskBranchesIgnoresRowsWithoutWorktreeID",
+      "surfaces": []
+    },
+    {
+      "id": "local-adopted-worktree",
+      "ac": ["AC-TASKS-UNARCHIVE-003.1", "AC-TASKS-UNARCHIVE-003.2"],
+      "owner": "02-branch-recovery",
+      "setup": "an attached local-executor repository with an adopted worktree record carrying a nonempty worktree_id",
+      "action": "call RecoverTaskBranches",
+      "expected": "the adopted worktree branch is reported and written back to checkout_branch",
+      "check": "TestRecoverTaskBranchesIncludesLocalWorktreeID",
+      "surfaces": []
+    },
+    {
       "id": "start-recovered",
       "ac": ["AC-TASKS-UNARCHIVE-003.2"],
       "owner": "02-branch-recovery",
@@ -153,6 +173,8 @@ Recovery reports each repository and branch identity. It separates missing, chan
 - base-branch (AC-TASKS-UNARCHIVE-003.4): two attachments of one repository with different base branches, and one that cannot be matched; build the branch recovery error; expect the matching base branch, or none when unmatched. Check: TestBranchRecoveryBaseBranchPerAttachment.
 - after-cleanup (AC-TASKS-UNARCHIVE-003.1, AC-TASKS-UNARCHIVE-003.2): a real SQLite store and Git repositories, with two repositories whose worktrees archive cleanup removed and marked deleted, one compacted branch, an older empty-slug record beside a newer named-slug record of a repository attached once, and one record of a repository that is no longer attached; call RecoverTaskBranches; expect one result for each attached repository, taken from the newer record where there are two, the compacted branch is restored, `checkout_branch` is set, and GetWorktreesByTaskID still returns no deleted record. Check: TestRecoverTaskBranches_AfterArchiveCleanup and TestSQLiteStore_ListBranchHistoryByTaskIDIncludesDeletedWorktrees.
 - read-errors (AC-TASKS-UNARCHIVE-003.1, AC-TASKS-UNARCHIVE-003.2): one attached repository with an unreadable branch history or attachment list; call RecoverTaskBranches; expect an explicit error, no branch result or probe, and no checkout_branch write. Check: TestRecoverTaskBranchesReturnsErrorWhenInputsCannotBeRead.
+- branch-only-records (AC-TASKS-UNARCHIVE-003.1, AC-TASKS-UNARCHIVE-003.2): attached SSH and local-executor repositories with branch-tracking rows that have no `worktree_id`; call RecoverTaskBranches; expect no branch result, probe, or checkout_branch write. Check: TestRecoverTaskBranchesIgnoresRowsWithoutWorktreeID.
+- local-adopted-worktree (AC-TASKS-UNARCHIVE-003.1, AC-TASKS-UNARCHIVE-003.2): an attached local-executor repository with an adopted worktree record carrying a nonempty `worktree_id`; call RecoverTaskBranches; expect the branch reported and written back to checkout_branch. Check: TestRecoverTaskBranchesIncludesLocalWorktreeID.
 - start-recovered (AC-TASKS-UNARCHIVE-003.2): a recovered kandev-owned branch with one local commit: never pushed, pushed and then deleted from the remote, and pushed with the remote unreachable; also a user-selected branch and a PR head without a remote ref; create and recreate the worktree with pull-before-worktree enabled, with and without a provider refresh, then archive and restore a second time; expect each recovered branch starts at its local commit and keeps the owner kandev, also in the second cycle; the user-selected branch and the PR head still fail as today. Check: TestCreateWorktree_RecoveredBranch, TestRecreate_RecoveredBranchKeepsManagedOwnerAcrossCycles, and the unchanged TestRecreate_ManagedRefreshRequiresSelectedRemoteRef.
 
 ```bash

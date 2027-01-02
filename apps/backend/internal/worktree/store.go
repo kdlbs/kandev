@@ -643,7 +643,7 @@ func (s *SQLiteStore) ListBranchHistoryByTaskID(ctx context.Context, taskID stri
 		 AND s.task_id = te.task_id
 		LEFT JOIN repositories r ON ter.repository_id = r.id
 		WHERE te.task_id = ?
-		  AND (COALESCE(ter.worktree_id, '') <> '' OR COALESCE(ter.worktree_branch, '') <> '')
+		  AND COALESCE(ter.worktree_id, '') <> ''
 		ORDER BY ter.created_at DESC
 	`), taskID)
 	if err != nil {

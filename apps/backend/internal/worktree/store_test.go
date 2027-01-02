@@ -579,20 +579,6 @@ func TestSQLiteStore_ListBranchHistoryByTaskIDIncludesDeletedWorktrees(t *testin
 	}); err != nil {
 		t.Fatalf("create deleted worktree: %v", err)
 	}
-	var environmentID string
-	if err := store.db.QueryRowContext(ctx, `SELECT id FROM task_environments WHERE task_id = ?`, "task-branch-history").Scan(&environmentID); err != nil {
-		t.Fatalf("load task environment: %v", err)
-	}
-	if _, err := store.db.ExecContext(ctx, `
-		INSERT INTO task_environment_repos (
-			id, task_environment_id, repository_id, branch_slug, worktree_id,
-			worktree_branch, worktree_branch_owner, status, created_at, updated_at
-		) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?)
-	`, "row-managed-local", environmentID, "repo-managed-local", "", "feature/managed-local",
-		BranchOwnerManaged, StatusActive, deletedAt.Add(time.Minute), deletedAt.Add(time.Minute)); err != nil {
-		t.Fatalf("seed managed local branch history: %v", err)
-	}
-
 	inventory, err := store.GetWorktreesByTaskID(ctx, "task-branch-history")
 	if err != nil {
 		t.Fatalf("get worktree inventory: %v", err)
@@ -605,10 +591,10 @@ func TestSQLiteStore_ListBranchHistoryByTaskIDIncludesDeletedWorktrees(t *testin
 	if err != nil {
 		t.Fatalf("list branch history: %v", err)
 	}
-	if len(history) != 2 || history[0].ID != "" || history[0].Branch != "feature/managed-local" || history[1].ID != "wt-branch-history-deleted" {
-		t.Fatalf("branch history = %+v, want empty-worktree managed branch and deleted branch record", history)
+	if len(history) != 1 || history[0].ID != "wt-branch-history-deleted" {
+		t.Fatalf("branch history = %+v, want only deleted worktree record", history)
 	}
-	if history[1].Status != StatusDeleted || history[1].BranchSlug != "" {
-		t.Fatalf("deleted branch record = %+v, want tombstone and empty slug retained", history[1])
+	if history[0].Status != StatusDeleted || history[0].BranchSlug != "" {
+		t.Fatalf("deleted branch record = %+v, want tombstone and empty slug retained", history[0])
 	}
 }

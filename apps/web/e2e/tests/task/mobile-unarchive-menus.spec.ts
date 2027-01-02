@@ -102,3 +102,39 @@ test("phone task switcher unarchives without closing the list or conversation", 
   await expect(session.activeChat().getByText(active.response).last()).toBeVisible();
   await assertNoDocumentHorizontalOverflow(testPage, "phone task switcher unarchive");
 });
+
+test("phone task switcher refreshes the open task after unarchive", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const task = await apiClient.createTask(seedData.workspaceId, "Phone open archived target", {
+    workflow_id: seedData.workflowId,
+    workflow_step_id: seedData.startStepId,
+  });
+  await apiClient.archiveTask(task.id);
+
+  await testPage.goto(`/t/${task.id}`);
+  const session = new SessionPage(testPage);
+  await session.waitForLoad();
+  await expect(testPage.getByTestId("task-unarchive-button")).toBeVisible();
+  const startingUrl = testPage.url();
+  await openPhoneTaskSwitcher(testPage);
+  const taskSwitcher = testPage.getByRole("dialog", { name: "Tasks", exact: true });
+  await selectArchivedSidebarView(testPage);
+
+  const row = taskSwitcher.getByTestId("sidebar-task-item").filter({ hasText: task.title });
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  await row.getByRole("button", { name: "Task actions" }).tap();
+  const { actionSheet, unarchive } = await expectPhoneUnarchiveItem(testPage);
+  const responsePromise = testPage.waitForResponse((response) =>
+    response.url().endsWith(`/api/v1/tasks/${task.id}/unarchive`),
+  );
+  await unarchive.tap();
+  await responsePromise;
+
+  await expect(actionSheet).toBeHidden();
+  await expect(testPage.getByTestId("task-unarchive-button")).toHaveCount(0, { timeout: 20_000 });
+  await expect(testPage).toHaveURL(startingUrl);
+  await expect(taskSwitcher).toBeVisible();
+});
