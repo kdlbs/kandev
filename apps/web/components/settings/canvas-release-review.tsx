@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsNativeSelect } from "@/components/settings/settings-native-select";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
@@ -160,10 +161,9 @@ function CanvasReleaseSelector({
   return (
     <label className="mt-3 grid gap-1">
       <span className="text-muted-foreground">{t("canvases:selectRelease")}</span>
-      <select
+      <SettingsNativeSelect
         aria-label={t("canvases:selectRelease")}
         disabled={disabled}
-        className="min-h-10 rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
         value={selectedReleaseId ?? ""}
         onChange={(event) => onChange(event.target.value)}
       >
@@ -180,7 +180,7 @@ function CanvasReleaseSelector({
             })}
           </option>
         ))}
-      </select>
+      </SettingsNativeSelect>
     </label>
   );
 }

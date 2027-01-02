@@ -306,6 +306,7 @@ export function ActionPresetsSection({ workspaceId }: { workspaceId: string }) {
 
   return (
     <SettingsSection
+      framed={false}
       title={t("github:quickActions")}
       description={t("github:promptsShownOnGithubWhenStarting", { route: "/github" })}
       action={

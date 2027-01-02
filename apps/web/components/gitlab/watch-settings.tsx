@@ -183,6 +183,7 @@ function ReviewWatchSettings({ workspaceId }: { workspaceId: string }) {
   const find = (id: string) => watches.items.find((watch) => watch.id === id);
   return (
     <SettingsSection
+      framed={false}
       icon={<IconGitMerge className="h-5 w-5" />}
       title={t("gitlab:mergeRequestReviewWatches")}
       description={t("gitlab:pollGitlabForMergeRequestsAwaiting")}
@@ -378,6 +379,7 @@ function IssueWatchSettings({ workspaceId }: { workspaceId: string }) {
   const find = (id: string) => watches.items.find((watch) => watch.id === id);
   return (
     <SettingsSection
+      framed={false}
       icon={<IconTicket className="h-5 w-5" />}
       title={t("gitlab:issueWatches")}
       description={t("gitlab:pollGitlabIssuesAndCreateOne")}

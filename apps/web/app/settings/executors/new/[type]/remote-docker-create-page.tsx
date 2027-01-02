@@ -7,7 +7,6 @@ import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
-import { Separator } from "@kandev/ui/separator";
 import { IconBrandDocker } from "@tabler/icons-react";
 import { ExecutorOwnerChoice } from "@/components/settings/executor-ownership";
 import { useAppStoreApi } from "@/components/state-provider";
@@ -177,7 +176,6 @@ function RemoteDockerCreateHeader() {
           {t("executors:backToExecutors")}
         </Button>
       </div>
-      <Separator />
     </>
   );
 }

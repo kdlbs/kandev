@@ -1,4 +1,5 @@
 "use client";
+import { SettingsNativeSelect } from "@/components/settings/settings-native-select";
 import { useTranslation } from "react-i18next";
 import { Input } from "@kandev/ui/input";
 import { IconChevronRight, IconKey, IconLock, IconTerminal2 } from "@tabler/icons-react";
@@ -52,14 +53,11 @@ export function EnrollmentMethods({
           label={t("settings:sshManager.enrollment.existingIdentity")}
           labelProps={{ htmlFor: "ssh-enrollment-identity" }}
         >
-          <select
+          <SettingsNativeSelect
             id="ssh-enrollment-identity"
             value={bootstrap}
             onChange={(event) => onBootstrap(event.target.value)}
             disabled={manager.busy}
-            className={settingsControlClassName(
-              "w-full rounded-md border border-input bg-background px-2",
-            )}
           >
             <option value="">{t("settings:sshManager.selectIdentity")}</option>
             {manager.identities.map((item) => (
@@ -67,7 +65,7 @@ export function EnrollmentMethods({
                 {item.label}
               </option>
             ))}
-          </select>
+          </SettingsNativeSelect>
         </SettingsField>
       )}
       {method === "manual" && (

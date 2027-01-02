@@ -800,7 +800,6 @@
   "utilityAgentDialogEditTitle": "Modifier l'agent utilitaire",
   "utilityAgentDialogSave": "Enregistrer les modifications",
   "utilityAgentNamePlaceholder": "ex. : commit-message",
-  "utilityAgentPromptHint": "Saisissez <1>{{sigil}}</1> pour voir les variables disponibles avec l'autocomplétion",
   "utilityAgentPromptTemplate": "Modèle de prompt",
   "utilityAgents": "Agents utilitaires",
   "utilityAgentsPageDescription": "Des assistants ponctuels exécutent des actions de l'interface Kandev comme la génération de textes de commit et de PR, ou l'amélioration de prompts. Ils sont distincts des agents qui travaillent dans les sessions de tâche.",
@@ -999,7 +998,6 @@
   "mcpExecutableHelp": "La commande doit être disponible là où l'agent s'exécute.",
   "mcpArguments": "Arguments",
   "mcpArgumentsHelp": "Chaque ligne correspond à un argument. Les espaces sont conservés. Utilisez des variables d'environnement pour les secrets.",
-  "mcpDefinitionNameRequired": "Le nom d'exécution et le nom affiché sont obligatoires.",
   "mcpRemoteUrlRequired": "Saisissez une URL http ou https valide.",
   "mcpPackageVersionRequired": "Saisissez un nom de paquet npm et une version exacte.",
   "mcpCommandRequired": "Saisissez la commande exécutable.",
@@ -1900,5 +1898,7 @@
   "utilityRefreshFailed": "Impossible d'actualiser les agents utilitaires.",
   "installation": "Installation du serveur",
   "aSecretValueIsRequired": "Une valeur de secret est requise.",
-  "secretCreateFailed": "Impossible de créer le secret. Réessayez."
+  "secretCreateFailed": "Impossible de créer le secret. Réessayez.",
+  "mcpRuntimeNameRequired": "Saisissez un nom d'exécution.",
+  "mcpDisplayNameRequired": "Saisissez un nom d'affichage."
 }

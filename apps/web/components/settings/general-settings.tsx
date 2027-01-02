@@ -514,6 +514,10 @@ export function KeyboardShortcutsSettings() {
 
   return (
     <div className="space-y-6">
+      <SettingsPageHeader
+        title={t("settings:keyboardShortcuts")}
+        description={t("settings:customizeKeyboardShortcutsForTheCommand")}
+      />
       <SettingsSection
         icon={<IconKeyboard className="h-5 w-5" />}
         title={t("settings:chatInput")}
@@ -544,7 +548,7 @@ export function KeyboardShortcutsSettings() {
       <SettingsSection
         icon={<IconCommand className="h-5 w-5" />}
         title={t("settings:keyboardShortcuts")}
-        description={t("settings:customizeKeyboardShortcutsForTheCommand")}
+        showHeader={false}
         discoveryTargetId={GENERAL_SETTINGS_TARGETS.keyboardShortcuts}
       >
         <KeyboardShortcutsCard

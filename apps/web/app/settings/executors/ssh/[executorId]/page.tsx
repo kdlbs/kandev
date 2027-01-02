@@ -6,7 +6,6 @@ import { useRouter } from "@/lib/routing/client-router";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent } from "@kandev/ui/card";
-import { Separator } from "@kandev/ui/separator";
 import { IconTerminal2 } from "@tabler/icons-react";
 import { fetchExecutor } from "@/lib/api/domains/settings-api";
 import { useSaveExecutorConnection } from "@/hooks/domains/settings/use-save-executor-connection";
@@ -170,7 +169,6 @@ function SSHExecutorHeader({ executorName }: { executorName: string }) {
           {t("executors:backToExecutors")}
         </Button>
       </div>
-      <Separator />
     </>
   );
 }

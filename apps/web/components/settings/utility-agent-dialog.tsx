@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { IconLoader2 } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
@@ -33,7 +33,6 @@ type Translate = ReturnType<typeof useTranslation>["t"];
 type UtilityAgentSaveResult =
   | { kind: "saved" | "handled" | "name-conflict" }
   | { kind: "operation-error"; title: string; cause?: string };
-const PROMPT_VARIABLE_SIGIL = "{{";
 const defaultFormState: FormState = { name: "", description: "", prompt: "", profile_id: "" };
 
 async function saveUtilityAgent(
@@ -283,17 +282,6 @@ function UtilityAgentDialogFields({
           height="200px"
           placeholders={placeholders}
           testId="utility-agent-prompt-editor"
-          help={
-            <p className="text-xs text-muted-foreground">
-              <Trans
-                i18nKey="settings:utilityAgentPromptHint"
-                values={{ sigil: PROMPT_VARIABLE_SIGIL }}
-              >
-                Type <code>{PROMPT_VARIABLE_SIGIL}</code> to see available variables with
-                autocomplete
-              </Trans>
-            </p>
-          }
         />
       </SettingsField>
     </div>

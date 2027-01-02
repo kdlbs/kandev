@@ -11,7 +11,6 @@ import {
 } from "@tabler/icons-react";
 import { Card, CardContent } from "@kandev/ui/card";
 import { Label } from "@kandev/ui/label";
-import { Separator } from "@kandev/ui/separator";
 import { Switch } from "@kandev/ui/switch";
 import { WorkspaceSectionHeader } from "@/components/settings/workspaces/workspace-section-header";
 import { SettingsPageHeader } from "@/components/settings/settings-typography";
@@ -179,7 +178,6 @@ export function IntegrationsIndexPage({ workspaceId }: IntegrationsIndexPageProp
           description={t("settings:connectKandevToThirdPartyServices")}
         />
       )}
-      <Separator />
       <div className="grid auto-rows-fr gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {INTEGRATIONS.map(({ slug, label, descriptionKey, Icon }) => {
           const href = `${rootHref}/${slug}`;

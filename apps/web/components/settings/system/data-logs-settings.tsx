@@ -58,7 +58,7 @@ function LogsPanel() {
       title={t("system:navLogs")}
       description={t("settings:logsPageDescription")}
       discoveryTargetId={SYSTEM_SETTINGS_TARGETS.logs}
-      contentClassName="divide-y-0"
+      frame="none"
     >
       <LogViewer />
     </SettingsGroup>

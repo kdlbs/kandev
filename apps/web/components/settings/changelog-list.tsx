@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsNativeSelect } from "@/components/settings/settings-native-select";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { usePathname, useRouter, useSearchParams } from "@/lib/routing/client-router";
@@ -13,7 +14,6 @@ import {
   PaginationPrevious,
   PaginationEllipsis,
 } from "@kandev/ui/pagination";
-import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import type { PluginChangelog } from "@/lib/plugin-changelog";
 import { usePluginChangelog } from "@/hooks/domains/plugins/use-plugin-changelog";
 import {
@@ -117,22 +117,17 @@ function ProductFilter({
       <span className="text-xs font-medium text-muted-foreground">
         {t("system:changelogProduct")}
       </span>
-      <select
-        className={controlSizingClassName(
-          "standard",
-          "block w-full rounded-md border bg-background px-2 text-sm sm:w-64",
-        )}
-        value={selected}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">{t("system:changelogAllProducts")}</option>
-        <option value="@host">Kandev</option>
-        {plugins.map((plugin) => (
-          <option key={plugin.id} value={plugin.id}>
-            {plugin.name}
-          </option>
-        ))}
-      </select>
+      <div className="w-full sm:w-64">
+        <SettingsNativeSelect value={selected} onChange={(event) => onChange(event.target.value)}>
+          <option value="">{t("system:changelogAllProducts")}</option>
+          <option value="@host">Kandev</option>
+          {plugins.map((plugin) => (
+            <option key={plugin.id} value={plugin.id}>
+              {plugin.name}
+            </option>
+          ))}
+        </SettingsNativeSelect>
+      </div>
     </label>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -37,7 +38,7 @@ export function WorkspaceSectionHeader({
       data-testid={`workspace-section-header-${tab}`}
     >
       <div className="min-w-0">
-        <h2 className={SETTINGS_TYPOGRAPHY.sectionTitle}>
+        <h2 className={cn(SETTINGS_TYPOGRAPHY.sectionTitle, "flex items-center gap-2")}>
           <Icon className="h-5 w-5 shrink-0" />
           {t(labelKey)}
         </h2>

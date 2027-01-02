@@ -169,12 +169,11 @@ function mcpInputInvalidFields(draft: FormDraft, message: string): ValidationFie
 
 function validateDraft(draft: FormDraft, t: (key: string) => string): ValidationField[] {
   const fields: ValidationField[] = [];
-  const nameMessage = t("settings:mcpDefinitionNameRequired");
   if (!draft.runtimeName.trim()) {
-    fields.push({ elementId: "mcp-runtime-name", message: nameMessage });
+    fields.push({ elementId: "mcp-runtime-name", message: t("settings:mcpRuntimeNameRequired") });
   }
   if (!draft.displayName.trim()) {
-    fields.push({ elementId: "mcp-display-name", message: nameMessage });
+    fields.push({ elementId: "mcp-display-name", message: t("settings:mcpDisplayNameRequired") });
   }
   if (draft.mode === "remote" && !/^https?:\/\/[^\s]+$/i.test(draft.url.trim())) {
     fields.push({ elementId: "mcp-url", message: t("settings:mcpRemoteUrlRequired") });
@@ -456,8 +455,9 @@ export function MCPDefinitionForm({
   const isDirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const validationFields = validateDraft(draft, t);
   const validationError = validationFields[0]?.message ?? null;
+  // An untouched form shows no errors yet.
   const fieldErrors = Object.fromEntries(
-    validationFields.map((field) => [field.elementId, field.message]),
+    (isDirty ? validationFields : []).map((field) => [field.elementId, field.message]),
   );
   const setDraft = (next: Partial<FormDraft>) =>
     setDraftState((current) => ({ ...current, ...next }));

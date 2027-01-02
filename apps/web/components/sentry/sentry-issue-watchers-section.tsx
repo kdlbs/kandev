@@ -161,6 +161,7 @@ export function SentryIssueWatchersSection({ workspaceId }: { workspaceId: strin
 
   return (
     <SettingsSection
+      framed={false}
       icon={<IconBellRinging className="h-5 w-5" />}
       title={t("sentry:sentryWatchers")}
       description={t("sentry:sentryWatchersDescription")}

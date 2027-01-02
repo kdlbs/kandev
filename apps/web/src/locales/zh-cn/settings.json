@@ -795,7 +795,6 @@
   "utilityAgentDialogEditTitle": "编辑辅助智能体",
   "utilityAgentDialogSave": "保存更改",
   "utilityAgentNamePlaceholder": "例如 commit-message",
-  "utilityAgentPromptHint": "输入 <1>{{sigil}}</1> 可查看可用变量并自动完成",
   "utilityAgentPromptTemplate": "提示词模板",
   "utilityAgents": "辅助智能体",
   "utilityAgentsPageDescription": "一次性助手执行 Kandev 界面操作，例如生成提交和 PR 文本或增强提示词。它们与任务会话中的智能体分开。",
@@ -993,7 +992,6 @@
   "mcpExecutableHelp": "该命令必须在代理运行的环境中可用。",
   "mcpArguments": "参数",
   "mcpArgumentsHelp": "每行代表一个参数。空格会被保留。请使用环境变量保存密钥。",
-  "mcpDefinitionNameRequired": "运行时名称和显示名称为必填项。",
   "mcpRemoteUrlRequired": "请输入有效的 http 或 https URL。",
   "mcpPackageVersionRequired": "请输入 npm 包名称和精确版本。",
   "mcpCommandRequired": "请输入可执行命令。",
@@ -1876,5 +1874,7 @@
   "utilityRefreshFailed": "无法刷新实用代理。",
   "installation": "安装",
   "aSecretValueIsRequired": "需要填写密钥值。",
-  "secretCreateFailed": "无法创建密钥。请重试。"
+  "secretCreateFailed": "无法创建密钥。请重试。",
+  "mcpRuntimeNameRequired": "请输入运行时名称。",
+  "mcpDisplayNameRequired": "请输入显示名称。"
 }

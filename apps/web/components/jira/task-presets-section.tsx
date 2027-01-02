@@ -247,6 +247,7 @@ export function TaskPresetsSection() {
 
   return (
     <SettingsSection
+      framed={false}
       title={t("jira:taskPresets")}
       // `/jira` is an in-app route, so it is interpolated rather than written
       // into the catalog where a locale could turn it into a dead link.

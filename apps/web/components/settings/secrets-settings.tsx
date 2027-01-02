@@ -1,11 +1,11 @@
 "use client";
 
+import { SettingsPageHeader } from "@/components/settings/settings-typography";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button } from "@kandev/ui/button";
 import { SettingsPageTemplate } from "@/components/settings/settings-page-template";
-import { SettingsGroup } from "@/components/settings/settings-group";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { SettingsOperationError } from "@/components/settings/settings-error";
 import { settingsActionClassName } from "@/components/settings/settings-control";
@@ -397,15 +397,14 @@ function SecretsSettingsBody({
     );
   }
   return (
-    <SettingsGroup
-      title={secretScopeTitle(t, scope)}
-      description={description}
-      data-testid="secrets-settings-body"
-      contentClassName="space-y-6 divide-y-0"
-      action={addAction}
-    >
+    <section className="min-w-0 space-y-6" data-testid="secrets-settings-body">
+      <SettingsPageHeader
+        title={secretScopeTitle(t, scope)}
+        description={description}
+        actions={addAction}
+      />
       {body}
-    </SettingsGroup>
+    </section>
   );
 }
 

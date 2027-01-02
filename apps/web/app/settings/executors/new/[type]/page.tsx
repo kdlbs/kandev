@@ -10,7 +10,6 @@ import { runWithNavigationBlockerBypassed } from "@/lib/routing/navigation-guard
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent } from "@kandev/ui/card";
-import { Separator } from "@kandev/ui/separator";
 import { useAppStoreApi } from "@/components/state-provider";
 import { fetchExecutor } from "@/lib/api/domains/executor-api";
 import { useSecrets } from "@/hooks/domains/settings/use-secrets";
@@ -135,7 +134,6 @@ function CreateProfileHeader({ type, typeInfo }: { type: string; typeInfo: Execu
           {t("executors:backToExecutors")}
         </Button>
       </div>
-      <Separator />
     </>
   );
 }

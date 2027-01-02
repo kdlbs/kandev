@@ -261,6 +261,7 @@ export function GitLabActionPresetsSection({ workspaceId }: { workspaceId: strin
   };
   return (
     <SettingsSection
+      framed={false}
       title={t("gitlab:quickActions")}
       description={t("gitlab:taskPromptsShownOnTheGitlab")}
       action={<ResetQuickActionsButton loading={loading} onClick={() => void resetDefaults()} />}

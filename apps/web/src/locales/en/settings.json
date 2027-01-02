@@ -794,7 +794,6 @@
   "utilityAgentDialogEditTitle": "Edit Utility Agent",
   "utilityAgentDialogSave": "Save Changes",
   "utilityAgentNamePlaceholder": "e.g., commit-message",
-  "utilityAgentPromptHint": "Type <1>{{sigil}}</1> to see available variables with autocomplete",
   "utilityAgentPromptTemplate": "Prompt Template",
   "utilityAgents": "Utility Agents",
   "utilityAgentsPageDescription": "One-shot helpers run Kandev UI actions such as commit and PR text generation or prompt enhancement. They are separate from agents that work inside task sessions.",
@@ -993,7 +992,6 @@
   "mcpExecutableHelp": "The command must be available where the agent runs.",
   "mcpArguments": "Arguments",
   "mcpArgumentsHelp": "Each row is one argument. Spaces are preserved. Use environment variables for secrets.",
-  "mcpDefinitionNameRequired": "Runtime name and display name are required.",
   "mcpRemoteUrlRequired": "Enter a valid http or https URL.",
   "mcpPackageVersionRequired": "Enter an npm package name and exact version.",
   "mcpCommandRequired": "Enter the executable command.",
@@ -1876,5 +1874,7 @@
   "utilityRefreshFailed": "Could not refresh utility agents.",
   "installation": "Installation",
   "aSecretValueIsRequired": "A secret value is required.",
-  "secretCreateFailed": "Couldn't create secret. Try again."
+  "secretCreateFailed": "Couldn't create secret. Try again.",
+  "mcpRuntimeNameRequired": "Enter a runtime name.",
+  "mcpDisplayNameRequired": "Enter a display name."
 }

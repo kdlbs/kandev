@@ -794,7 +794,6 @@
   "utilityAgentDialogEditTitle": "Ēďĩţ Ũţĩĺĩţŷ Àĝēńţ",
   "utilityAgentDialogSave": "Śàvē Ćĥàńĝēś",
   "utilityAgentNamePlaceholder": "ē.ĝ., ćōḿḿĩţ-ḿēśśàĝē",
-  "utilityAgentPromptHint": "Ţŷƥē <1>{{sigil}}</1> ţō śēē àvàĩĺàƀĺē vàŕĩàƀĺēś ŵĩţĥ àũţōćōḿƥĺēţē",
   "utilityAgentPromptTemplate": "Ƥŕōḿƥţ Ţēḿƥĺàţē",
   "utilityAgents": "Ũţĩĺĩţŷ Àĝēńţś",
   "utilityAgentsPageDescription": "Ōńē-śĥōţ ĥēĺƥēŕś ŕũń Ķàńďēv ŨĨ àćţĩōńś śũćĥ àś ćōḿḿĩţ àńď ƤŔ ţēxţ ĝēńēŕàţĩōń ōŕ ƥŕōḿƥţ ēńĥàńćēḿēńţ. Ţĥēŷ àŕē śēƥàŕàţē ƒŕōḿ àĝēńţś ţĥàţ ŵōŕķ ĩńśĩďē ţàśķ śēśśĩōńś.",
@@ -993,7 +992,6 @@
   "mcpExecutableHelp": "Ţĥē ćōḿḿàńď ḿũśţ ƀē àvàĩĺàƀĺē ŵĥēŕē ţĥē àĝēńţ ŕũńś.",
   "mcpArguments": "Àŕĝũḿēńţś",
   "mcpArgumentsHelp": "Ēàćĥ ŕōŵ ĩś ōńē àŕĝũḿēńţ. Śƥàćēś àŕē ƥŕēśēŕvēď. Ũśē ēńvĩŕōńḿēńţ vàŕĩàƀĺēś ƒōŕ śēćŕēţś.",
-  "mcpDefinitionNameRequired": "Ŕũńţĩḿē ńàḿē àńď ďĩśƥĺàŷ ńàḿē àŕē ŕēqũĩŕēď.",
   "mcpRemoteUrlRequired": "Ēńţēŕ à vàĺĩď ĥţţƥ ōŕ ĥţţƥś ŨŔĹ.",
   "mcpPackageVersionRequired": "Ēńţēŕ àń ńƥḿ ƥàćķàĝē ńàḿē àńď ēxàćţ vēŕśĩōń.",
   "mcpCommandRequired": "Ēńţēŕ ţĥē ēxēćũţàƀĺē ćōḿḿàńď.",
@@ -1876,5 +1874,7 @@
   "utilityRefreshFailed": "Ćōũĺď ńōţ ŕēƒŕēśĥ ũţĩĺĩţŷ àĝēńţś.",
   "installation": "Ĩńśţàĺĺàţĩōń",
   "aSecretValueIsRequired": "À śēćŕēţ vàĺũē ĩś ŕēqũĩŕēď.",
-  "secretCreateFailed": "Ćōũĺďń'ţ ćŕēàţē śēćŕēţ. Ţŕŷ àĝàĩń."
+  "secretCreateFailed": "Ćōũĺďń'ţ ćŕēàţē śēćŕēţ. Ţŕŷ àĝàĩń.",
+  "mcpRuntimeNameRequired": "Ēńţēŕ à ŕũńţĩḿē ńàḿē.",
+  "mcpDisplayNameRequired": "Ēńţēŕ à ďĩśƥĺàŷ ńàḿē."
 }

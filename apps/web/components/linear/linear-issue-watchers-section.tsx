@@ -170,6 +170,7 @@ export function LinearIssueWatchersSection() {
 
   return (
     <SettingsSection
+      framed={false}
       icon={<IconBellRinging className="h-5 w-5" />}
       title={t("linear:linearWatchers")}
       description={t("linear:linearWatchersDescription")}

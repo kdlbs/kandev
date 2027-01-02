@@ -794,7 +794,6 @@
   "utilityAgentDialogEditTitle": "Utility Agent を編集",
   "utilityAgentDialogSave": "変更を保存",
   "utilityAgentNamePlaceholder": "例: commit-message",
-  "utilityAgentPromptHint": "利用可能な変数を見るには <1>{{sigil}}</1> を入力。autocomplete 付き",
   "utilityAgentPromptTemplate": "プロンプトテンプレート",
   "utilityAgents": "ユーティリティエージェント",
   "utilityAgentsPageDescription": "one-shot helper は、commit や PR テキスト生成、prompt 強化などの Kandev UI action を実行する。task session 内で動く agent とは別。",
@@ -993,7 +992,6 @@
   "mcpExecutableHelp": "コマンドはエージェントの実行環境で利用できる必要があります。",
   "mcpArguments": "引数",
   "mcpArgumentsHelp": "各行が1つの引数です。スペースは保持されます。シークレットには環境変数を使用してください。",
-  "mcpDefinitionNameRequired": "ランタイム名と表示名は必須です。",
   "mcpRemoteUrlRequired": "有効な http または https URL を入力してください。",
   "mcpPackageVersionRequired": "npm パッケージ名と正確なバージョンを入力してください。",
   "mcpCommandRequired": "実行コマンドを入力してください。",
@@ -1876,5 +1874,7 @@
   "utilityRefreshFailed": "ユーティリティエージェントを更新できませんでした。",
   "installation": "インストール",
   "aSecretValueIsRequired": "シークレット値が必要です。",
-  "secretCreateFailed": "シークレットを作成できませんでした。もう一度お試しください。"
+  "secretCreateFailed": "シークレットを作成できませんでした。もう一度お試しください。",
+  "mcpRuntimeNameRequired": "ランタイム名を入力してください。",
+  "mcpDisplayNameRequired": "表示名を入力してください。"
 }

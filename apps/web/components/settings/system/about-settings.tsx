@@ -17,7 +17,7 @@ export function AboutSettings({ licenses }: { licenses: LicenseEntry[] }) {
         title={t("system:navLicenses")}
         description={t("system:licensesPageDescription")}
         discoveryTargetId={SYSTEM_SETTINGS_TARGETS.licenses}
-        contentClassName="divide-y-0"
+        frame="none"
       >
         <LicensesList entries={licenses} />
       </SettingsGroup>

@@ -121,19 +121,19 @@ export function QuickActionRow<T extends QuickActionValue>({
           dirty={fieldDirty("icon")}
           onPatch={onPatch}
         />
-        <div className="flex min-w-0 flex-col gap-0.5">
+        <div className="flex min-w-0 flex-col gap-0.5 max-md:flex-1">
           <span className="text-[10px] text-muted-foreground">{labels.label}</span>
           <Input
             id={`quick-action-label-${preset.id}`}
             aria-label={labels.labelAria ?? labels.label}
-            className={settingsControlClassName("w-40")}
+            className={settingsControlClassName("w-40 max-md:w-full")}
             value={preset.label}
             data-settings-dirty={fieldDirty("label")}
             placeholder={labels.label}
             onChange={(event) => onPatch({ label: event.target.value } as Partial<T>)}
           />
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5 max-md:basis-full">
           <span className="text-[10px] text-muted-foreground">{labels.hint}</span>
           <Input
             id={`quick-action-hint-${preset.id}`}

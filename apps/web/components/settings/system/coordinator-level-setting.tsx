@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsNativeSelect } from "@/components/settings/settings-native-select";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
@@ -7,10 +8,7 @@ import { CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { IconLock, IconRefresh } from "@tabler/icons-react";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
-import {
-  settingsActionClassName,
-  settingsControlClassName,
-} from "@/components/settings/settings-control";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import {
   COORDINATOR_LEVELS,
   requiresCoordinatorConfirmation,
@@ -83,12 +81,9 @@ export function CoordinatorLevelSetting({
         <p className="text-sm text-muted-foreground">{t("system:coordinatorLevelDescription")}</p>
       </CardHeader>
       <CardContent className="space-y-3">
-        <select
+        <SettingsNativeSelect
           ref={selector}
           aria-label={t("system:coordinatorLevelLabel")}
-          className={settingsControlClassName(
-            "w-full min-w-0 cursor-pointer rounded-md border border-input bg-background px-2 disabled:cursor-not-allowed",
-          )}
           value={requestedLevel}
           disabled={disabled}
           onChange={(event) => chooseLevel(event.target.value as CoordinatorLevel)}
@@ -98,7 +93,7 @@ export function CoordinatorLevelSetting({
               {levelLabel(level, t)}
             </option>
           ))}
-        </select>
+        </SettingsNativeSelect>
         <p className="text-xs leading-relaxed text-muted-foreground">
           {t("system:coordinatorLevelTopDescription")}
         </p>

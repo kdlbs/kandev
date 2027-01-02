@@ -11,7 +11,7 @@ import { Badge } from "@kandev/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { IconPlus, IconServer, IconTrash } from "@tabler/icons-react";
-import { SettingsPageHeader } from "@/components/settings/settings-typography";
+import { WorkspaceSectionHeader } from "./workspace-section-header";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useToast } from "@/components/toast-provider";
 import { useMCPWorkspaceSettings } from "@/hooks/domains/workspace/use-mcp-workspace-settings";
@@ -480,10 +480,10 @@ function useMCPServerActions(data: ReturnType<typeof useMCPWorkspaceSettings>, c
 function MCPSettingsHeader({ onAdd, disabled }: { onAdd: () => void; disabled: boolean }) {
   const { t } = useTranslation();
   return (
-    <SettingsPageHeader
-      title={t("settings:mcpServers")}
+    <WorkspaceSectionHeader
+      tab="mcp-servers"
       description={t("settings:workspaceMcpServersDescription")}
-      actions={
+      action={
         <Button
           type="button"
           className={controlSizingClassName("standard", "w-full cursor-pointer md:w-auto")}

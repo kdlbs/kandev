@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { SettingsNativeSelect } from "@/components/settings/settings-native-select";
 import { useTranslation } from "react-i18next";
 import type { NotificationFormatterSlotProps } from "@kdlbs/plugin-sdk";
 import { Button } from "@kandev/ui/button";
@@ -121,16 +122,15 @@ function NotificationFormatterProvider({ provider }: { provider: FormatterProvid
       <label htmlFor={id} className="block text-sm font-medium">
         {provider.name}
       </label>
-      <select
+      <SettingsNativeSelect
         id={id}
         aria-label={t("settings:notificationFormatterLabel")}
-        className="min-h-7 w-full max-w-full cursor-pointer rounded-md border bg-background px-2 text-sm [@media(pointer:coarse)]:min-h-11"
         value={state.selected}
         disabled={state.loading || state.error}
         onChange={(event) => state.select(event.target.value)}
       >
         <FormatterOptions state={state} unavailable={unavailable} />
-      </select>
+      </SettingsNativeSelect>
       <FormatterStatus state={state} unavailable={unavailable} />
       {slotProps && (
         <PluginSlot
