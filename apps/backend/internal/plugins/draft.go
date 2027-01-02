@@ -242,7 +242,35 @@ func draftCheckPayloadHash(req DraftCheckRequest) string {
 		req.ID, strconv.FormatInt(req.BaseDraft, 10),
 		req.Title, req.Source, strconv.FormatBool(req.DraftOnly),
 	}
+	if len(req.Edits) > 0 {
+		encoded, _ := json.Marshal(req.Edits)
+		parts = append(parts, string(encoded))
+	}
 	return draftPayloadHash("check", parts...)
+}
+
+const draftMaxEdits = 20
+
+// applyDraftEdits applies exact unique replacements all-or-nothing.
+func applyDraftEdits(source string, edits []DraftEdit) (string, error) {
+	if len(edits) < 1 || len(edits) > draftMaxEdits {
+		return "", draftValidation("edits must contain 1 to %d entries", draftMaxEdits)
+	}
+	updated := source
+	for i, edit := range edits {
+		if edit.Old == "" {
+			return "", draftValidation("edits[%d].old must not be empty", i)
+		}
+		count := strings.Count(updated, edit.Old)
+		if count == 0 {
+			return "", draftValidation("edits[%d].old did not match the current draft source", i)
+		}
+		if count > 1 {
+			return "", draftValidation("edits[%d].old matched %d times; include more context so it matches once", i, count)
+		}
+		updated = strings.Replace(updated, edit.Old, edit.New, 1)
+	}
+	return updated, nil
 }
 
 func draftCreatePayloadHash(req DraftCreateRequest, title, mode, source string) string {
@@ -392,18 +420,25 @@ func (s *DraftStore) CheckDraft(ctx context.Context, author Author, req DraftChe
 	if req.BaseDraft < 1 {
 		return nil, draftValidation("baseDraft must be a positive integer")
 	}
-	if strings.TrimSpace(req.Source) == "" {
-		return nil, draftValidation("source must not be empty")
+	if len(req.Edits) > 0 && req.Source != "" {
+		return nil, draftValidation("provide source or edits, not both")
 	}
-	if len(req.Source) > maxRecipeSourceBytes {
-		return nil, draftValidation("source is larger than 64 KiB")
+	if len(req.Edits) == 0 {
+		if strings.TrimSpace(req.Source) == "" {
+			return nil, draftValidation("source must not be empty")
+		}
+		if len(req.Source) > maxRecipeSourceBytes {
+			return nil, draftValidation("source is larger than 64 KiB")
+		}
+	} else if len(req.Edits) > draftMaxEdits {
+		return nil, draftValidation("edits must contain 1 to %d entries", draftMaxEdits)
 	}
 	payloadHash := draftCheckPayloadHash(req)
-	saved, result, done, err := s.saveCheckRevision(author, req, title, payloadHash)
+	saved, source, result, done, err := s.saveCheckRevision(author, req, title, payloadHash)
 	if err != nil || done {
 		return result, err
 	}
-	checkResult, err := s.checker.Check(ctx, saved.ID, saved.Recipe, []byte(req.Source))
+	checkResult, err := s.checker.Check(ctx, saved.ID, saved.Recipe, []byte(source))
 	if err != nil {
 		return nil, err
 	}
@@ -412,43 +447,61 @@ func (s *DraftStore) CheckDraft(ctx context.Context, author Author, req DraftChe
 
 func (s *DraftStore) saveCheckRevision(
 	author Author, req DraftCheckRequest, title, payloadHash string,
-) (draftRecord, any, bool, error) {
+) (draftRecord, string, any, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	receipt, ok, err := s.loadReceipt(author, "check", req.RequestID)
 	if err != nil {
-		return draftRecord{}, nil, false, err
+		return draftRecord{}, "", nil, false, err
 	}
 	if ok {
 		result, err := s.replayCheck(author, req.ID, receipt, payloadHash)
-		return draftRecord{}, result, true, err
+		return draftRecord{}, "", result, true, err
 	}
 	record, err := s.loadOwnedDraft(author, req.ID)
 	if err != nil {
-		return draftRecord{}, nil, false, err
+		return draftRecord{}, "", nil, false, err
 	}
 	if record.Revision != req.BaseDraft {
-		return draftRecord{}, nil, false, &DraftConflictError{
+		return draftRecord{}, "", nil, false, &DraftConflictError{
 			Reason: "draft has changed; list drafts and retry", CurrentRevision: record.Revision,
 		}
+	}
+	nextSource := req.Source
+	if len(req.Edits) > 0 {
+		current, err := os.ReadFile(s.revisionPath(record.ID, record.Revision))
+		if err != nil {
+			return draftRecord{}, "", nil, false, draftStorageError(err)
+		}
+		updated, err := applyDraftEdits(string(current), req.Edits)
+		if err != nil {
+			return draftRecord{}, "", nil, false, err
+		}
+		if strings.TrimSpace(updated) == "" {
+			return draftRecord{}, "", nil, false, draftValidation("edited source must not be empty")
+		}
+		if len(updated) > maxRecipeSourceBytes {
+			return draftRecord{}, "", nil, false, draftValidation("source is larger than 64 KiB")
+		}
+		nextSource = updated
 	}
 	record.Title = title
 	record.Revision++
 	record.Check = nil
 	record.UpdatedAt = time.Now().UTC()
-	if err := s.writeRevision(record, []byte(req.Source)); err != nil {
-		return draftRecord{}, nil, false, err
+	if err := s.writeRevision(record, []byte(nextSource)); err != nil {
+		return draftRecord{}, "", nil, false, err
 	}
 	if err := s.removeCandidate(record.ID); err != nil {
-		return draftRecord{}, nil, false, err
+		return draftRecord{}, "", nil, false, err
 	}
 	if err := s.saveRecord(*record); err != nil {
-		return draftRecord{}, nil, false, err
+		return draftRecord{}, "", nil, false, err
 	}
 	if err := s.pruneRevisions(record.ID, record.Revision); err != nil {
-		return draftRecord{}, nil, false, err
+		return draftRecord{}, "", nil, false, err
 	}
-	return *record, nil, false, nil
+	return *record, nextSource, nil, false, nil
 }
 
 func (s *DraftStore) writeRevision(record *draftRecord, source []byte) error {
