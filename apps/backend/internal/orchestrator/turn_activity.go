@@ -830,7 +830,9 @@ func (ta *turnActivity) recordBackgroundWorkCompletionLocked(
 	}
 	record(toolCallID)
 	record(sourceCallID)
-	if toolCallID == "" {
+	// A work ID is a completion identity only for a report that names no launch
+	// call. Any other report leaves the work ID reusable by a new launch.
+	if toolCallID == "" && sourceCallID == "" {
 		record(workID)
 	}
 }

@@ -231,10 +231,15 @@ func TestACPv2MatchedCompletionAllowsNewRunWithReusedWorkID(t *testing.T) {
 	)
 	firstCall := acpv2ToolCallID(native, "call-1")
 	svc.registerBackgroundWorkKind(sessionID, firstCall, executionID, workID, streams.BackgroundWorkKindSubagent)
-	feedACPv2BackgroundObservation(svc, taskID, sessionID, executionID, native, &streams.WorkloadRunObservation{
+	terminal := &streams.WorkloadRunObservation{
 		SessionID: sessionID, WorkID: workID, Kind: streams.WorkloadKindSubagent,
 		State: streams.RunStateCompleted, SourceCallID: firstCall,
-	})
+	}
+	feedACPv2BackgroundObservation(svc, taskID, sessionID, executionID, native, terminal)
+	require.False(t, svc.hasBackgroundTask(sessionID, firstCall))
+	// A duplicate of the matched report finds no registration. It must not
+	// tombstone the reusable work ID.
+	feedACPv2BackgroundObservation(svc, taskID, sessionID, executionID, native, terminal)
 	require.False(t, svc.hasBackgroundTask(sessionID, firstCall))
 
 	secondCall := acpv2ToolCallID(native, "call-2")
