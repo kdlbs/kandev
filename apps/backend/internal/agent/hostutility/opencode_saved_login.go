@@ -12,7 +12,10 @@ import (
 	"github.com/kandev/kandev/internal/common/opencode"
 )
 
-const openCodeSavedLoginProbeTimeout = 10 * time.Second
+const (
+	openCodeAPIKeyEnvName          = "OPENCODE_API_KEY"
+	openCodeSavedLoginProbeTimeout = 10 * time.Second
+)
 
 type openCodeExportedLogin struct {
 	IntegrationID string `json:"integrationID"`
@@ -39,7 +42,7 @@ func (m *Manager) openCodeSavedLoginOverrideWithTimeout(
 	workDir string,
 	timeout time.Duration,
 ) string {
-	if strings.TrimSpace(profile.Env["OPENCODE_API_KEY"]) == "" || len(profile.CommandPrefix) > 0 {
+	if strings.TrimSpace(profile.Env[openCodeAPIKeyEnvName]) == "" || len(profile.CommandPrefix) > 0 {
 		return ""
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, timeout)
@@ -61,7 +64,7 @@ func (m *Manager) openCodeSavedLoginOverrideWithTimeout(
 	result.Stdout = nil
 	result.Stderr = nil
 	if active {
-		return "OPENCODE_API_KEY"
+		return openCodeAPIKeyEnvName
 	}
 	return ""
 }

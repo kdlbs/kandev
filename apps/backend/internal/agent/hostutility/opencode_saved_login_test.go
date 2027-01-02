@@ -24,7 +24,10 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 )
 
-const savedLoginMarker = "saved-login-secret-marker"
+const (
+	savedLoginMarker          = "saved-login-secret-marker"
+	testOpenCodeAPIKeyEnvName = "OPENCODE_API_KEY"
+)
 
 type openCodeSavedLoginSelection struct {
 	family  managedruntime.OpenCodeFamily
@@ -93,8 +96,8 @@ func TestOpenCodeSavedLoginOverride(t *testing.T) {
 		Context: ProfileProbeContext{
 			Scope: "user-1:profile-opencode",
 			Env: map[string]string{
-				"OPENCODE_API_KEY": "profile-api-key-marker",
-				"XDG_DATA_HOME":    "/profile/data",
+				testOpenCodeAPIKeyEnvName: "profile-api-key-marker",
+				"XDG_DATA_HOME":           "/profile/data",
 			},
 		},
 	})
@@ -124,7 +127,7 @@ func TestOpenCodeSavedLoginOverride(t *testing.T) {
 	if strings.Contains(string(encoded), savedLoginMarker) || strings.Contains(string(encoded), "profile-api-key-marker") {
 		t.Fatalf("probe result exposed a credential marker: %s", encoded)
 	}
-	if !strings.Contains(string(encoded), `"overridden_env_key":"OPENCODE_API_KEY"`) {
+	if !strings.Contains(string(encoded), `"overridden_env_key":"`+testOpenCodeAPIKeyEnvName+`"`) {
 		t.Fatalf("probe result omitted the override field: %s", encoded)
 	}
 	logs, err := json.Marshal(observedLogs.All())
@@ -139,12 +142,12 @@ func TestOpenCodeSavedLoginOverride(t *testing.T) {
 		Context: ProfileProbeContext{
 			Scope: "user-1:profile-opencode",
 			Env: map[string]string{
-				"OPENCODE_API_KEY": "profile-api-key-marker",
-				"XDG_DATA_HOME":    "/profile/data",
+				testOpenCodeAPIKeyEnvName: "profile-api-key-marker",
+				"XDG_DATA_HOME":           "/profile/data",
 			},
 		},
 	})
-	if err != nil || cached.OverriddenEnvKey != "OPENCODE_API_KEY" || len(runner.calls) != 1 {
+	if err != nil || cached.OverriddenEnvKey != testOpenCodeAPIKeyEnvName || len(runner.calls) != 1 {
 		t.Fatalf("cached result = %#v, runner calls %d, err %v", cached, len(runner.calls), err)
 	}
 	refreshed, err := manager.ProbeProfileCapabilities(context.Background(), agents.OpenCodeACPAgentID, ProfileCapabilityRequest{
@@ -152,12 +155,12 @@ func TestOpenCodeSavedLoginOverride(t *testing.T) {
 		Context: ProfileProbeContext{
 			Scope: "user-1:profile-opencode",
 			Env: map[string]string{
-				"OPENCODE_API_KEY": "profile-api-key-marker",
-				"XDG_DATA_HOME":    "/profile/data",
+				testOpenCodeAPIKeyEnvName: "profile-api-key-marker",
+				"XDG_DATA_HOME":           "/profile/data",
 			},
 		},
 	})
-	if err != nil || refreshed.OverriddenEnvKey != "OPENCODE_API_KEY" || len(runner.calls) != 2 {
+	if err != nil || refreshed.OverriddenEnvKey != testOpenCodeAPIKeyEnvName || len(runner.calls) != 2 {
 		t.Fatalf("refreshed result = %#v, runner calls %d, err %v", refreshed, len(runner.calls), err)
 	}
 }
@@ -210,11 +213,11 @@ func TestOpenCodeSavedLoginOverrideRuntimeAndKeyEligibility(t *testing.T) {
 			manager := &Manager{}
 			manager.SetCopilotPluginRunner(runner)
 			got := manager.openCodeSavedLoginOverride(context.Background(), test.command, ProfileProbeContext{
-				Env: map[string]string{"OPENCODE_API_KEY": test.key}, CommandPrefix: test.prefix,
+				Env: map[string]string{testOpenCodeAPIKeyEnvName: test.key}, CommandPrefix: test.prefix,
 			}, nil, t.TempDir())
 			wantOverride := ""
 			if test.wantCall {
-				wantOverride = "OPENCODE_API_KEY"
+				wantOverride = testOpenCodeAPIKeyEnvName
 			}
 			if got != wantOverride {
 				t.Fatalf("override = %q, want call=%v result according to fixture", got, test.wantCall)
@@ -253,10 +256,10 @@ func TestOpenCodeSavedLoginOverrideUsesOneBudgetForDetectionAndExport(t *testing
 	manager.SetCopilotPluginRunner(runner)
 	startedAt := time.Now()
 	got := manager.openCodeSavedLoginOverrideWithTimeout(context.Background(), v2Spec.NativeCommand().Args(), ProfileProbeContext{
-		Env: map[string]string{"OPENCODE_API_KEY": "secret"},
+		Env: map[string]string{testOpenCodeAPIKeyEnvName: "secret"},
 	}, nil, t.TempDir(), timeout)
 
-	if got != "OPENCODE_API_KEY" || len(runner.calls) != 1 {
+	if got != testOpenCodeAPIKeyEnvName || len(runner.calls) != 1 {
 		t.Fatalf("override = %q, runner calls = %d, want one successful export", got, len(runner.calls))
 	}
 	// A deadline that starts after detection would be at least detectionDelay later.
@@ -297,7 +300,7 @@ func TestOpenCodeSavedLoginOverrideIgnoresExportFailures(t *testing.T) {
 			manager := &Manager{}
 			manager.SetCopilotPluginRunner(runner)
 			got := manager.openCodeSavedLoginOverride(context.Background(), command, ProfileProbeContext{
-				Env: map[string]string{"OPENCODE_API_KEY": "profile-api-key-marker"},
+				Env: map[string]string{testOpenCodeAPIKeyEnvName: "profile-api-key-marker"},
 			}, nil, t.TempDir())
 			if got != "" || len(runner.calls) != 1 {
 				t.Fatalf("override = %q, runner calls = %d, want no warning after one check", got, len(runner.calls))
@@ -322,7 +325,7 @@ func TestOpenCodeSavedLoginOverrideFailureDoesNotChangeDiscovery(t *testing.T) {
 		Refresh: true,
 		Context: ProfileProbeContext{
 			Scope: "user-1:profile-opencode",
-			Env:   map[string]string{"OPENCODE_API_KEY": "profile-api-key-marker"},
+			Env:   map[string]string{testOpenCodeAPIKeyEnvName: "profile-api-key-marker"},
 		},
 	})
 	if err != nil {

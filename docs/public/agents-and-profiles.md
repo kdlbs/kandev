@@ -1656,9 +1656,9 @@ For Claude on a remote executor, an `ANTHROPIC_API_KEY` entry in the agent profi
 
 ### Use two OpenCode accounts
 
-OpenCode v2 can use its saved login before a profile's `OPENCODE_API_KEY`. To use two accounts in separate profiles, store each account's key as a secret, then set `XDG_DATA_HOME` in the profile that should use its key to a new directory dedicated to that profile. OpenCode keeps saved logins and other data under this directory.
+Supported stable OpenCode v2 runtimes at version 2.1.2 or newer can use a saved login before a profile's `OPENCODE_API_KEY`. To use two accounts in separate profiles, store each account's key as a secret, then set `XDG_DATA_HOME` in the profile that should use its key to a new directory dedicated to that profile. OpenCode keeps saved logins and other data under this directory.
 
-Save the profile and refresh its model list. Kandev warns when an active saved OpenCode login can take priority over the profile key. The warning does not block saving or change either login.
+Save the profile and refresh its model list. Kandev warns only when runtime detection succeeds and a bounded probe confirms an active saved OpenCode login that can take priority over the profile key. The warning does not block saving or change either login.
 
 ## Permissions and unattended work
 

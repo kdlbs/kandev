@@ -12,8 +12,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Masterminds/semver/v3"
-
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 )
 
@@ -29,12 +27,14 @@ const opencodeNativeOutputExcerptRunes = 200
 
 // OpenCodeNativeRuntime describes the version detected from a native OpenCode executable.
 type OpenCodeNativeRuntime struct {
-	Family     managedruntime.OpenCodeFamily
-	Version    string
+	Family  managedruntime.OpenCodeFamily
+	Version string
+	// Launch paths use the detected base version; stable-only checks reject
+	// runtimes whose version output includes a prerelease suffix.
 	Prerelease bool
 }
 
-var opencodeNativeVersionPattern = regexp.MustCompile(`[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?`)
+var opencodeNativeVersionPattern = regexp.MustCompile(`[0-9]+\.[0-9]+\.[0-9]+(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?`)
 
 // opencodeNativeRetryBackoff is the wait before each retry of a version run
 // that failed or printed no readable version.
@@ -153,22 +153,22 @@ func (d *openCodeNativeDetector) detectOnce(ctx context.Context, path string) (O
 		}
 		return OpenCodeNativeRuntime{}, fmt.Errorf("read native OpenCode version: %w%s", err, openCodeOutputSuffix(output))
 	}
-	match := opencodeNativeVersionPattern.FindString(string(output))
-	parsed, err := semver.NewVersion(strings.TrimSpace(match))
+	match := opencodeNativeVersionPattern.FindStringIndex(string(output))
+	if len(match) != 2 {
+		return OpenCodeNativeRuntime{}, fmt.Errorf("read native OpenCode version: unsupported output%s", openCodeOutputSuffix(output))
+	}
+	version, err := managedruntime.ParseStableVersion(strings.TrimSpace(string(output[match[0]:match[1]])))
 	if err != nil {
 		return OpenCodeNativeRuntime{}, fmt.Errorf("read native OpenCode version: unsupported output%s", openCodeOutputSuffix(output))
 	}
-	version := parsed.Original()
-	if parsed.Prerelease() != "" {
-		version = strings.SplitN(version, "-", 2)[0]
-	}
-	switch parsed.Major() {
+	prerelease := match[1] < len(output) && output[match[1]] == '-'
+	switch version.Major() {
 	case 1:
-		return OpenCodeNativeRuntime{Family: managedruntime.OpenCodeFamilyV1, Version: version, Prerelease: parsed.Prerelease() != ""}, nil
+		return OpenCodeNativeRuntime{Family: managedruntime.OpenCodeFamilyV1, Version: version.Original(), Prerelease: prerelease}, nil
 	case 2:
-		return OpenCodeNativeRuntime{Family: managedruntime.OpenCodeFamilyV2, Version: version, Prerelease: parsed.Prerelease() != ""}, nil
+		return OpenCodeNativeRuntime{Family: managedruntime.OpenCodeFamilyV2, Version: version.Original(), Prerelease: prerelease}, nil
 	default:
-		return OpenCodeNativeRuntime{}, &unsupportedOpenCodeMajorError{major: parsed.Major()}
+		return OpenCodeNativeRuntime{}, &unsupportedOpenCodeMajorError{major: version.Major()}
 	}
 }
 
