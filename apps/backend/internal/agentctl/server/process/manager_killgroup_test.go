@@ -603,13 +603,14 @@ func waitForChildPID(t *testing.T, pidFile string, timeout time.Duration) int {
 	}
 }
 
-// processAlive reports whether a PID exists, is not a zombie, and can
-// receive a signal. A zombie is treated as dead — the task has already
-// been killed; we're just waiting for the parent (or init) to harvest the
-// exit status, which is irrelevant to the regression we're testing for.
+// processAlive reports whether a PID exists, is not dead, and can receive a
+// signal. Dead and zombie processes are treated as ended — the task has
+// already been killed; we're just waiting for the parent (or init) to harvest
+// the exit status, which is irrelevant to the regression we're testing for.
 //
 // On Linux we consult /proc/<pid>/stat to detect zombie state (field 3,
-// `R` running, `S` sleeping, `D` uninterruptible, `Z` zombie, `T` stopped).
+// `R` running, `S` sleeping, `D` uninterruptible, `Z` zombie, `X` dead,
+// `T` stopped).
 // On other Unix platforms we fall back to signal(0), which still catches
 // the leak case in the bug report — opencode acp processes live with
 // state 'S' on Linux until killed.
@@ -630,7 +631,7 @@ func processAlive(pid int) bool {
 			return false
 		}
 		state := s[idx+2]
-		return state != 'Z'
+		return state != 'Z' && state != 'X'
 	}
 	proc, err := os.FindProcess(pid)
 	if err != nil {
