@@ -165,8 +165,7 @@ func checkConformanceWorkspace(t *testing.T, s *Server, before, after, port int,
 
 func checkConformanceTerminal(t *testing.T, terminal *shell.Session) {
 	t.Helper()
-	output := make(chan []byte, 32)
-	terminal.Subscribe(output)
+	_, output := terminal.Subscribe()
 	defer terminal.Unsubscribe(output)
 	_, err := terminal.Write([]byte("printf 'terminal-%s\\n' alive\n"))
 	require.NoError(t, err)
@@ -174,12 +173,11 @@ func checkConformanceTerminal(t *testing.T, terminal *shell.Session) {
 	defer cancel()
 	var received strings.Builder
 	for !strings.Contains(received.String(), "terminal-alive") {
-		select {
-		case data := <-output:
-			received.Write(data)
-		case <-ctx.Done():
+		data, err := output.Next(ctx)
+		if err != nil {
 			t.Fatal("retained terminal did not execute a command")
 		}
+		received.Write(data)
 	}
 }
 

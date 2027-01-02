@@ -115,6 +115,7 @@ test("dev-server output returns to latest output", async ({
             processes: {
               devProcessBySessionId: Record<string, string>;
               outputsByProcessId: Record<string, string>;
+              outputStartByProcessId: Record<string, number>;
             };
           };
           const store = (window as Window & { __KANDEV_E2E_STORE__?: { getState: () => State } })

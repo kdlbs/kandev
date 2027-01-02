@@ -34,6 +34,22 @@ describe("shell + terminal output caps", () => {
     expect(output.length).toBe(MAX_BYTES);
   });
 
+  it("appendProcessOutput tracks the start of the retained stream", () => {
+    store.getState().appendProcessOutput("proc-1", "a".repeat(MAX_BYTES));
+    store.getState().appendProcessOutput("proc-1", "TAIL");
+    const process = store.getState().processes;
+    expect(process.outputsByProcessId["proc-1"]).toHaveLength(MAX_BYTES);
+    expect(process.outputsByProcessId["proc-1"].endsWith("TAIL")).toBe(true);
+    expect(process.outputStartByProcessId["proc-1"]).toBe(4);
+  });
+
+  it("clearProcessOutput resets the retained stream position", () => {
+    store.getState().appendProcessOutput("proc-1", "a".repeat(MAX_BYTES + 7));
+    store.getState().clearProcessOutput("proc-1");
+    expect(store.getState().processes.outputsByProcessId["proc-1"]).toBe("");
+    expect(store.getState().processes.outputStartByProcessId["proc-1"]).toBe(0);
+  });
+
   it("appendShellOutput leaves small buffers untouched", () => {
     store.getState().appendShellOutput("session-1", "hello ");
     store.getState().appendShellOutput("session-1", "world");

@@ -10,6 +10,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/agentctl/server/process"
+	"github.com/kandev/kandev/internal/common/ptyoutput"
 	"github.com/kandev/kandev/internal/common/wsinput"
 	"github.com/kandev/kandev/internal/common/wskeepalive"
 )
@@ -643,7 +644,7 @@ func (h *TerminalHandler) replayBufferedOutput(
 	if combined.Len() == 0 {
 		return
 	}
-	cleaned := stripTerminalResponses(combined.Bytes())
+	cleaned := ptyoutput.StripReplay(combined.Bytes())
 	h.logger.Debug("sending buffered output to terminal",
 		zap.String("session_id", sessionID),
 		zap.Int("chunks", len(chunks)),

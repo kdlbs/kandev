@@ -60,6 +60,7 @@ export type ProcessStatusEntry = {
 
 export type ProcessState = {
   outputsByProcessId: Record<string, string>;
+  outputStartByProcessId: Record<string, number>;
   processesById: Record<string, ProcessStatusEntry>;
   processIdsBySessionId: Record<string, string[]>;
   activeProcessBySessionId: Record<string, string>;

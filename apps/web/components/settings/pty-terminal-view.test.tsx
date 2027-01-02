@@ -5,14 +5,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => {
   const sockets: MockWebSocket[] = [];
   const terminals: MockTerminal[] = [];
+  const fits: Array<{ fit: ReturnType<typeof vi.fn> }> = [];
+  const nextFitSize: { current: { cols: number; rows: number } | null } = { current: null };
   class MockTerminal {
     cols = 80;
     rows = 24;
+    options = { fontFamily: '"Monaspace Neon", "Geist Mono", monospace' };
+    unicode = { activeVersion: "6" };
     loadAddon = vi.fn();
     open = vi.fn();
     write = vi.fn();
     dispose = vi.fn();
     focus = vi.fn();
+    clearTextureAtlas = vi.fn();
     onData = vi.fn((_listener: (data: string) => void) => ({ dispose: vi.fn() }));
     constructor() {
       terminals.push(this);
@@ -43,6 +48,20 @@ const mocks = vi.hoisted(() => {
       sockets.push(this);
     }
   }
+  class MockFitAddon {
+    fit = vi.fn(() => {
+      const size = nextFitSize.current;
+      const terminal = terminals.at(-1);
+      if (!size || !terminal) return;
+      terminal.cols = size.cols;
+      terminal.rows = size.rows;
+      nextFitSize.current = null;
+    });
+
+    constructor() {
+      fits.push(this);
+    }
+  }
   return {
     stopAgentLogin: vi.fn().mockResolvedValue(undefined),
     getAgentLoginStatus: vi.fn(),
@@ -50,17 +69,17 @@ const mocks = vi.hoisted(() => {
     sockets,
     terminals,
     resizeCallbacks: [] as ResizeObserverCallback[],
+    fits,
+    nextFitSize,
+    MockFitAddon,
     MockTerminal,
     MockWebSocket,
   };
 });
 
 vi.mock("@xterm/xterm", () => ({ Terminal: mocks.MockTerminal }));
-vi.mock("@xterm/addon-fit", () => ({
-  FitAddon: class {
-    fit = vi.fn();
-  },
-}));
+vi.mock("@xterm/addon-fit", () => ({ FitAddon: mocks.MockFitAddon }));
+vi.mock("@xterm/addon-unicode11", () => ({ Unicode11Addon: class {} }));
 vi.mock("@xterm/addon-web-links", () => ({ WebLinksAddon: class {} }));
 vi.mock("@/lib/desktop/external-links", () => ({ openExternalLink: vi.fn() }));
 vi.mock("@/lib/api", () => ({
@@ -86,6 +105,13 @@ function startSession(): ReturnType<StartPtySession> {
   return Promise.resolve(session);
 }
 
+function finishLoading(...families: string[]) {
+  const event = Object.assign(new Event("loadingdone"), {
+    fontfaces: families.map((family) => ({ family })) as FontFace[],
+  });
+  document.fonts.dispatchEvent(event as FontFaceSetLoadEvent);
+}
+
 beforeEach(() => {
   useShellModifiersStore.getState().reset();
   mocks.stopAgentLogin.mockClear();
@@ -93,8 +119,14 @@ beforeEach(() => {
   mocks.resizeAgentLogin.mockClear();
   mocks.sockets.length = 0;
   mocks.terminals.length = 0;
+  mocks.fits.length = 0;
+  mocks.nextFitSize.current = null;
   mocks.resizeCallbacks.length = 0;
   mocks.MockWebSocket.autoOpen = true;
+  Object.defineProperty(document, "fonts", {
+    configurable: true,
+    value: new EventTarget(),
+  });
   vi.stubGlobal("WebSocket", mocks.MockWebSocket);
   vi.stubGlobal(
     "ResizeObserver",
@@ -164,6 +196,7 @@ describe("PtyTerminalView mobile input", () => {
 
 afterEach(() => {
   cleanup();
+  Reflect.deleteProperty(document, "fonts");
   vi.unstubAllGlobals();
 });
 
@@ -482,5 +515,51 @@ describe("PtyTerminalView initial input", () => {
     await waitFor(() => expect(mocks.sockets).toHaveLength(1));
     expect(mocks.sockets[0]?.send).not.toHaveBeenCalled();
     attached.unmount();
+  });
+});
+
+describe("PtyTerminalView late application font", () => {
+  it("refits and resizes the PTY after its application font loads", async () => {
+    render(<PtyTerminalView startSession={startSession} />);
+    await waitFor(() => expect(mocks.sockets).toHaveLength(1));
+    expect(mocks.fits[0]?.fit).toHaveBeenCalledTimes(1);
+
+    mocks.nextFitSize.current = { cols: 92, rows: 21 };
+    act(() => finishLoading("Monaspace Neon"));
+
+    await waitFor(() =>
+      expect(mocks.resizeAgentLogin).toHaveBeenCalledWith("session-1", {
+        cols: 92,
+        rows: 21,
+      }),
+    );
+    expect(mocks.fits[0]?.fit).toHaveBeenCalledTimes(2);
+    expect(mocks.sockets[0]?.send).toHaveBeenCalledWith(
+      JSON.stringify({ type: "resize", cols: 92, rows: 21 }),
+    );
+  });
+
+  it("sends the corrected size when the application font loads before shell startup resolves", async () => {
+    let resolveStart: ((value: typeof session) => void) | undefined;
+    const start = vi.fn(
+      () =>
+        new Promise<typeof session>((resolve) => {
+          resolveStart = resolve;
+        }),
+    );
+    render(<PtyTerminalView startSession={start} />);
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+
+    mocks.nextFitSize.current = { cols: 96, rows: 19 };
+    act(() => finishLoading("Monaspace Neon"));
+    expect(mocks.resizeAgentLogin).not.toHaveBeenCalled();
+
+    await act(async () => resolveStart?.(session));
+    await waitFor(() =>
+      expect(mocks.resizeAgentLogin).toHaveBeenCalledWith("session-1", {
+        cols: 96,
+        rows: 19,
+      }),
+    );
   });
 });

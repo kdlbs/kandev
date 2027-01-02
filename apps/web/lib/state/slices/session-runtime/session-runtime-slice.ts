@@ -82,6 +82,7 @@ function purgeSessionProcesses(state: SessionRuntimeSliceState, sessionId: strin
   const processIds = state.processes.processIdsBySessionId[sessionId] ?? [];
   for (const processId of processIds) {
     delete state.processes.outputsByProcessId[processId];
+    delete state.processes.outputStartByProcessId[processId];
     delete state.processes.processesById[processId];
   }
   delete state.processes.processIdsBySessionId[sessionId];
@@ -127,6 +128,7 @@ export const defaultSessionRuntimeState: SessionRuntimeSliceState = {
   shell: { outputs: {}, statuses: {} },
   processes: {
     outputsByProcessId: {},
+    outputStartByProcessId: {},
     processesById: {},
     processIdsBySessionId: {},
     activeProcessBySessionId: {},
@@ -227,8 +229,12 @@ function buildTerminalShellProcessActions(set: ImmerSet) {
       }),
     appendProcessOutput: (processId: string, data: string) =>
       set((draft) => {
-        const next = (draft.processes.outputsByProcessId[processId] || "") + data;
-        draft.processes.outputsByProcessId[processId] = trimTailBytes(next, maxProcessOutputBytes);
+        const previous = draft.processes.outputsByProcessId[processId] || "";
+        const next = previous + data;
+        const trimCount = Math.max(0, next.length - maxProcessOutputBytes);
+        draft.processes.outputsByProcessId[processId] = trimCount ? next.slice(trimCount) : next;
+        draft.processes.outputStartByProcessId[processId] =
+          (draft.processes.outputStartByProcessId[processId] || 0) + trimCount;
       }),
     upsertProcessStatus: (status: Parameters<SessionRuntimeSlice["upsertProcessStatus"]>[0]) =>
       set((draft) => {
@@ -244,6 +250,7 @@ function buildTerminalShellProcessActions(set: ImmerSet) {
     clearProcessOutput: (processId: string) =>
       set((draft) => {
         draft.processes.outputsByProcessId[processId] = "";
+        draft.processes.outputStartByProcessId[processId] = 0;
       }),
     setActiveProcess: (sessionId: string, processId: string) =>
       set((draft) => {

@@ -1,7 +1,5 @@
 package websocket
 
-import "regexp"
-
 // Terminal WebSocket wire protocol
 // ---------------------------------
 // Frames are binary WebSocket messages. The first byte distinguishes the
@@ -29,25 +27,4 @@ func isResizeCommand(data []byte) bool {
 type ResizePayload struct {
 	Cols uint16 `json:"cols"`
 	Rows uint16 `json:"rows"`
-}
-
-// terminalResponsePattern matches terminal query responses that should not be replayed.
-// These are responses from the terminal emulator to queries sent by the shell, which
-// appear as PTY output and get captured in the ring buffer. On replay they render as
-// visible garbage text because they are response sequences, not display sequences.
-//
-// Matched sequences:
-//   - OSC 11 response: \x1b]11;rgb:XXXX/XXXX/XXXX ST (background color, ST = ESC\ or BEL)
-//   - DA1 response: \x1b[?<params>c (device attributes)
-//   - CPR response: \x1b[<row>;<col>R or \x1b[<row>R (cursor position report)
-var terminalResponsePattern = regexp.MustCompile(
-	`\x1b]11;rgb:[0-9a-fA-F/]+(?:\x1b\\|\x07)` + // OSC 11 (ESC\ or BEL terminator)
-		`|\x1b\[\?[0-9;]*c` + // DA1 response
-		`|\x1b\[\d+(?:;\d+)?R`, // CPR response
-)
-
-// stripTerminalResponses removes terminal query response sequences from data.
-// Used to clean buffered PTY output before replaying it on reconnect.
-func stripTerminalResponses(data []byte) []byte {
-	return terminalResponsePattern.ReplaceAll(data, nil)
 }

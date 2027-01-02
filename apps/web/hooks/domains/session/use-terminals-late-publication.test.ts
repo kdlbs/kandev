@@ -10,6 +10,7 @@ const storeState = {
   processes: {
     devProcessBySessionId: {} as Record<string, string>,
     outputsByProcessId: {} as Record<string, string>,
+    outputStartByProcessId: {} as Record<string, number>,
   },
   rightPanel: { activeTabBySessionId: {} as Record<string, string> },
   previewPanel: { openBySessionId: {} as Record<string, boolean> },

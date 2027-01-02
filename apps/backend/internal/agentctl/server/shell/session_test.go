@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/ptyoutput"
 )
 
 func newTestLogger() *logger.Logger {
@@ -443,11 +445,8 @@ func TestSessionSubscribeUnsubscribe(t *testing.T) {
 	}
 	defer func() { _ = session.Stop() }()
 
-	// Create subscriber channel
-	ch := make(chan []byte, 100)
-
 	// Subscribe
-	session.Subscribe(ch)
+	_, queue := session.Subscribe()
 
 	// Write something to trigger output
 	_, _ = session.Write([]byte("echo test\n"))
@@ -456,17 +455,12 @@ func TestSessionSubscribeUnsubscribe(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 
 	// Unsubscribe
-	session.Unsubscribe(ch)
+	session.Unsubscribe(queue)
 
-	// The channel should have received some data (shell prompt + echo output)
-	select {
-	case data := <-ch:
-		if len(data) == 0 {
-			t.Error("expected non-empty output")
-		}
-	default:
-		// May not receive data immediately, that's okay
-		t.Log("no output received (may be timing-dependent)")
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if data, err := queue.Next(ctx); err == nil && len(data) == 0 {
+		t.Error("expected non-empty output")
 	}
 }
 
@@ -490,14 +484,9 @@ func TestSessionMultipleSubscribers(t *testing.T) {
 	}
 	defer func() { _ = session.Stop() }()
 
-	// Create multiple subscriber channels
-	ch1 := make(chan []byte, 100)
-	ch2 := make(chan []byte, 100)
-	ch3 := make(chan []byte, 100)
-
-	session.Subscribe(ch1)
-	session.Subscribe(ch2)
-	session.Subscribe(ch3)
+	_, queue1 := session.Subscribe()
+	_, queue2 := session.Subscribe()
+	_, queue3 := session.Subscribe()
 
 	// Write something
 	_, _ = session.Write([]byte("echo multi\n"))
@@ -508,9 +497,9 @@ func TestSessionMultipleSubscribers(t *testing.T) {
 	// All channels should potentially receive data
 	// Just verify no panics or errors occurred
 
-	session.Unsubscribe(ch1)
-	session.Unsubscribe(ch2)
-	session.Unsubscribe(ch3)
+	session.Unsubscribe(queue1)
+	session.Unsubscribe(queue2)
+	session.Unsubscribe(queue3)
 }
 
 // TestSessionStatus tests Status returns correct information
@@ -663,14 +652,30 @@ func TestSessionConcurrentSubscribe(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			ch := make(chan []byte, 10)
-			session.Subscribe(ch)
+			_, queue := session.Subscribe()
 			time.Sleep(10 * time.Millisecond)
-			session.Unsubscribe(ch)
+			session.Unsubscribe(queue)
 		}()
 	}
 
 	wg.Wait()
+}
+
+func TestSessionSubscribeCapturesReplayBeforeLiveOutput(t *testing.T) {
+	session := &Session{subscribers: make(map[*ptyoutput.Queue]struct{})}
+	session.broadcast([]byte("replay"))
+	replay, queue := session.Subscribe()
+	session.broadcast([]byte("live"))
+	session.Unsubscribe(queue)
+
+	ctx := context.Background()
+	data, err := queue.Next(ctx)
+	if err != nil {
+		t.Fatalf("Next() error = %v", err)
+	}
+	if string(replay)+string(data) != "replaylive" {
+		t.Fatalf("replay and live output = %q, want %q", string(replay)+string(data), "replaylive")
+	}
 }
 
 // TestSessionConcurrentWrite tests concurrent writes

@@ -15,6 +15,7 @@ import (
 
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/ptyexec"
+	"github.com/kandev/kandev/internal/common/ptyoutput"
 	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/common/taskmemory"
 	"go.uber.org/zap"
@@ -41,7 +42,7 @@ type Session struct {
 	mu        sync.RWMutex
 
 	// Output subscribers (WebSocket connections)
-	subscribers map[chan<- []byte]struct{}
+	subscribers map[*ptyoutput.Queue]struct{}
 	inputUsed   bool // protected by mu
 	subMu       sync.RWMutex
 
@@ -167,7 +168,7 @@ func NewSession(cfg Config, log *logger.Logger) (*Session, error) {
 		shell:       shell,
 		shellArgs:   args,
 		config:      cfg,
-		subscribers: make(map[chan<- []byte]struct{}),
+		subscribers: make(map[*ptyoutput.Queue]struct{}),
 		stopCh:      make(chan struct{}),
 		doneCh:      make(chan struct{}),
 	}
@@ -416,18 +417,24 @@ func (s *Session) Resize(cols, rows uint16) error {
 	return s.pty.Resize(cols, rows)
 }
 
-// Subscribe adds a subscriber for shell output
-func (s *Session) Subscribe(ch chan<- []byte) {
+// Subscribe captures recent output and registers a live queue atomically.
+func (s *Session) Subscribe() ([]byte, *ptyoutput.Queue) {
 	s.subMu.Lock()
 	defer s.subMu.Unlock()
-	s.subscribers[ch] = struct{}{}
+	s.bufferMu.RLock()
+	buffer := append([]byte(nil), s.outputBuffer...)
+	s.bufferMu.RUnlock()
+	queue := ptyoutput.NewQueue()
+	s.subscribers[queue] = struct{}{}
+	return buffer, queue
 }
 
-// Unsubscribe removes a subscriber
-func (s *Session) Unsubscribe(ch chan<- []byte) {
+// Unsubscribe removes and closes a shell output queue.
+func (s *Session) Unsubscribe(queue *ptyoutput.Queue) {
 	s.subMu.Lock()
 	defer s.subMu.Unlock()
-	delete(s.subscribers, ch)
+	delete(s.subscribers, queue)
+	queue.Close()
 }
 
 // Status returns the current shell status
@@ -493,18 +500,14 @@ func (s *Session) readOutput() {
 
 // broadcast sends data to all subscribers and stores in buffer
 func (s *Session) broadcast(data []byte) {
-	// Store in ring buffer for new subscribers
+	s.subMu.Lock()
+	defer s.subMu.Unlock()
+
+	// Serialize appends with subscription so replay and live output meet once.
 	s.appendToBuffer(data)
 
-	s.subMu.RLock()
-	defer s.subMu.RUnlock()
-
-	for ch := range s.subscribers {
-		select {
-		case ch <- data:
-		default:
-			// Subscriber channel full, skip
-		}
+	for queue := range s.subscribers {
+		queue.Push(data)
 	}
 }
 

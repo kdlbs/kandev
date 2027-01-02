@@ -22,6 +22,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/ptyexec"
+	"github.com/kandev/kandev/internal/common/ptyoutput"
 	"github.com/kandev/kandev/internal/executors/policy"
 	"go.uber.org/zap"
 )
@@ -123,7 +124,7 @@ func (m *Manager) StartWithKey(managerKey, agentID string, cmd []string, cols, r
 		managerKey:  managerKey,
 		lifetime:    lifetimeForAgent(agentID),
 		Cmd:         append([]string(nil), cmd...),
-		subscribers: map[chan<- []byte]struct{}{},
+		subscribers: map[*ptyoutput.Queue]struct{}{},
 		log:         m.log.WithFields(zap.String("agent", agentID)),
 		startedAt:   time.Now(),
 		done:        make(chan struct{}),
@@ -381,8 +382,8 @@ type Session struct {
 	exitCode   *int
 
 	subMu       sync.Mutex
-	subscribers map[chan<- []byte]struct{}
-	subClosed   bool // set under subMu by broadcastClose; once true, Subscribe closes the channel immediately
+	subscribers map[*ptyoutput.Queue]struct{}
+	subClosed   bool // set under subMu by broadcastClose; once true, Subscribe closes its queue immediately
 
 	bufMu  sync.Mutex
 	buffer []byte
@@ -441,7 +442,6 @@ func (s *Session) readLoop() {
 		if n > 0 {
 			data := make([]byte, n)
 			copy(data, buf[:n])
-			s.appendBuffer(data)
 			s.broadcast(data)
 			select {
 			case s.activityCh <- struct{}{}:
@@ -479,57 +479,59 @@ func (s *Session) BufferedOutput() []byte {
 	return out
 }
 
-// Subscribe registers a channel for PTY output. The channel is non-blocking:
-// if it fills up, chunks are dropped (the subscriber falls behind).
+// Subscribe captures replay and registers a bounded output queue atomically.
 //
-// If the session has already ended (broadcastClose ran), the channel is
-// closed immediately so the caller's reader returns rather than blocking
-// forever on a channel that nothing will ever send to or close.
+// If the session has already ended (broadcastClose ran), the queue closes
+// after its captured replay so the caller does not wait for another reader.
 //
 // Both the close-check and the map insertion happen under subMu so a
 // concurrent broadcastClose cannot race in between (which would otherwise
 // leave the late subscriber registered in a fresh empty map with nothing
 // to ever close it).
-func (s *Session) Subscribe(ch chan<- []byte) {
+func (s *Session) Subscribe() ([]byte, *ptyoutput.Queue) {
 	s.subMu.Lock()
 	defer s.subMu.Unlock()
+	s.bufMu.Lock()
+	replay := append([]byte(nil), s.buffer...)
+	s.bufMu.Unlock()
+	queue := ptyoutput.NewQueue()
 	if s.subClosed {
-		close(ch)
-		return
+		queue.Close()
+		return replay, queue
 	}
-	s.subscribers[ch] = struct{}{}
+	s.subscribers[queue] = struct{}{}
+	return replay, queue
 }
 
-// Unsubscribe removes a channel from the subscriber set.
-func (s *Session) Unsubscribe(ch chan<- []byte) {
+// Unsubscribe removes and closes an output queue.
+func (s *Session) Unsubscribe(queue *ptyoutput.Queue) {
 	s.subMu.Lock()
 	defer s.subMu.Unlock()
-	delete(s.subscribers, ch)
+	delete(s.subscribers, queue)
+	queue.Close()
 }
 
 func (s *Session) broadcast(data []byte) {
 	s.subMu.Lock()
 	defer s.subMu.Unlock()
-	for ch := range s.subscribers {
-		select {
-		case ch <- data:
-		default:
-		}
+	s.appendBuffer(data)
+	for queue := range s.subscribers {
+		queue.Push(data)
 	}
 }
 
-// broadcastClose closes any remaining subscriber channels — used to wake WS
-// loops on session exit. subClosed is set under subMu so any concurrent
+// broadcastClose closes remaining subscriber queues to wake readers on exit.
+// subClosed is set under subMu so any concurrent
 // Subscribe taking subMu after this either observes subClosed and closes
-// its own channel, or completed before us and is already in the snapshot.
+// its own queue, or completed before us and is already in the snapshot.
 func (s *Session) broadcastClose() {
 	s.subMu.Lock()
 	subs := s.subscribers
-	s.subscribers = map[chan<- []byte]struct{}{}
+	s.subscribers = map[*ptyoutput.Queue]struct{}{}
 	s.subClosed = true
 	s.subMu.Unlock()
-	for ch := range subs {
-		close(ch)
+	for queue := range subs {
+		queue.Close()
 	}
 }
 

@@ -274,6 +274,36 @@ func TestShellTerminalLifecycle(t *testing.T) {
 	}
 }
 
+func TestShellTerminalStreamStripsClipboardReplay(t *testing.T) {
+	srv := newTestServer(t)
+	const terminalID = "term-replay-strip"
+	start := shellTerminalRequest(t, srv, http.MethodPost, "/api/v1/shell/terminal/start", shellTerminalStartRequest{
+		TerminalID:     terminalID,
+		InitialCommand: "printf 'shell-replay-before-\\033]52;c;YQ==\\ashell-replay-after\\n'",
+	})
+	require.Equal(t, http.StatusOK, start.Code, start.Body.String())
+	t.Cleanup(func() {
+		if err := srv.procMgr.ShellManager().StopAll(); err != nil {
+			t.Errorf("stop all terminals: %v", err)
+		}
+	})
+	session, ok := srv.procMgr.ShellManager().Get(terminalID)
+	require.True(t, ok)
+	require.Eventually(t, func() bool {
+		return strings.Contains(string(session.GetBufferedOutput()), "shell-replay-after")
+	}, wsTestTimeout, 10*time.Millisecond, "shell replay output")
+
+	httpServer := httptest.NewServer(srv.Router())
+	defer httpServer.Close()
+	conn, _, err := websocket.DefaultDialer.Dial(
+		"ws"+strings.TrimPrefix(httpServer.URL, "http")+"/api/v1/shell/terminal/"+terminalID+"/stream", nil)
+	require.NoError(t, err)
+	defer func() { _ = conn.Close() }()
+	streamed := readShellTerminalUntil(t, conn, "shell-replay-after")
+	require.Contains(t, streamed, "shell-replay-before")
+	require.NotContains(t, streamed, "\x1b]52;")
+}
+
 // readShellTerminalUntil accumulates binary frames until the marker appears.
 // The PTY emits its prompt and the echoed keystrokes in an unpredictable number
 // of frames, so the marker — not a frame count — is the synchronisation point.

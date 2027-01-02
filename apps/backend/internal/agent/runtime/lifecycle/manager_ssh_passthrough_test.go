@@ -476,7 +476,7 @@ func TestSSHPassthroughFallbackPersistsInitialPromptBeforeStart(t *testing.T) {
 	info, err := mgr.startInteractiveProcess(context.Background(), execution, agents.PassthroughConfig{}, nil, passthroughCommand{Command: agents.NewCommand("sh", "-c", "cat")}, nil, nil)
 	require.NoError(t, err)
 	execution.PassthroughProcessID = info.ID
-	_, _, detach, err := controller.Passthrough().SubscribeTerminal(controller.Passthrough().Snapshot().PassthroughTarget)
+	_, detach, err := controller.Passthrough().SubscribeTerminal(controller.Passthrough().Snapshot().PassthroughTarget)
 	require.NoError(t, err)
 	defer detach()
 	require.NoError(t, controller.Passthrough().Stop(context.Background(), controller.Passthrough().Snapshot().PassthroughTarget))
