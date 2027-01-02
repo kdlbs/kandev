@@ -51,6 +51,22 @@ func TestClassify_OpenCodeGoUsageLimitExceededIsHighConfidenceQuota(t *testing.T
 	}
 }
 
+// @covers AC-AGENTS-OPENCODE-CREDIT-001.10
+func TestClassify_OpenCodeGoUsageLimitWeeklyPrompt(t *testing.T) {
+	resetInjection()
+	const weekly = "Internal error: OpenCode Go weekly usage limit reached."
+	for _, notice := range []string{
+		weekly,
+		weekly + " Switch to a free model, or turn on Extra Usage on the Go page in OpenCode Console to keep going",
+	} {
+		e := Classify(Input{Phase: PhaseStreaming, ProviderID: "opencode-acp", ACPCode: -32603, Stderr: notice})
+		if e.Code != CodeQuotaLimited || e.ClassifierRule != ruleOpenCodeUsageLimit ||
+			e.Confidence != ConfHigh || e.Class != ClassHard || !e.FallbackAllowed || e.ResetHint != nil {
+			t.Errorf("%q: got %+v, want hard period quota with fallback and no reset hint", notice, e)
+		}
+	}
+}
+
 // A correlated period notice carries the reset time, so its own rule wins and
 // keeps the reset hint.
 func TestClassify_OpenCodeGoUsageLimitKeepsPeriodNoticeResetHint(t *testing.T) {
@@ -78,6 +94,7 @@ func TestClassify_OpenCodeGoUsageLimitRejectsUnrelatedText(t *testing.T) {
 		provider string
 		stderr   string
 	}{
+		{name: "product only", provider: "opencode-acp", stderr: "Internal error: OpenCode Go"},
 		{name: "quoted Go usage limit", provider: "opencode-acp", stderr: "The agent explained: Go usage limit exceeded on the free plan"},
 		{name: "incomplete Go usage limit", provider: "opencode-acp", stderr: "Go usage limit"},
 		{
@@ -112,8 +129,8 @@ func TestClassify_OpenCodeGoUsageLimitRejectsUnrelatedText(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if e := Classify(Input{Phase: PhaseStreaming, ProviderID: tc.provider, Stderr: tc.stderr}); e.ClassifierRule == ruleOpenCodeGoUsageLimit {
-				t.Fatalf("%q acquired the Go usage-limit rule: %+v", tc.stderr, e)
+			if e := Classify(Input{Phase: PhaseStreaming, ProviderID: tc.provider, ACPCode: -32603, Stderr: tc.stderr}); e.Code == CodeQuotaLimited {
+				t.Fatalf("%q was classified as quota exhaustion: %+v", tc.stderr, e)
 			}
 		})
 	}

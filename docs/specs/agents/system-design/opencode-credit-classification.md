@@ -38,6 +38,13 @@ rules. The OpenCode rules then run in this order: period usage limits, the
 OpenCode Go usage limit, explicit credit exhaustion, payment requirement,
 generic quota, rate limit, and auth.
 
+The OpenCode period rule `opencode.stderr.usage_limit.v1` accepts an optional
+literal `OpenCode Go` between the diagnostic wrapper and the existing period
+expression. Separate the product words and period with horizontal whitespace.
+Keep the line anchor and require the complete period and exhaustion phrase.
+The rule retains its priority, reset parsing and fallback policy. JSON-RPC
+internal errors carry no HTTP status.
+
 The `opencode.acp.go_usage_limit.v1` rule recognizes `Go usage limit exceeded`,
 which OpenCode Go reports through the ACP prompt error without a reset time. It
 uses the same line-start shape as the other OpenCode rules and yields

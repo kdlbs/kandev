@@ -67,6 +67,12 @@ and users can repair inactive billing.
   credential and select the next eligible binding. The affected binding
   remains subject to normal cooldown and recovery probes. A fixed profile
   shall keep its selection.
+- **AC-AGENTS-OPENCODE-CREDIT-001.10:** When `opencode-acp` reports
+  `Internal error: OpenCode Go weekly usage limit reached.` with or without
+  recovery instructions, Kandev shall classify it as a hard, high-confidence
+  quota failure eligible for fallback. The product name alone and RPC code
+  `-32603` alone shall provide no quota evidence. Preserve any explicit reset
+  hint and leave it unset when absent.
 
 ## Out of scope
 
