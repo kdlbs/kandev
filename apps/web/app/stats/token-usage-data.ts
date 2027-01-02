@@ -40,6 +40,13 @@ export type TokenUsageLoadOptions = TokenUsageQuery & {
   allPages?: boolean;
 };
 
+export type UseTokenUsageOptions = {
+  retryKey?: number;
+  group?: TokenUsageGroup;
+  queryOptions?: TokenUsageLoadOptions;
+  enabled?: boolean;
+};
+
 async function fetchUsage(
   workspaceId: string,
   range: RangeKey,
@@ -121,66 +128,86 @@ function incompleteUsagePage(): never {
   throw new Error(t("stats:usagePagesIncomplete"));
 }
 
+function stateForRequest(
+  state: TokenUsageLoadState,
+  fetchKey: string | null,
+  scopeKey: string | null,
+): TokenUsageLoadState {
+  if (!fetchKey || !scopeKey) {
+    return state.status === "no-workspace" ? state : { status: "no-workspace", key: null };
+  }
+  if (state.key === fetchKey) return state;
+  if (state.status === "ready" && state.scopeKey === scopeKey) {
+    return { ...state, key: fetchKey, refreshing: true, error: undefined };
+  }
+  return { status: "loading", key: fetchKey, scopeKey };
+}
+
+function stateAfterUsageSuccess(
+  current: TokenUsageLoadState,
+  data: TokenUsageResponse,
+  fetchKey: string,
+  scopeKey: string,
+): TokenUsageLoadState {
+  if (current.key !== fetchKey) return current;
+  const saved = current.status === "ready" && !isUsagePreparing(current.data) ? current.data : null;
+  const published =
+    saved && isUsagePreparing(data)
+      ? { ...saved, projection_status: data.projection_status, projection_pending: true }
+      : data;
+  return { status: "ready", key: fetchKey, scopeKey, data: published };
+}
+
+function stateAfterUsageFailure(
+  current: TokenUsageLoadState,
+  error: unknown,
+  fetchKey: string,
+  scopeKey: string,
+): TokenUsageLoadState {
+  if (current.key !== fetchKey) return current;
+  const status = (error as { status?: number } | null)?.status;
+  const denied = status === 401 || status === 403 || status === 404;
+  const message = denied ? t("stats:statsAccessDenied") : errorMessage(error);
+  if (current.status === "ready" && !isUsagePreparing(current.data) && !denied) {
+    return { ...current, refreshing: false, error: message };
+  }
+  return { status: "error", key: fetchKey, scopeKey, message };
+}
+
 export function useTokenUsage(
   workspaceId: string | undefined,
   range: RangeKey,
-  retryKey = 0,
-  group: TokenUsageGroup = "model",
-  queryOptions: TokenUsageLoadOptions = {},
+  { retryKey = 0, group = "model", queryOptions = {}, enabled = true }: UseTokenUsageOptions = {},
 ): TokenUsageLoadState {
   const queryKey = JSON.stringify(queryOptions);
-  const scopeKey = workspaceId ? JSON.stringify([workspaceId, range, group, queryKey]) : null;
+  const scopeKey =
+    workspaceId && enabled ? JSON.stringify([workspaceId, range, group, queryKey]) : null;
   const fetchKey = scopeKey ? `${scopeKey}::${retryKey}` : null;
   const [state, setState] = useState<TokenUsageLoadState>({
     status: "no-workspace",
     key: null,
   });
 
-  if (fetchKey === null && state.status !== "no-workspace") {
-    setState({ status: "no-workspace", key: null });
-  } else if (fetchKey !== null && scopeKey !== null && state.key !== fetchKey) {
-    setState(
-      state.status === "ready" && state.scopeKey === scopeKey
-        ? { ...state, key: fetchKey, refreshing: true, error: undefined }
-        : { status: "loading", key: fetchKey, scopeKey },
-    );
-  }
+  const nextState = stateForRequest(state, fetchKey, scopeKey);
+  if (nextState !== state) setState(nextState);
 
   useEffect(() => {
-    if (!workspaceId || !fetchKey || !scopeKey) return;
+    if (!enabled || !workspaceId || !fetchKey || !scopeKey) return;
     const controller = new AbortController();
     const requestOptions = { signal: controller.signal };
 
     fetchUsage(workspaceId, range, group, requestOptions, queryOptions)
       .then((data) => {
         if (controller.signal.aborted) return;
-        setState((current) => {
-          if (current.key !== fetchKey) return current;
-          const saved =
-            current.status === "ready" && !isUsagePreparing(current.data) ? current.data : null;
-          const published =
-            saved && isUsagePreparing(data)
-              ? { ...saved, projection_status: data.projection_status, projection_pending: true }
-              : data;
-          return { status: "ready", key: fetchKey, scopeKey, data: published };
-        });
+        setState((current) => stateAfterUsageSuccess(current, data, fetchKey, scopeKey));
       })
       .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          setState((current) => {
-            if (current.key !== fetchKey) return current;
-            const status = (error as { status?: number } | null)?.status;
-            const denied = status === 401 || status === 403 || status === 404;
-            const message = denied ? t("stats:statsAccessDenied") : errorMessage(error);
-            return current.status === "ready" && !isUsagePreparing(current.data) && !denied
-              ? { ...current, refreshing: false, error: message }
-              : { status: "error", key: fetchKey, scopeKey, message };
-          });
-        }
+        if (controller.signal.aborted) return;
+        setState((current) => stateAfterUsageFailure(current, error, fetchKey, scopeKey));
       });
 
     return () => controller.abort();
-  }, [fetchKey, group, queryKey, range, scopeKey, workspaceId]);
+  }, [enabled, fetchKey, group, queryKey, range, scopeKey, workspaceId]);
 
   return state;
 }

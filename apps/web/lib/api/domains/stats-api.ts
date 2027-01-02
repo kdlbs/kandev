@@ -12,13 +12,19 @@ import type {
 } from "@/lib/types/http";
 
 export type StatsRange = "week" | "month" | "all";
-export type TokenUsageGroup = "model" | "day" | "month" | "task" | "session";
+export type TokenUsageGroup = "model" | "agent" | "day" | "month" | "task" | "session";
+export type TokenUsageSplit = "model" | "agent" | "none";
 export type TokenUsageSortDirection = "asc" | "desc";
 export type TokenUsageQuery = {
   start?: string;
   end?: string;
   projectionGeneration?: string;
   provider?: string;
+  agent?: string;
+  model?: string;
+  taskId?: string;
+  sessionId?: string;
+  split?: TokenUsageSplit;
   timezone?: string;
   sortBy?: string;
   sortDirection?: TokenUsageSortDirection;
@@ -32,12 +38,17 @@ export type TaskStatsResponse = {
   task_stats_has_more: boolean;
 };
 
-function rangeQuery(range?: StatsRange): string {
-  return range ? `?range=${encodeURIComponent(range)}` : "";
-}
-
-function statsUrl(workspaceId: string, section: string, range?: StatsRange): string {
-  return `/api/v1/workspaces/${workspaceId}/stats/${section}${rangeQuery(range)}`;
+function statsUrl(
+  workspaceId: string,
+  section: string,
+  range?: StatsRange,
+  queryOptions: { days?: number } = {},
+): string {
+  const query = new URLSearchParams();
+  if (range) query.set("range", range);
+  if (queryOptions.days !== undefined) query.set("days", String(queryOptions.days));
+  const suffix = query.toString();
+  return `/api/v1/workspaces/${workspaceId}/stats/${section}${suffix ? `?${suffix}` : ""}`;
 }
 
 export function fetchGlobalStats(
@@ -60,8 +71,12 @@ export function fetchDailyActivity(
   workspaceId: string,
   options?: ApiRequestOptions,
   range?: StatsRange,
+  days?: number,
 ) {
-  return fetchJson<DailyActivityDTO[]>(statsUrl(workspaceId, "daily-activity", range), options);
+  return fetchJson<DailyActivityDTO[]>(
+    statsUrl(workspaceId, "daily-activity", range, { days }),
+    options,
+  );
 }
 
 export function fetchCompletedActivity(
@@ -98,6 +113,11 @@ function tokenUsageQueryString(
     ["include_undated", String(queryOptions.includeUndated ?? range === "all")],
     ["timezone", queryOptions.timezone],
     ["provider", queryOptions.provider],
+    ["agent", queryOptions.agent],
+    ["model", queryOptions.model],
+    ["task_id", queryOptions.taskId],
+    ["session_id", queryOptions.sessionId],
+    ["split", queryOptions.split],
     ["sort", queryOptions.sortBy],
     ["direction", queryOptions.sortDirection],
     ["limit", queryOptions.limit === undefined ? undefined : String(queryOptions.limit)],

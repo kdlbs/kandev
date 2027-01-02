@@ -20,7 +20,7 @@ export const TOKEN_METRIC_KEYS = [
 ] as const;
 
 export type TokenMetricKey = (typeof TOKEN_METRIC_KEYS)[number];
-export type TokenUsageView = "models" | "daily" | "monthly" | "tasks" | "sessions";
+export type TokenUsageView = "models" | "agents" | "daily" | "monthly" | "tasks" | "sessions";
 export type SortDirection = "asc" | "desc";
 export type TokenUsageSortKey = TokenMetricKey | "effective_cost_per_million" | "label" | "period";
 
@@ -164,6 +164,8 @@ function groupKey(row: TokenUsageRow, view: TokenUsageView): string {
   switch (view) {
     case "models":
       return `${row.model}\u0000${row.provider}`;
+    case "agents":
+      return row.agent ?? "";
     case "daily":
       return `${row.period}\u0000${row.calendar ?? ""}\u0000${row.currency}`;
     case "monthly":
@@ -184,6 +186,8 @@ function aggregateLabel(
   switch (view) {
     case "models":
       return { label: model, secondary: provider };
+    case "agents":
+      return { label: row.agent ?? "", secondary: "" };
     case "daily":
       return { label: row.period, secondary: "" };
     case "monthly":

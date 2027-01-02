@@ -50,6 +50,10 @@ func TestUsageHistoryPostgresReportingCalendarAndPagination(t *testing.T) {
 	require.Equal(t, report.ProjectionGeneration, empty.ProjectionGeneration)
 }
 
+func TestUsageHistoryPostgresAgentReportReconcilesConnectionVariants(t *testing.T) {
+	assertUsageReportAgentGroupReconcilesConnectionVariants(t, newProjectionDatabaseFixture(t, true))
+}
+
 // The reader pauses at the live-link query, after reading page amounts but
 // before reading totals. An independent projector cannot publish through it.
 func TestUsageHistoryPostgresReportingPublicationSnapshot(t *testing.T) {

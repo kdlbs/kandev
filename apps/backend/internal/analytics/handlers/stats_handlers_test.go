@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"net/url"
 	"testing"
 	"time"
 )
@@ -66,6 +67,33 @@ func TestParseStatsRange(t *testing.T) {
 
 			if days != tt.wantDays {
 				t.Errorf("expected days=%d, got %d", tt.wantDays, days)
+			}
+		})
+	}
+}
+
+func TestParseDailyActivityDays(t *testing.T) {
+	tests := []struct {
+		name       string
+		query      url.Values
+		defaultDay int
+		wantDays   int
+		wantValid  bool
+	}{
+		{name: "range default", query: url.Values{}, defaultDay: 30, wantDays: 30, wantValid: true},
+		{name: "minimum", query: url.Values{"days": []string{"1"}}, defaultDay: 30, wantDays: 1, wantValid: true},
+		{name: "maximum", query: url.Values{"days": []string{"365"}}, defaultDay: 30, wantDays: 365, wantValid: true},
+		{name: "empty", query: url.Values{"days": []string{""}}, defaultDay: 30, wantValid: false},
+		{name: "zero", query: url.Values{"days": []string{"0"}}, defaultDay: 30, wantValid: false},
+		{name: "too large", query: url.Values{"days": []string{"366"}}, defaultDay: 30, wantValid: false},
+		{name: "not a number", query: url.Values{"days": []string{"text"}}, defaultDay: 30, wantValid: false},
+		{name: "repeated", query: url.Values{"days": []string{"7", "30"}}, defaultDay: 30, wantValid: false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			gotDays, gotValid := parseDailyActivityDays(test.query, test.defaultDay)
+			if gotDays != test.wantDays || gotValid != test.wantValid {
+				t.Errorf("parseDailyActivityDays() = (%d, %t), want (%d, %t)", gotDays, gotValid, test.wantDays, test.wantValid)
 			}
 		})
 	}

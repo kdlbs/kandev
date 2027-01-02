@@ -6,8 +6,22 @@ description: "Understand workspace usage totals, retained accounting, attributio
 # Token Usage and Retained Costs
 
 **Stats > Token Usage** explains token use and cost for the selected workspace.
-The date range and provider filter apply to the summary, breakdown, and **Copy Stats** totals.
-Table pages change the visible rows. They do not limit those totals.
+The date range and provider and agent filters apply to the totals, chart, breakdown, details, and
+**Copy Stats**. Table pages change the visible rows. They do not limit those totals.
+
+## Exploring token usage
+
+Choose **Models**, **Agents**, **Tasks**, **Sessions**, **Days**, or **Months** to group the
+breakdown. Agent rows combine connection types for the same agent and show how many models it used.
+An agent that is no longer available is labeled by its recorded ID.
+
+Select a row to open its details beside the chart and table. On a phone, details open in a sheet
+with its own scroll area. Depending on the selected view, details list up to five tasks and models
+for the same range and filters. Each list can retry independently. Task links appear when the task
+is still available; deleted tasks remain in the accounting but have no link.
+
+**Partial data** opens the same details surface and explains which history, token, or cost evidence
+is incomplete. Cost per million tokens is unavailable when coverage cannot support the calculation.
 
 ## Enabling retained usage
 

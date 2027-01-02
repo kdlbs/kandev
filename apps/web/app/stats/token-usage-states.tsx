@@ -101,25 +101,6 @@ export function TokenUsageEmpty({
   );
 }
 
-export function TokenUsageCoverageNotice({ response }: { response: TokenUsageResponse }) {
-  const { t } = useTranslation();
-  return (
-    <>
-      {response.history_gap && (
-        <p className="text-xs text-muted-foreground">{t("stats:historyGapNotice")}</p>
-      )}
-      {response.totals.currency === "mixed" && (
-        <p className="text-xs text-muted-foreground">{t("stats:multipleCurrenciesNotice")}</p>
-      )}
-      {response.undated_coverage && (
-        <div className="rounded-sm border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
-          {t(response.dated_coverage ? "stats:mixedCoverageNotice" : "stats:undatedCoverageNotice")}
-        </div>
-      )}
-    </>
-  );
-}
-
 export function TokenUsagePreparing({
   onRetry,
   refreshing,

@@ -20,9 +20,9 @@ const dailyActivity: DailyActivityDTO[] = [
 
 // Literal oracles describe the API calendar keys, independently of Date formatting.
 const buckets = [
-  { name: "Day", labels: ["Dec 31", "Jan 1", "Jan 5"], counts: [2, 3, 4], heights: [50, 75, 100] },
-  { name: "Week", labels: ["Dec 29", "Jan 5"], counts: [5, 4], heights: [100, 80] },
-  { name: "Month", labels: ["Dec 25", "Jan 26"], counts: [2, 7], heights: [29, 100] },
+  { name: "Day", labels: ["Dec 31"], counts: [2], visibleBars: 3 },
+  { name: "Week", labels: ["Dec 29"], counts: [5], points: 2, visibleBars: 2 },
+  { name: "Month", labels: ["Dec 2025"], counts: [2], points: 2, visibleBars: 2 },
 ];
 
 export async function openCalendarStats(
@@ -58,57 +58,44 @@ export async function openCalendarStats(
   expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe(
     timezoneId,
   );
-  const card = page.locator('#completed [data-slot="card"]').filter({
-    has: page.getByText("Completed Tasks Over Time", { exact: true }),
-  });
-  await expect(card).toHaveCount(1);
-  await expect(card).toBeVisible();
-  return card;
+  const chart = page.getByTestId("stats-completed-chart");
+  await expect(chart).toBeVisible();
+  return chart;
 }
 
 export async function assertCalendarBuckets(page: Page, card: Locator, touch = false) {
+  const chart = card.locator('[data-slot="chart"]');
   for (const bucket of buckets) {
     const control = card.getByRole("button", { name: bucket.name, exact: true });
     await expect(control).toHaveCount(1);
     if (touch) await control.tap();
     else await control.click();
-    const bars = card.locator('.h-32 > [data-slot="tooltip-trigger"]');
-    await expect(bars).toHaveCount(bucket.labels.length);
-    const endpoints = card.locator(".justify-between > span");
-    await expect(endpoints).toHaveText([bucket.labels[0], bucket.labels[bucket.labels.length - 1]]);
-    for (const [index, label] of bucket.labels.entries()) {
-      const bar = bars.nth(index);
-      expect(await bar.evaluate((element) => (element as HTMLElement).style.height)).toBe(
-        `${bucket.heights[index]}%`,
-      );
-      if (!touch) {
-        await page.mouse.move(0, 0);
-        await bar.hover();
-        const tooltip = page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])');
-        await expect(tooltip).toHaveCount(1);
-        await expect(tooltip.locator(":scope > .font-medium")).toHaveText(label);
-        await expect(tooltip.locator(":scope > .text-muted-foreground")).toHaveText(
-          `${bucket.counts[index]} completed`,
-        );
-      }
+    await expect(chart).toHaveAttribute("aria-label", `Completed tasks by ${bucket.name}`);
+    const bars = chart.locator(".recharts-rectangle");
+    await expect(bars).toHaveCount(bucket.visibleBars);
+    const positiveBars = await bars.evaluateAll(
+      (elements) => elements.filter((element) => element.getBoundingClientRect().height > 0).length,
+    );
+    expect(positiveBars).toBe(bucket.visibleBars);
+    if (!touch) {
+      await page.mouse.move(0, 0);
+      await bars.first().hover();
+      const tooltip = chart.locator(".recharts-tooltip-wrapper");
+      await expect(tooltip).toContainText(bucket.labels[0]!);
+      await expect(tooltip).toContainText(`${bucket.counts[0]} completed`);
     }
   }
 }
 
 export async function assertActivityCalendarDate(page: Page) {
-  const activity = page.locator('#activity [data-slot="card"]').filter({
-    has: page.getByText(/^Activity \(/),
+  const activity = page.getByTestId("stats-activity-grid");
+  await expect(activity).toBeVisible();
+  const days = activity.getByRole("button", {
+    name: "Thursday, January 1, 2026: 2 turns, 3 messages, 1 task",
   });
-  await expect(activity).toHaveCount(1);
-  const days = activity.locator('[data-slot="tooltip-trigger"]');
-  await expect(days).toHaveCount(5);
-  await expect(activity.getByText("Jan", { exact: true })).toHaveCount(1);
-  await page.mouse.move(0, 0);
-  await days.nth(0).hover();
-  const tooltip = page.locator('[data-slot="tooltip-content"]:not([data-state="closed"])');
-  await expect(tooltip).toHaveCount(1);
-  await expect(tooltip.locator(":scope > .font-medium")).toHaveText("Jan 1");
-  await expect(tooltip.locator(":scope > .text-muted-foreground")).toHaveText(
-    "2 turns, 3 messages",
-  );
+  await expect(days).toHaveCount(1);
+  await expect(activity.getByRole("grid", { name: "Activity in the last 16 weeks" })).toBeVisible();
+  await days.click();
+  await expect(activity.locator("[aria-live=polite]")).toContainText("January 1, 2026");
+  await expect(activity.locator("[aria-live=polite]")).toContainText("2 turns, 3 messages, 1 task");
 }

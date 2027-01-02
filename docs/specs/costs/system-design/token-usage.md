@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: costs
 requirements:
   - REQ-COSTS-TOKEN-USAGE-007
@@ -28,13 +28,13 @@ The earlier package's completion does not establish that these changes exist yet
 
 ## Requirement mapping
 
-| Requirement | Design section |
-| --- | --- |
+| Requirement               | Design section                                                           |
+| ------------------------- | ------------------------------------------------------------------------ |
 | REQ-COSTS-TOKEN-USAGE-001 | Existing ledger boundary, Data and contracts, Source selection, Security |
-| REQ-COSTS-TOKEN-USAGE-002 | Collector and recovery |
-| REQ-COSTS-TOKEN-USAGE-003 | Saved session display |
-| REQ-COSTS-TOKEN-USAGE-004 | Native statistics, Usage tables and effective rates, Time attribution |
-| REQ-COSTS-TOKEN-USAGE-005 | Empty and error states |
+| REQ-COSTS-TOKEN-USAGE-002 | Collector and recovery                                                   |
+| REQ-COSTS-TOKEN-USAGE-003 | Saved session display                                                    |
+| REQ-COSTS-TOKEN-USAGE-004 | Native statistics, Usage tables and effective rates, Time attribution    |
+| REQ-COSTS-TOKEN-USAGE-005 | Empty and error states                                                   |
 
 ## Existing ledger boundary
 
@@ -50,16 +50,16 @@ The original collection package excludes new native collectors. The ACP v2 exten
 
 ## Components and responsibilities
 
-| Boundary | Responsibility |
-| --- | --- |
-| `internal/analytics/service` | New `UsageService`: validation, attribution, source selection, writes and queries |
-| `internal/analytics/repository` | Typed storage interface and transaction boundaries |
-| `internal/analytics/repository/sqlite` | Portable SQLite/PostgreSQL schema and indexed queries |
-| `internal/plugins` | Host capability checks and typed service adapter |
-| `pkg/pluginsdk`, `proto/kandev/plugin/v1/plugin.proto` | Additive public DTOs and RPCs |
-| Session Cost `server/plugin.go`, `server/tokscale.go` | Collection, transcript normalization and usage writes |
-| Session Cost `ui/bundle.js` | Saved cost, refresh state and touch disclosure |
-| `apps/web/app/stats` | Native Token Usage route and shared stats navigation |
+| Boundary                                               | Responsibility                                                                    |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `internal/analytics/service`                           | New `UsageService`: validation, attribution, source selection, writes and queries |
+| `internal/analytics/repository`                        | Typed storage interface and transaction boundaries                                |
+| `internal/analytics/repository/sqlite`                 | Portable SQLite/PostgreSQL schema and indexed queries                             |
+| `internal/plugins`                                     | Host capability checks and typed service adapter                                  |
+| `pkg/pluginsdk`, `proto/kandev/plugin/v1/plugin.proto` | Additive public DTOs and RPCs                                                     |
+| Session Cost `server/plugin.go`, `server/tokscale.go`  | Collection, transcript normalization and usage writes                             |
+| Session Cost `ui/bundle.js`                            | Saved cost, refresh state and touch disclosure                                    |
+| `apps/web/app/stats`                                   | Native Token Usage route and shared stats navigation                              |
 
 The existing analytics repository is read-oriented. Its writer connection currently creates indexes.
 The new usage repository introduces explicit write transactions without routing writes through HTTP handlers or plugin SQL.
@@ -222,6 +222,8 @@ The drawer uses the existing UI primitives and returns focus to its trigger.
 
 ## Native statistics
 
+The [exploration design](token-usage-exploration.md) replaces the summary cards, chart, table columns, details and phone composition described here. Accounting, rates, coverage and sorting rules remain.
+
 Add `/stats/token-usage` beside `/stats`.
 `StatsPageClient` supplies a shared navigation shell with Overview and Token Usage before the date controls.
 `stats-api.ts` gains a typed usage client, and the native route uses core analytics DTOs.
@@ -247,7 +249,7 @@ The UI shares filters and data selectors across viewports, without changing stor
 
 ### Trend reconciliation and display
 
-For AC-COSTS-TOKEN-USAGE-004.13 and AC-COSTS-TOKEN-USAGE-004.14 the trend consumes every page of the dated query. Keep the existing period, calendar and currency keys. In both aggregation loops in `token-usage-utils.ts`, replace the complete amount representation on each merge, including clearing inherited `amounts_decimal` when the sum fits the numeric field. Otherwise `usageAmount` prefers stale exact strings over the sum. Preserve BigInt addition, per-metric null propagation, mixed-currency protection and explicit zero. Never sum the lifetime and daily observations together.
+For AC-COSTS-TOKEN-USAGE-004.13 and AC-COSTS-TOKEN-USAGE-004.14 the trend consumes every page of the dated query. Merge rows by period label and currency, and mark the column incomplete when an amount is unknown. [Exploration](token-usage-exploration.md#chart) owns the column model. In both aggregation loops in `token-usage-utils.ts`, replace the complete amount representation on each merge, including clearing inherited `amounts_decimal` when the sum fits the numeric field. Otherwise `usageAmount` prefers stale exact strings over the sum. Preserve BigInt addition, per-metric null propagation, mixed-currency protection and explicit zero. Never sum the lifetime and daily observations together.
 
 Compare the summary and dated projection per scoped subject, model, source and coverage interval before attributing a discrepancy to the chart. The API owns coverage evidence. Trace `undated_coverage` back through selection. If overlap is proven, exclude the duplicate from the uncovered set. With incomplete evidence preserve the warning and explain what the graph excludes. Equal rounded totals alone cannot establish completeness. The UI shall never clear the warning based on a successful import event.
 
@@ -365,7 +367,7 @@ REQ-COSTS-TOKEN-USAGE-006 is delivered by the [ACP upgrade](../../../plans/acp-s
 
 This narrow collector extends the [ledger contract](../../task-cost-ledger/spec.md). Keep beta.9 pinned and add a separately versioned draft decoder against upstream 5ae7a2a5. Unknown or invalid shapes return the SDK raw unknown variant. Do not log bodies. A single adapter intake switch can disable draft collection without removing the wire decoder. v2 needs no capability. Keep v1 clientCapabilities.session.tokenUsage absent and preserve legacy prompt usage. Ignore unsolicited v1 draft frames. Never add cumulativeUsage.
 
-Bind accepted live frames to the session generation, originating turn, direct or child scope and explicit update model when supplied. For model-less Codex 2.18.0 deltas buffer until the matching idle state. Read only _meta.quota.model_usage[].model, a provider extension. Require one nonempty recognized model for that exact turn and session. Never add quota token_count. The single entry reflects the current model and cannot split a switch. Leave affected deltas unpriced on a known mid-turn switch, conflicting evidence, absent or malformed metadata, multiple entries, missing idle or unknown rates. Never infer a model from the current profile, selected configuration, a later turn or the parent of a child. Preserve counts and label a priced result as an estimate. A switch between turns uses each turn’s own terminal metadata. Group per origin and model before applying catalog rates. Keep model-less and priced groups separate. Use the existing usage writer with stable scoped keys for each terminal batch, extending admission for multiple model groups where needed. A batch retry must reuse its keys. Identical counts can represent two valid calls. There is no wire call ID, so never deduplicate by count equality. Ignore historical replay and failed staging. After the marker queue live frames until commit. Never infer unseen work from occupancy or a reconnect.
+Bind accepted live frames to the session generation, originating turn, direct or child scope and explicit update model when supplied. For model-less Codex 2.18.0 deltas buffer until the matching idle state. Read only \_meta.quota.model_usage[].model, a provider extension. Require one nonempty recognized model for that exact turn and session. Never add quota token_count. The single entry reflects the current model and cannot split a switch. Leave affected deltas unpriced on a known mid-turn switch, conflicting evidence, absent or malformed metadata, multiple entries, missing idle or unknown rates. Never infer a model from the current profile, selected configuration, a later turn or the parent of a child. Preserve counts and label a priced result as an estimate. A switch between turns uses each turn’s own terminal metadata. Group per origin and model before applying catalog rates. Keep model-less and priced groups separate. Use the existing usage writer with stable scoped keys for each terminal batch, extending admission for multiple model groups where needed. A batch retry must reuse its keys. Identical counts can represent two valid calls. There is no wire call ID, so never deduplicate by count equality. Ignore historical replay and failed staging. After the marker queue live frames until commit. Never infer unseen work from occupancy or a reconnect.
 
 Attribute child work via the existing parent and originating turn binding, including late arrivals. Retain child identity and publish a distinct idempotent late observation only with proven ownership. Idle internal work without an owner remains unattributed and excluded from turn totals. Never assign it to the next active prompt. Bound pending state and clear it on replacement. Preserve valid partial totals as incomplete evidence without inventing fields or prices. Validate nonnegative integers, cache sum at most input, thought at most output and checked input plus output equal to total when both exist.
 
@@ -379,4 +381,4 @@ REQ-COSTS-TOKEN-USAGE-007 is delivered by the [ACP upgrade](../../../plans/acp-s
 
 Retain the provider wire total before conversion. Reproduce the sampled responses with synthetic fixtures through meta_convert, the dialect, the ledger writer and rollups before changing code. Gate by dialect and verified wire shape. Use checked arithmetic and avoid guessing when totals contradict components.
 
-Grok 2.0.25 result _meta supplies model and usage. With 18,814 inclusive input, 2,560 cached reads and 56 output, store 16,254 uncached, 2,560 cached and 56 output for 18,870 total. Apply the cache rate only once. Never infer the read/write split if unspecified. Antigravity 1.6.4 includes reasoning in its 59 output. Preserve reasoning as a nested detail and avoid an additive thought column for this form. With 11,547 input, total is 11,606. Preserve older disjoint shapes. OpenCode 2.6.7 reports disjoint parts and explicit USD zero. Preserve provider provenance without claiming a free subscription or adding list rates to the same work. Keep historical rows unchanged. No v1 draft advertisement.
+Grok 2.0.25 result \_meta supplies model and usage. With 18,814 inclusive input, 2,560 cached reads and 56 output, store 16,254 uncached, 2,560 cached and 56 output for 18,870 total. Apply the cache rate only once. Never infer the read/write split if unspecified. Antigravity 1.6.4 includes reasoning in its 59 output. Preserve reasoning as a nested detail and avoid an additive thought column for this form. With 11,547 input, total is 11,606. Preserve older disjoint shapes. OpenCode 2.6.7 reports disjoint parts and explicit USD zero. Preserve provider provenance without claiming a free subscription or adding list rates to the same work. Keep historical rows unchanged. No v1 draft advertisement.

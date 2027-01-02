@@ -37,14 +37,16 @@ an agent turn continues across midnight.
   retain their existing attribution to UTC turn-start days. Multiple turns or
   messages in a session shall not multiply any count. Message-only days shall
   not create turn or task counts.
-- **AC-TASKS-DAILY-ACTIVITY-001.4:** The existing range selection, inclusive
-  UTC date horizon, ascending order, zero-filled days, response fields, limits,
+- **AC-TASKS-DAILY-ACTIVITY-001.4:** A reader may request a horizon of 1 to
+  365 days, independent of the selected range. An invalid horizon shall be
+  rejected. Without one, the existing range selection, inclusive UTC date horizon, ascending order, zero-filled days, response fields, limits,
   authorization and read availability/error behavior shall remain compatible.
   Activity outside the returned dates shall not enter a bucket.
 - **AC-TASKS-DAILY-ACTIVITY-001.5:** Native Statistics on desktop and phone
   shall consume the corrected daily message counts through its existing activity
   heatmap, including its activity intensity and disclosed message count.
-  Existing layout, interaction, copy, loading and error behavior shall remain
+  [Statistics overview](../../ui/requirements/stats-overview.md) owns its
+  horizon, layout and interaction. Loading and error behavior shall remain
   unchanged.
 - **AC-TASKS-DAILY-ACTIVITY-001.6:** Reading activity statistics shall not
   modify tasks, sessions, turns, messages, or other persisted state.
@@ -57,3 +59,4 @@ frontend redesign, session lifecycle changes, and unrelated Statistics metrics.
 ## Implementation plans
 
 - [Overnight activity statistics](../../../plans/overnight-activity-statistics/plan.md)
+- [Statistics pages redesign](../../../plans/stats-redesign/plan.md)

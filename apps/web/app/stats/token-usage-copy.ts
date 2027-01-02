@@ -20,9 +20,7 @@ import {
 
 export function buildTokenUsageCopySummary(
   data: TokenUsageResponse,
-  rangeLabel: string,
-  view: TokenUsageView,
-  provider: string,
+  filters: { rangeLabel: string; view: TokenUsageView; provider: string; agent: string },
   t: UsageTranslate,
 ): string {
   const metrics = data.totals;
@@ -39,12 +37,13 @@ export function buildTokenUsageCopySummary(
   ] as const;
   const coverageKey = copyCoverageKey(data);
   return [
-    t("stats:tokenUsageSummaryHeading", { range: rangeLabel }),
-    `${t("stats:view")}: ${t(`stats:${view}`)}`,
-    ...(data.rows.some((row) => isUsageUnallocated(row, view))
+    t("stats:tokenUsageSummaryHeading", { range: filters.rangeLabel }),
+    `${t("stats:view")}: ${t(`stats:${filters.view}`)}`,
+    ...(data.rows.some((row) => isUsageUnallocated(row, filters.view))
       ? [t("stats:unallocatedUsageNotice", { label: t("stats:unallocatedUsage") })]
       : []),
-    `${t("stats:provider")}: ${provider === "all" ? t("stats:allProviders") : usageProviderLabel(provider, t)}`,
+    `${t("stats:provider")}: ${filters.provider === "all" ? t("stats:allProviders") : usageProviderLabel(filters.provider, t)}`,
+    `${t("stats:agentFilter")}: ${usageAgentFilterLabel(filters.agent, t)}`,
     `${t("stats:cost")}: ${formatCost(usageAmount(metrics, "cost_subcents"), metrics.currency, unavailable)}`,
     `${t("stats:costBasis")}: ${costBasisLabel(metrics.cost_basis, t)}`,
     `${t("stats:currency")}: ${usageCurrencyLabel(metrics.currency, t)}`,
@@ -66,6 +65,12 @@ export function buildTokenUsageCopySummary(
       : []),
     ...(data.history_gap ? [t("stats:historyGapNotice")] : []),
   ].join("\n");
+}
+
+function usageAgentFilterLabel(agent: string, t: UsageTranslate): string {
+  if (agent === "all") return t("stats:allAgents");
+  if (agent === "unknown") return t("common:unknown");
+  return agent;
 }
 
 function copyCoverageKey(data: TokenUsageResponse): string {

@@ -1,6 +1,13 @@
 import type { StatsRange } from "@/lib/api/domains/stats-api";
-import type { StatsResponse } from "@/lib/types/http";
+import type { StatsResponse, TokenUsageMetrics } from "@/lib/types/http";
 import { t } from "@/lib/i18n";
+import { usageAmount } from "@/lib/api/domains/token-usage-amounts";
+import {
+  formatMoneySubcents,
+  formatStatCount,
+  formatStatDuration,
+  formatStatPercent,
+} from "./stats-format";
 
 export type RangeKey = StatsRange;
 
@@ -23,26 +30,7 @@ export function getRangeLabel(range: RangeKey): string {
 }
 
 export function formatDuration(ms: number): string {
-  if (ms === 0) return "-";
-  const seconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  if (hours > 0) return `${hours}h ${minutes % 60}m`;
-  if (minutes > 0) return `${minutes}m ${seconds % 60}s`;
-  return `${seconds}s`;
-}
-
-export function getSubtitle(global: StatsResponse["global"] | null, hasError: boolean): string {
-  if (global) {
-    // Composed from two count-bearing keys rather than one template, because
-    // i18next carries a single `count` per key and both nouns inflect.
-    return t("stats:subtitleReady", {
-      tasks: t("stats:subtitleTaskCount", { count: global.total_tasks }),
-      sessions: t("stats:subtitleSessionCount", { count: global.total_sessions }),
-      duration: formatDuration(global.total_duration_ms),
-    });
-  }
-  return hasError ? t("stats:failedToLoadStats") : t("stats:loadingStats");
+  return formatStatDuration(ms).exact;
 }
 
 export type StatsState = {
@@ -81,12 +69,11 @@ export function buildStatsSummary(
   resolvedStats: StatsResponse,
   rangeLabel: string,
   completedInRange: number,
+  usageTotals?: TokenUsageMetrics,
 ): string {
   const { global, repository_stats, git_stats } = resolvedStats;
   const completion =
-    global.total_tasks > 0
-      ? `${Math.round((global.completed_tasks / global.total_tasks) * 100)}%`
-      : "-";
+    global.total_tasks > 0 ? formatStatPercent(global.completed_tasks / global.total_tasks) : "-";
   const topRepo = repository_stats
     .filter((r) => r.total_tasks > 0)
     .sort((a, b) => b.total_tasks - a.total_tasks)[0];
@@ -94,6 +81,7 @@ export function buildStatsSummary(
     ? t("stats:summaryTopRepo", {
         repository: topRepo.repository_name,
         count: topRepo.total_tasks,
+        countText: formatStatCount(topRepo.total_tasks).exact,
       })
     : "-";
   const hasGitStats =
@@ -101,26 +89,44 @@ export function buildStatsSummary(
   const gitLine = hasGitStats
     ? t("stats:summaryGitActivity", {
         count: git_stats.total_commits,
-        insertions: git_stats.total_insertions.toLocaleString(),
-        deletions: git_stats.total_deletions.toLocaleString(),
+        countText: formatStatCount(git_stats.total_commits).exact,
+        insertions: formatStatCount(git_stats.total_insertions).exact,
+        deletions: formatStatCount(git_stats.total_deletions).exact,
       })
     : t("stats:noGitActivity");
+  const costAmount = usageTotals ? usageAmount(usageTotals, "cost_subcents") : null;
+  const costLine = usageTotals
+    ? t("stats:summaryCost", {
+        cost:
+          costAmount === null
+            ? t("common:unavailable")
+            : formatMoneySubcents(costAmount, usageTotals.currency).exact,
+      })
+    : null;
   // The whole report, not only the range and the empty-git fragment. A summary
   // the user pastes elsewhere must not be half English and half translated.
   return [
     t("stats:summaryHeading", { range: rangeLabel }),
     t("stats:summaryTasks", {
-      total: global.total_tasks,
-      done: global.completed_tasks,
-      inProgress: global.in_progress_tasks,
+      total: formatStatCount(global.total_tasks).exact,
+      done: formatStatCount(global.completed_tasks).exact,
+      inProgress: formatStatCount(global.in_progress_tasks).exact,
       completion,
     }),
-    t("stats:summaryCompletedInRange", { range: rangeLabel, completed: completedInRange }),
+    t("stats:summaryCompletedInRange", {
+      range: rangeLabel,
+      completed: formatStatCount(completedInRange).exact,
+    }),
     t("stats:summaryTime", {
       total: formatDuration(global.total_duration_ms),
       average: formatDuration(global.avg_duration_ms_per_task),
     }),
-    t("stats:summaryRepos", { count: repository_stats.length, topRepo: topRepoLabel }),
+    t("stats:summaryRepos", {
+      count: repository_stats.length,
+      countText: formatStatCount(repository_stats.length).exact,
+      topRepo: topRepoLabel,
+    }),
     t("stats:summaryGit", { git: gitLine }),
+    ...(costLine ? [costLine] : []),
   ].join("\n");
 }

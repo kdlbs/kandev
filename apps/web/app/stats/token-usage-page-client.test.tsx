@@ -8,21 +8,24 @@ const QUERY_KEY = "query";
 const COPY_STATS_LABEL = "Copy Stats";
 const EMPTY_HISTORY_TEST_ID = "token-usage-empty-history";
 const EMPTY_RANGE_TEST_ID = "token-usage-empty-range";
-const MOBILE_COPY_STATS_TEST_ID = "token-usage-mobile-copy-button";
-const MOBILE_RANGE_TEST_ID = "token-usage-mobile-range";
-const MOBILE_TOTALS_TEST_ID = "token-usage-mobile-totals";
 const SUMMARY_TEST_ID = "token-usage-summary";
-const TOPBAR_ACTIONS_TEST_ID = "token-usage-topbar-actions";
+const PARTIAL_DATA_TEST_ID = "token-usage-partial-data";
+const BUTTON_ROLE = "button";
 
 const mocks = vi.hoisted(() => ({
   state: null as TokenUsageLoadState | null,
   copy: vi.fn(),
   replace: vi.fn(),
+  requests: [] as unknown[][],
 }));
 vi.mock("./token-usage-data", async () => ({
   ...(await vi.importActual<typeof import("./token-usage-data")>("./token-usage-data")),
-  useTokenUsage: () => mocks.state,
+  useTokenUsage: (...args: unknown[]) => {
+    mocks.requests.push(args);
+    return mocks.state;
+  },
 }));
+vi.mock("./token-usage-chart", () => ({ TokenUsageChart: () => null }));
 vi.mock("@/hooks/domains/plugins/use-plugins", () => ({ usePlugins: () => ({ items: [] }) }));
 vi.mock("@/hooks/use-copy-to-clipboard", () => ({
   useCopyToClipboard: () => ({ copy: mocks.copy, copied: false }),
@@ -54,8 +57,17 @@ import { TokenUsagePageClient } from "./token-usage-page-client";
 afterEach(cleanup);
 beforeEach(() => {
   mocks.copy.mockReset();
+  mocks.replace.mockReset();
+  mocks.requests.length = 0;
   mocks.state = { status: "ready", key: QUERY_KEY, data: retainedReport() };
 });
+
+function queryForGroup(group: string): { split?: string } | undefined {
+  const request = mocks.requests.find(
+    (args) => (args[2] as { group?: string } | undefined)?.group === group,
+  );
+  return (request?.[2] as { queryOptions?: { split?: string } } | undefined)?.queryOptions;
+}
 
 describe("retained usage page loading states", () => {
   it("shows projection preparation without empty usage and disables both copy actions", () => {
@@ -73,14 +85,12 @@ describe("retained usage page loading states", () => {
     render(<TokenUsagePageClient workspaceId="a" />);
 
     expect(screen.getByRole("status").textContent).toContain("Preparing usage history.");
-    expect(screen.getByRole("button", { name: "Retry status" })).toBeTruthy();
+    expect(screen.getByRole(BUTTON_ROLE, { name: "Retry status" })).toBeTruthy();
     expect(screen.queryByTestId(EMPTY_HISTORY_TEST_ID)).toBeNull();
     expect(screen.queryByTestId(SUMMARY_TEST_ID)).toBeNull();
-    expect(screen.getByTestId(MOBILE_COPY_STATS_TEST_ID).hasAttribute("disabled")).toBe(true);
-    const desktopCopy = within(screen.getByTestId(TOPBAR_ACTIONS_TEST_ID)).getByRole("button", {
-      name: COPY_STATS_LABEL,
-    });
-    expect(desktopCopy.hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole(BUTTON_ROLE, { name: COPY_STATS_LABEL }).hasAttribute("disabled")).toBe(
+      true,
+    );
   });
 
   it("keeps projection freshness visible for an empty saved date range", () => {
@@ -104,13 +114,13 @@ describe("retained usage page loading states", () => {
 });
 
 describe("retained usage page ranges and summary", () => {
-  it("keeps the complete date range control reachable in the phone content row", () => {
+  it("keeps the shared date range control and applies its selection", () => {
     render(<TokenUsagePageClient workspaceId="a" />);
 
-    const mobileRange = screen.getByTestId(MOBILE_RANGE_TEST_ID);
-    expect(within(mobileRange).getByRole("radio", { name: "Last Week" })).toBeTruthy();
-    expect(within(mobileRange).getByRole("radio", { name: "Last Month" })).toBeTruthy();
-    fireEvent.click(within(mobileRange).getByRole("radio", { name: "All Time" }));
+    const range = screen.getByRole("group", { name: "Date range" });
+    expect(within(range).getByRole("radio", { name: "7 days" })).toBeTruthy();
+    expect(within(range).getByRole("radio", { name: "30 days" })).toBeTruthy();
+    fireEvent.click(within(range).getByRole("radio", { name: "All time" }));
 
     expect(mocks.replace).toHaveBeenCalledWith("/stats/token-usage?range=all", {
       scroll: false,
@@ -142,9 +152,11 @@ describe("retained usage page ranges and summary", () => {
     expect(
       screen.getAllByText("Saved values remain visible. Updating history...").length,
     ).toBeGreaterThan(0);
+    fireEvent.click(within(screen.getByTestId(PARTIAL_DATA_TEST_ID)).getByRole(BUTTON_ROLE));
+    expect(screen.getByTestId("token-usage-details-panel")).toBeTruthy();
     expect(screen.getByText("Some history from before migration is unavailable.")).toBeTruthy();
     expect(screen.getAllByText("temporarily busy").length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByTestId(MOBILE_COPY_STATS_TEST_ID));
+    fireEvent.click(screen.getByRole(BUTTON_ROLE, { name: COPY_STATS_LABEL }));
     const text = mocks.copy.mock.calls[0][0] as string;
     expect(text).toContain("Total tokens: 9,007,199,254,740,993");
     expect(text).toContain("Cost basis: Reported cost");
@@ -155,7 +167,7 @@ describe("retained usage page ranges and summary", () => {
     expect(text).not.toContain("777");
   });
 
-  it("displays a bounded small rate while Copy Stats retains its precision", () => {
+  it("keeps compact totals while Copy Stats retains rate precision", () => {
     const row = retainedRow({ effective_cost_per_million: 0.000001 });
     mocks.state = {
       status: "ready",
@@ -164,8 +176,9 @@ describe("retained usage page ranges and summary", () => {
     };
     render(<TokenUsagePageClient workspaceId="a" />);
 
-    expect(screen.getByTestId(SUMMARY_TEST_ID).textContent).toContain("Less than $0.0001");
-    fireEvent.click(screen.getByTestId(MOBILE_COPY_STATS_TEST_ID));
+    expect(screen.getByTestId(SUMMARY_TEST_ID).textContent).toContain("$1.2345");
+    expect(screen.getByTestId(SUMMARY_TEST_ID).textContent).toContain("132");
+    fireEvent.click(screen.getByRole(BUTTON_ROLE, { name: COPY_STATS_LABEL }));
     expect(mocks.copy.mock.calls[0][0]).toContain("Effective cost / 1M tokens: $0.000001");
   });
 });
@@ -210,7 +223,7 @@ describe("retained usage page lifetime coverage", () => {
 });
 
 describe("cost coverage labels", () => {
-  it("marks partial cost in the summary and filtered totals while withholding the rate", () => {
+  it("discloses partial cost once while keeping compact totals", () => {
     const partial = retainedRow({
       total_tokens: 1_000,
       cost_subcents: 5_000,
@@ -228,14 +241,8 @@ describe("cost coverage labels", () => {
 
     const summary = screen.getByTestId(SUMMARY_TEST_ID).textContent ?? "";
     expect(summary).toContain("$0.50");
-    expect(summary).toContain("Mixed cost basis · Partial");
-    expect(summary).toContain("Effective cost / 1M tokens: Unavailable");
-    expect(screen.getByTestId("token-usage-total-row").textContent).toContain(
-      "Mixed cost basis · Partial",
-    );
-    expect(screen.getByTestId(MOBILE_TOTALS_TEST_ID).textContent).toContain(
-      "Mixed cost basis · Partial",
-    );
+    expect(screen.getAllByTestId(PARTIAL_DATA_TEST_ID)).toHaveLength(1);
+    expect(screen.getByTestId("token-usage-table").textContent).toContain("$0.50");
   });
 
   it("keeps complete measured zero cost distinct from partial coverage", () => {
@@ -256,8 +263,7 @@ describe("cost coverage labels", () => {
 
     const summary = screen.getByTestId(SUMMARY_TEST_ID).textContent ?? "";
     expect(summary).toContain("$0.00");
-    expect(summary).toContain("Reported cost");
-    expect(summary).toContain("Effective cost / 1M tokens: $0.00");
+    expect(screen.queryByTestId(PARTIAL_DATA_TEST_ID)).toBeNull();
     expect(summary).not.toContain("Partial");
   });
 
@@ -283,8 +289,7 @@ describe("cost coverage labels", () => {
 
     const summary = screen.getByTestId(SUMMARY_TEST_ID).textContent ?? "";
     expect(summary).toContain("Unavailable");
-    expect(summary).toContain("Cost unavailable");
-    expect(summary).toContain("Effective cost / 1M tokens: Unavailable");
+    expect(screen.getAllByTestId(PARTIAL_DATA_TEST_ID)).toHaveLength(1);
     expect(summary).not.toContain("Partial");
   });
 });
@@ -299,12 +304,31 @@ describe("retained monetary totals", () => {
     });
     mocks.state = { status: "ready", key: QUERY_KEY, data: retainedReport({ totals }) };
     render(<TokenUsagePageClient workspaceId="a" />);
+    fireEvent.click(screen.getByText("Partial data"));
     expect(screen.getByText("Multiple currencies. Monetary amounts remain separate.")).toBeTruthy();
-    fireEvent.click(screen.getByTestId(MOBILE_COPY_STATS_TEST_ID));
+    fireEvent.click(screen.getByRole(BUTTON_ROLE, { name: COPY_STATS_LABEL }));
     const text = mocks.copy.mock.calls[0][0] as string;
     expect(text).toContain("Cost: Unavailable");
     expect(text).toContain("Currency: Multiple currencies. Monetary amounts remain separate.");
     expect(text).not.toContain("Currency: mixed");
+  });
+});
+
+describe("token usage table requests", () => {
+  it("keeps model rows split while task rows use unsplit measurements", () => {
+    render(<TokenUsagePageClient workspaceId="a" />);
+    const modelBreakdown = queryForGroup("model");
+    const trend = queryForGroup("day");
+    expect(modelBreakdown?.split).toBe("model");
+    expect(trend?.split).toBe("model");
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Tasks" }), { button: 0 });
+
+    expect(mocks.requests.some((args) => (args[2] as { group?: string }).group === "task")).toBe(
+      true,
+    );
+    const taskRequest = queryForGroup("task");
+    expect(taskRequest?.split).toBe("none");
   });
 });
 
@@ -329,7 +353,7 @@ describe("unallocated usage copy", () => {
         button: 0,
         ctrlKey: false,
       });
-      fireEvent.click(screen.getByTestId(MOBILE_COPY_STATS_TEST_ID));
+      fireEvent.click(screen.getByRole(BUTTON_ROLE, { name: COPY_STATS_LABEL }));
       const text = mocks.copy.mock.calls[0][0] as string;
       expect(text).toContain("Unallocated usage is included.");
       expect(text).toContain("Exclusive task or session attribution is unavailable.");

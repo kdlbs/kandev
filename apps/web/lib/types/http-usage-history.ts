@@ -94,6 +94,9 @@ export type TokenUsageRow = TokenUsageMetrics &
   UsageRetainedRow & {
     key: string;
     period: string;
+    agent?: string;
+    model_count?: number;
+    task_title?: string;
     model: string;
     provider: string;
     task_id: string;

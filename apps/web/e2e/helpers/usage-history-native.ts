@@ -66,11 +66,17 @@ export async function exerciseNativeRetention(
     await expect(row).toContainText("Unavailable session");
     await expect(row.locator(`a[href*="${native.sessionId}"]`)).toHaveCount(0);
     await expect(page.getByTestId("token-usage-summary")).toContainText("150");
-    const disclosure = row.locator("summary");
-    if (touch) await disclosure.tap();
-    else await disclosure.click();
-    await expect(row.getByTestId("token-usage-details")).toBeVisible();
-    await row.scrollIntoViewIfNeeded();
+    const trigger = touch ? row : row.getByRole("button");
+    if (touch) await trigger.tap();
+    else await trigger.click();
+    const detailsSurface = page.getByTestId(
+      touch ? "token-usage-details-sheet" : "token-usage-details-panel",
+    );
+    const sources = detailsSurface.getByText("Sources and coverage", { exact: true });
+    if (touch) await sources.tap();
+    else await sources.click();
+    await expect(detailsSurface.getByTestId("token-usage-details")).toBeVisible();
+    await detailsSurface.scrollIntoViewIfNeeded();
     await capture.screenshot("real-native-retained-unavailable-session-details");
   } finally {
     capture.flush();

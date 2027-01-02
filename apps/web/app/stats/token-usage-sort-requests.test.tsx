@@ -35,15 +35,13 @@ import { TokenUsagePageClient } from "./token-usage-page-client";
 
 const TABLE_ID = "token-usage-table";
 const DEFAULT_SORT = "cost_subcents";
-const RATE_LABEL = "Effective cost / 1M tokens";
-const RATE_KEY = "effective_cost_per_million";
 const DIRECTIONS = ["asc", "desc"] as const;
 const LABEL_SORTS = [
   { label: "Models", group: "model", sort: "model", control: "label", initial: DEFAULT_SORT },
   { label: "Tasks", group: "task", sort: "task", control: "label", initial: DEFAULT_SORT },
   { label: "Sessions", group: "session", sort: "session", control: "label", initial: DEFAULT_SORT },
-  { label: "Daily", group: "day", sort: "period", control: "period", initial: "period" },
-  { label: "Monthly", group: "month", sort: "period", control: "period", initial: "period" },
+  { label: "Days", group: "day", sort: "period", control: "period", initial: "period" },
+  { label: "Months", group: "month", sort: "period", control: "period", initial: "period" },
 ] as const;
 
 function latestBreakdownQuery() {
@@ -59,6 +57,7 @@ async function expectRequest(sort: string, direction: string, offset = 0, group 
       range: "month",
       group,
       include_undated: "false",
+      split: group === "model" ? "model" : "none",
       timezone: expect.any(String),
       sort,
       direction,
@@ -100,14 +99,8 @@ afterEach(cleanup);
 
 describe("desktop usage sort requests", () => {
   it.each([
-    ["Input", "input"],
-    ["Output", "output"],
-    ["Cache read", "cache_read"],
-    ["Cache write", "cache_write"],
-    ["Reasoning", "reasoning"],
     ["Total tokens", "total_tokens"],
     ["Cost", DEFAULT_SORT],
-    [RATE_LABEL, "rate"],
   ])("uses the server key for %s and toggles direction from page one", async (label, sort) => {
     await nextPage(DEFAULT_SORT, "desc");
     fireEvent.click(header(label));
@@ -137,7 +130,6 @@ describe("phone usage sort requests", () => {
   it.each([
     ["total_tokens", "total_tokens"],
     [DEFAULT_SORT, DEFAULT_SORT],
-    [RATE_KEY, "rate"],
   ])("preserves the %s key and explicit directions with page reset", async (control, sort) => {
     let previousSort = DEFAULT_SORT;
     let previousDirection: string = "desc";

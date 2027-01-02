@@ -20,6 +20,7 @@ test.describe("Retained usage HTTP presentation", () => {
         key: "chart-model-a-dec-15",
         period: "2026-12-15",
         model: "model-a",
+        calendar: "UTC",
         cost_subcents: 9_945,
         total_tokens: 89_436_836,
         amounts_decimal: { cost_subcents: "9945", total_tokens: "89436836" },
@@ -27,15 +28,17 @@ test.describe("Retained usage HTTP presentation", () => {
       retainedRow({
         key: "chart-model-b-dec-15",
         period: "2026-12-15",
-        model: "model-b",
+        model: "model-a",
+        calendar: "Asia/Tokyo",
         cost_subcents: 306_467,
         total_tokens: 56_050_930,
         amounts_decimal: { cost_subcents: "306467", total_tokens: "56050930" },
       }),
       retainedRow({
         key: "chart-model-c-dec-16",
-        period: "2026-12-16",
-        model: "model-c",
+        period: "2026-12-15",
+        model: "model-a",
+        calendar: "America/New_York",
         cost_subcents: 100,
         total_tokens: 100,
         amounts_decimal: { cost_subcents: "100", total_tokens: "100" },
@@ -86,19 +89,159 @@ test.describe("Retained usage HTTP presentation", () => {
     await Promise.all([firstTrendPage, secondTrendPage]);
 
     const trend = testPage.getByTestId("token-usage-trend");
-    await expect(trend.locator('[title="$31.6412"]')).toHaveCount(1);
-    await trend.getByRole("tab", { name: "Tokens", exact: true }).click();
-    await expect(trend.locator('[title="145,487,766"]')).toHaveCount(1);
-    await trend.getByRole("tab", { name: "Weekly", exact: true }).click();
-    await expect(trend.locator('[title="145,487,866"]')).toHaveCount(1);
-    await trend.getByRole("tab", { name: "Monthly", exact: true }).click();
-    await expect(trend.locator('[title="145,487,866"]')).toHaveCount(1);
+    const chartRows = trend.getByTestId("token-usage-chart-table").locator("tbody tr");
+    await expect(chartRows).toHaveCount(1);
+    await expect(chartRows).toContainText("$31.6512");
+    await trend.getByRole("button", { name: "Tokens", exact: true }).click();
+    await expect(chartRows).toContainText("145,487,866");
+    await trend.getByRole("button", { name: "Weekly", exact: true }).click();
+    await expect(chartRows).toContainText("145,487,866");
+    await trend.getByRole("button", { name: "Monthly", exact: true }).click();
+    await expect(chartRows).toContainText("145,487,866");
     await testPage.screenshot({ path: testInfo.outputPath("desktop-usage-chart.png") });
 
     const breakdown = testPage.getByTestId("token-usage-breakdown");
-    await breakdown.getByRole("tab", { name: "Daily", exact: true }).click();
-    await trend.getByRole("tab", { name: "Tokens", exact: true }).click();
-    await expect(trend.locator('[title="145,487,766"]')).toHaveCount(1);
+    const dailyRequest = waitForHttp(testPage, "GET", /\/stats\/token-usage$/, {
+      predicate: (response) => {
+        const query = new URL(response.url()).searchParams;
+        return query.get("group") === "day" && query.get("limit") === "200";
+      },
+    });
+    await breakdown.getByRole("tab", { name: "Days", exact: true }).click();
+    await dailyRequest;
+    await trend.getByRole("button", { name: "Tokens", exact: true }).click();
+    await expect(chartRows).toContainText("145,487,866");
+  });
+
+  test("uses task titles and recovers after a provider filter has no matches", async ({
+    testPage,
+    seedData,
+  }, testInfo) => {
+    const taskRow = retainedRow({
+      key: "task-aggregate",
+      task_id: "task-aggregate-id",
+      task_available: true,
+      task_title: "Merged usage task",
+      model: "model-a",
+      cost_basis: "mixed",
+      cost_coverage: "partial",
+      coverage: "partial",
+    });
+    const emptyTotals = retainedRow({
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_read_tokens: 0,
+      cache_write_tokens: 0,
+      reasoning_tokens: 0,
+      total_tokens: 0,
+      cost_subcents: 0,
+      cost_basis: "reported",
+      cost_coverage: "complete",
+    });
+    const requests: Array<{ group: string | null; split: string | null; provider: string | null }> =
+      [];
+    await testPage.route("**/api/v1/workspaces/*/stats/token-usage**", async (route) => {
+      const query = new URL(route.request().url()).searchParams;
+      const request = {
+        group: query.get("group"),
+        split: query.get("split"),
+        provider: query.get("provider"),
+      };
+      requests.push(request);
+      if (request.provider) {
+        await route.fulfill({
+          json: retainedReport({
+            rows: [],
+            totals: emptyTotals,
+            total_rows: 0,
+            has_range_data: true,
+            providers: ["provider-a"],
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        json: retainedReport({ rows: [taskRow], totals: taskRow, providers: ["provider-a"] }),
+      });
+    });
+
+    await testPage.goto(`/stats/token-usage?workspaceId=${seedData.workspaceId}`);
+    await testPage.screenshot({ path: testInfo.outputPath("desktop-token-usage-models.png") });
+    const partialData = testPage.getByTestId("token-usage-partial-data");
+    await expect(partialData).toHaveCount(1);
+    await partialData.getByRole("button").click();
+    const partialDetails = testPage.getByTestId("token-usage-details-panel");
+    await expect(partialDetails).toContainText(
+      "Some costs or token amounts are unavailable or incomplete.",
+    );
+    await testPage.screenshot({
+      path: testInfo.outputPath("desktop-token-usage-partial-data.png"),
+    });
+    await partialDetails.getByRole("button", { name: "Close", exact: true }).click();
+
+    const breakdown = testPage.getByTestId("token-usage-breakdown");
+    const taskRead = waitForHttp(testPage, "GET", /\/stats\/token-usage$/, {
+      predicate: (response) => new URL(response.url()).searchParams.get("group") === "task",
+    });
+    await breakdown.getByRole("tab", { name: "Tasks", exact: true }).click();
+    await taskRead;
+    await expect(breakdown.getByTestId("token-usage-row")).toContainText("Merged usage task");
+    expect(requests.some((request) => request.group === "task" && request.split === "none")).toBe(
+      true,
+    );
+
+    for (const [label, group] of [
+      ["Sessions", "session"],
+      ["Days", "day"],
+      ["Months", "month"],
+    ] as const) {
+      const read = waitForHttp(testPage, "GET", /\/stats\/token-usage$/, {
+        predicate: (response) => {
+          const query = new URL(response.url()).searchParams;
+          return query.get("group") === group && query.get("limit") === "200";
+        },
+      });
+      await breakdown.getByRole("tab", { name: label, exact: true }).click();
+      await read;
+      expect(requests.some((request) => request.group === group && request.split === "none")).toBe(
+        true,
+      );
+    }
+    const taskViewRead = waitForHttp(testPage, "GET", /\/stats\/token-usage$/, {
+      predicate: (response) => {
+        const query = new URL(response.url()).searchParams;
+        return query.get("group") === "task" && query.get("limit") === "200";
+      },
+    });
+    await breakdown.getByRole("tab", { name: "Tasks", exact: true }).click();
+    await taskViewRead;
+
+    const filteredRead = waitForHttp(testPage, "GET", /\/stats\/token-usage$/, {
+      predicate: (response) => {
+        const query = new URL(response.url()).searchParams;
+        return query.get("group") === "task" && query.get("provider") === "provider-a";
+      },
+    });
+    await breakdown.getByRole("combobox", { name: "Provider", exact: true }).click();
+    await testPage.getByRole("option", { name: "provider-a", exact: true }).click();
+    await filteredRead;
+    await expect(breakdown.getByText("No usage matches these filters.")).toBeVisible();
+    await expect(
+      breakdown.getByRole("button", { name: "Clear filters", exact: true }),
+    ).toBeVisible();
+    await testPage.screenshot({
+      path: testInfo.outputPath("desktop-token-usage-filter-empty.png"),
+    });
+
+    const recoveredRead = waitForHttp(testPage, "GET", /\/stats\/token-usage$/, {
+      predicate: (response) => {
+        const query = new URL(response.url()).searchParams;
+        return query.get("group") === "task" && query.get("provider") === null;
+      },
+    });
+    await breakdown.getByRole("button", { name: "Clear filters", exact: true }).click();
+    await recoveredRead;
+    await expect(breakdown.getByTestId("token-usage-row")).toContainText("Merged usage task");
   });
 
   // @covers AC-COSTS-TOKEN-USAGE-004.14
@@ -137,28 +280,37 @@ test.describe("Retained usage HTTP presentation", () => {
     await testPage.goto(`/stats/token-usage?workspaceId=${seedData.workspaceId}&range=all`);
 
     const summary = testPage.getByTestId("token-usage-summary");
-    await expect(summary).toContainText("$0.2175");
+    await expect(summary).toContainText("$1.2345");
+    const partialData = testPage.getByTestId("token-usage-partial-data");
+    await expect(partialData).toHaveCount(1);
+    await partialData.getByRole("button").click();
+    let detailsPanel = testPage.getByTestId("token-usage-details-panel");
     await expect(
-      testPage.getByText(
+      detailsPanel.getByText(
         "Some usage has no date coverage, so daily and monthly views may be incomplete.",
       ),
     ).toBeVisible();
+    await detailsPanel.getByRole("button", { name: "Close", exact: true }).click();
     const table = testPage.getByTestId("token-usage-table");
     const smallRow = table.getByTestId("token-usage-row").filter({ hasText: "rate-small" });
-    await expect(smallRow.locator("td").nth(9)).toContainText("Less than $0.0001");
-    await expect(
-      table.getByTestId("token-usage-row").filter({ hasText: "rate-zero" }).locator("td").nth(9),
-    ).toContainText("$0.00");
-    await expect(
-      table
-        .getByTestId("token-usage-row")
-        .filter({ hasText: "rate-unavailable" })
-        .locator("td")
-        .nth(9),
-    ).toContainText("Unavailable");
-    await smallRow.getByText("Details", { exact: true }).click();
-    await expect(smallRow.getByTestId("token-usage-details")).toContainText("Less than $0.0001");
+    await smallRow.getByRole("button").click();
+    detailsPanel = testPage.getByTestId("token-usage-details-panel");
+    await expect(detailsPanel).toContainText("Less than $0.0001");
+    await detailsPanel.getByRole("button", { name: "Close", exact: true }).click();
+    const zeroRow = table.getByTestId("token-usage-row").filter({ hasText: "rate-zero" });
+    await zeroRow.getByRole("button").click();
+    detailsPanel = testPage.getByTestId("token-usage-details-panel");
+    await expect(detailsPanel).toContainText("$0.00");
+    await detailsPanel.getByRole("button", { name: "Close", exact: true }).click();
+    const unavailableRow = table
+      .getByTestId("token-usage-row")
+      .filter({ hasText: "rate-unavailable" });
+    await unavailableRow.getByRole("button").click();
+    detailsPanel = testPage.getByTestId("token-usage-details-panel");
+    await expect(detailsPanel).toContainText("Unavailable");
+    await expect(testPage.getByTestId("token-usage-topbar")).toBeInViewport({ ratio: 1 });
     await testPage.screenshot({ path: testInfo.outputPath("desktop-usage-rates.png") });
+    await detailsPanel.getByRole("button", { name: "Close", exact: true }).click();
 
     await testPage.evaluate(() =>
       Object.defineProperty(navigator, "clipboard", {
@@ -179,7 +331,9 @@ test.describe("Retained usage HTTP presentation", () => {
     });
     await testPage.reload();
     await expect(testPage.locator("html")).toHaveAttribute("lang", "pt-pt");
-    await expect(smallRow.locator("td").nth(9)).toContainText("Inferior a");
+    await smallRow.getByRole("button").click();
+    detailsPanel = testPage.getByTestId("token-usage-details-panel");
+    await expect(detailsPanel).toContainText("Inferior a");
     const portugueseRate = new Intl.NumberFormat("pt-PT", {
       style: "currency",
       currency: "USD",
@@ -251,20 +405,17 @@ test.describe("Retained usage HTTP presentation", () => {
     await expect(
       deletedRow.locator("td").filter({ hasText: /^9,007,199,254,740,993$/ }),
     ).toBeVisible();
-    await expect(breakdown.getByRole("link", { name: archived.id, exact: true })).toHaveAttribute(
-      "href",
-      `/t/${archived.id}`,
-    );
     const archivedRow = breakdown
       .getByTestId("token-usage-table")
       .getByTestId("token-usage-row")
       .filter({ hasText: archived.id });
     await expect(archivedRow).toHaveCount(1);
     await expect(archivedRow.getByText("Archived", { exact: true })).toBeVisible();
-    const disclosure = deletedRow.locator("summary");
-    await disclosure.focus();
+    const deletedTrigger = deletedRow.getByRole("button");
+    await deletedTrigger.focus();
     await testPage.keyboard.press("Enter");
-    const details = deletedRow.getByTestId("token-usage-details");
+    const details = testPage.getByTestId("token-usage-details-panel");
+    await details.getByText("Sources and coverage", { exact: true }).click();
     for (const text of [
       "Mixed users",
       "Unknown",
@@ -276,9 +427,16 @@ test.describe("Retained usage HTTP presentation", () => {
     ]) {
       await expect(details.getByText(text, { exact: true }).first()).toBeVisible();
     }
-    await testPage.keyboard.press("Enter");
-    await expect(disclosure).toBeFocused();
-    await expect(deletedRow.locator("details")).not.toHaveAttribute("open");
+    await testPage.keyboard.press("Escape");
+    await expect(deletedTrigger).toBeFocused();
+    const archivedTrigger = archivedRow.getByRole("button");
+    await archivedTrigger.click();
+    const archivedDetails = testPage.getByTestId("token-usage-details-panel");
+    await archivedDetails.getByText("Sources and coverage", { exact: true }).click();
+    await expect(
+      archivedDetails.getByRole("link", { name: archived.id, exact: true }),
+    ).toHaveAttribute("href", `/t/${archived.id}`);
+    await archivedDetails.getByRole("button", { name: "Close", exact: true }).click();
     await testPage.evaluate(() =>
       Object.defineProperty(navigator, "clipboard", {
         configurable: true,

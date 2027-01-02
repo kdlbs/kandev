@@ -23,6 +23,7 @@ const (
 	usageGroupDay          = "day"
 	usageGroupMonth        = "month"
 	usageGroupModel        = "model"
+	usageGroupAgent        = "agent"
 	usageGroupDaily        = "daily"
 	usageGroupMonthly      = "monthly"
 	usageMixedValue        = "mixed"

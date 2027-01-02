@@ -121,6 +121,8 @@ type SessionUsageFilter struct {
 	End                  *time.Time
 	Timezone             string
 	GroupBy              string
+	Split                string
+	Agent                string
 	SortBy               string
 	SortDirection        string
 	IncludeUndated       bool
@@ -163,6 +165,9 @@ type TokenUsageRow struct {
 	SessionAvailable        bool     `json:"session_available"`
 	TaskArchived            bool     `json:"task_archived"`
 	AgentClient             string   `json:"agent_client,omitempty"`
+	Agent                   string   `json:"agent"`
+	ModelCount              int      `json:"model_count"`
+	TaskTitle               string   `json:"task_title,omitempty"`
 	Key                     string   `json:"key"`
 	Period                  string   `json:"period,omitempty"`
 	Model                   string   `json:"model,omitempty"`

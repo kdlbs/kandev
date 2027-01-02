@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -19,8 +20,9 @@ import (
 	"go.uber.org/zap"
 )
 
-// allTimeActivityDays is the number of days shown in the daily activity heatmap for the "all" range.
-const allTimeActivityDays = 365
+// maxDailyActivityDays bounds daily activity requests and the "all" range.
+const maxDailyActivityDays = 365
+const allTimeActivityDays = maxDailyActivityDays
 const taskStatsLimit = 200
 const modelUsageLimit = 5
 
@@ -145,6 +147,12 @@ func (h *StatsHandlers) httpGetDailyActivity(c *gin.Context) {
 	if !ok {
 		return
 	}
+	requestedDays, valid := parseDailyActivityDays(c.Request.URL.Query(), days)
+	if !valid {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "days must be between 1 and 365"})
+		return
+	}
+	days = requestedDays
 	activity, err := h.repo.GetDailyActivity(c.Request.Context(), workspaceID, days)
 	if err != nil {
 		h.fail(c, workspaceID, "daily activity", err)
@@ -182,6 +190,16 @@ func (h *StatsHandlers) httpGetModelUsage(c *gin.Context) {
 func (h *StatsHandlers) httpGetTokenUsage(c *gin.Context) {
 	workspaceID, start, _, ok := h.parseRequest(c)
 	if !ok {
+		return
+	}
+	group := c.Query("group")
+	if group != "" && !validTokenUsageGroup(group) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid usage grouping"})
+		return
+	}
+	split := c.Query("split")
+	if split != "" && split != "model" && split != "agent" && split != "none" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid usage split"})
 		return
 	}
 	usageRepo, ok := h.repo.(repository.UsageRepository)
@@ -227,7 +245,9 @@ func (h *StatsHandlers) httpGetTokenUsage(c *gin.Context) {
 		SessionIDs:           queryValues(c.Query("session_id")),
 		Model:                c.Query("model"),
 		Timezone:             c.Query("timezone"),
-		GroupBy:              c.Query("group"),
+		GroupBy:              group,
+		Split:                split,
+		Agent:                c.Query("agent"),
 		SortBy:               c.Query("sort"),
 		SortDirection:        c.Query("direction"),
 		Provider:             c.Query("provider"),
@@ -241,6 +261,15 @@ func (h *StatsHandlers) httpGetTokenUsage(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, report)
+}
+
+func validTokenUsageGroup(group string) bool {
+	switch group {
+	case "model", "agent", "task", "session", "day", "daily", "month", "monthly":
+		return true
+	default:
+		return false
+	}
 }
 
 func parseUsagePage(c *gin.Context) (limit, offset int, ok bool) {
@@ -488,4 +517,19 @@ func parseStatsRange(rangeKey string) (*time.Time, int) {
 		return start, days
 	}
 	return analytics.RollingStatsRange("month")
+}
+
+func parseDailyActivityDays(query url.Values, defaultDays int) (int, bool) {
+	values, present := query["days"]
+	if !present {
+		return defaultDays, true
+	}
+	if len(values) != 1 {
+		return 0, false
+	}
+	days, err := strconv.Atoi(values[0])
+	if err != nil || days < 1 || days > maxDailyActivityDays {
+		return 0, false
+	}
+	return days, true
 }

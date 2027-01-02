@@ -29,21 +29,28 @@ test.describe("Stats on mobile", () => {
     // Assert content unique to the rendered stats page. The "Statistics" topbar
     // title also renders for the no-workspace and error states, so it would pass
     // on a page that never loaded.
-    await expect(testPage.getByRole("button", { name: "Copy Stats" })).toBeVisible({
-      timeout: 15_000,
-    });
+    const actions = testPage.getByTestId("stats-actions-menu-trigger");
+    await expect(actions).toBeVisible({ timeout: 15_000 });
+    await actions.tap();
+    await expect(testPage.getByRole("menuitem", { name: "Copy Stats" })).toBeVisible();
+    await testPage.keyboard.press("Escape");
 
     const tokenUsageTab = testPage.getByRole("tab", { name: "Token Usage", exact: true });
     await expect(tokenUsageTab).toBeVisible();
     await tokenUsageTab.tap();
     await expect(testPage).toHaveURL(/\/stats\/token-usage$/);
     await expect(testPage.getByTestId("token-usage-topbar")).toBeVisible();
-    const actions = testPage.getByTestId("token-usage-topbar-actions");
-    const actionBox = await actions.boundingBox();
+    const range = testPage.getByTestId("stats-range-menu-trigger");
+    const tokenActions = testPage.getByTestId("stats-actions-menu-trigger");
+    const actionBox = await tokenActions.boundingBox();
+    const rangeBox = await range.boundingBox();
     const viewport = testPage.viewportSize();
     if (!actionBox || !viewport) throw new Error("token usage mobile topbar geometry unavailable");
+    if (!rangeBox) throw new Error("token usage mobile range geometry unavailable");
     expect(actionBox.x).toBeGreaterThanOrEqual(0);
     expect(actionBox.x + actionBox.width).toBeLessThanOrEqual(viewport.width + 1);
+    expect(rangeBox.x).toBeGreaterThanOrEqual(0);
+    expect(rangeBox.x + rangeBox.width).toBeLessThanOrEqual(viewport.width + 1);
     expect(await testPage.evaluate(() => document.documentElement.scrollWidth)).toBe(
       await testPage.evaluate(() => document.documentElement.clientWidth),
     );

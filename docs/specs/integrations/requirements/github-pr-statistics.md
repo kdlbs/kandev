@@ -28,10 +28,10 @@ Its creation time determines eligibility for every measure, including reviews, c
 #### Acceptance criteria
 
 - **AC-INTEGRATIONS-GITHUB-PR-STATS-001.1:** On entry and after each selection, GitHub shall use the active Stats range.
-  On phones, all three choices shall be visible together without horizontal scrolling on the Stats overview.
-  Last Week includes records created since seven days ago. Last Month includes records created since 30 days ago.
-  Each cutoff includes the exact starting instant. All Time removes the cutoff.
-  A valid range in the page link shall apply on reload. A missing or invalid range defaults to Last Month.
+  On phones, the active choice shall be visible and all three shall open together without horizontal scrolling.
+  7 days includes records created since seven days ago. 30 days includes records created since 30 days ago.
+  Each cutoff includes the exact starting instant. All time removes the cutoff.
+  A valid range in the page link shall apply on reload. A missing or invalid range defaults to 30 days.
 - **AC-INTEGRATIONS-GITHUB-PR-STATS-001.2:** The six cards and PRs by Day shall use only eligible records in the selected workspace.
   The cards show pull requests created and reviewed, comments, CI pass rate, approval rate and average time to merge.
   With no matches, the panel shall show zero counts and no daily chart.
@@ -47,3 +47,4 @@ Separate event dates for reviews, comments or merges, changes to metric formulas
 ## Implementation plans
 
 - [GitHub date filters on Stats](../../../plans/stats-github-range/plan.md)
+- [Statistics pages redesign](../../../plans/stats-redesign/plan.md)

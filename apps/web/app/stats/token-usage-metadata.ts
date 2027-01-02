@@ -51,7 +51,10 @@ export function usageRowLabel(
   t: UsageTranslate,
 ): string {
   if (isUsageUnallocated(row, view)) return t("stats:unallocatedUsage");
-  if (view === "tasks" && row.task_available === false) return t("stats:deletedTask");
+  if (view === "tasks") {
+    if (row.task_available === false) return t("stats:deletedTask");
+    return row.task_title || row.label || t(UNKNOWN_KEY);
+  }
   if (view === "sessions" && row.session_available === false) return t("stats:unavailableSession");
   if (view === "daily" || view === "monthly")
     return row.label ? formatTokenPeriod(row.label, view) : t("stats:undatedCoverageOnly");

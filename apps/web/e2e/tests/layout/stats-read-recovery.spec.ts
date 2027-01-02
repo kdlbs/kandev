@@ -36,9 +36,14 @@ test.describe("Stats section recovery", () => {
     );
     await testPage.goto(`/stats?workspaceId=${seedData.workspaceId}`);
     await failedDailyRead;
-    const activityStatus = testPage.getByRole("status").filter({ hasText: "Statistics" }).first();
+    const activityStatus = testPage
+      .getByRole("status")
+      .filter({ hasText: "Statistics are temporarily unavailable" })
+      .first();
     await expect(activityStatus).toBeVisible();
-    await expect(testPage.getByRole("main").getByText("Tasks", { exact: true })).toBeVisible();
+    await expect(
+      testPage.getByRole("main").getByText("Tasks by time", { exact: true }),
+    ).toBeVisible();
 
     const recoveredDailyRead = waitForHttp(
       testPage,

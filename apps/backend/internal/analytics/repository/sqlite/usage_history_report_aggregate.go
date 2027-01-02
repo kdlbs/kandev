@@ -18,6 +18,8 @@ type usageReportAggregate struct {
 	DatedCount         int64  `db:"dated_count"`
 	UndatedCount       int64  `db:"undated_count"`
 	Entity             string `db:"entity"`
+	Agent              string `db:"agent"`
+	ModelCount         int    `db:"model_count"`
 	Period             string `db:"period"`
 	SubjectID          string `db:"subject_id"`
 	TaskID             string `db:"task_id"`
@@ -39,6 +41,8 @@ type usageReportAggregate struct {
 
 func usageReportEntity(group string) string {
 	switch group {
+	case usageGroupAgent:
+		return usageCanonicalAgentSQL("agent_client")
 	case usageWorkFallback:
 		return `task_id||':'||task_incarnation_id`
 	case usageSubjectSession:
@@ -102,6 +106,11 @@ func usageReportAggregateSQL(publicationPending bool) string {
 		`CASE WHEN MIN(CASE WHEN metric_kind='cost' THEN cost_basis END)=MAX(CASE WHEN metric_kind='cost' THEN cost_basis END) THEN MIN(CASE WHEN metric_kind='cost' THEN cost_basis END) WHEN COUNT(DISTINCT CASE WHEN metric_kind='cost' THEN cost_basis END)>1 THEN 'mixed' ELSE 'unknown' END AS cost_basis`,
 		`SUM(CASE WHEN metric_kind='tokens' THEN partial_count ELSE 0 END) AS token_partial`,
 		`SUM(CASE WHEN metric_kind='cost' THEN partial_count ELSE 0 END) AS cost_partial`)
+	agent := usageCanonicalAgentSQL("agent_client")
+	modelProvider := `CAST(LENGTH(COALESCE(model,'')) AS TEXT)||':'||COALESCE(model,'')||':'||CAST(LENGTH(COALESCE(provider,'')) AS TEXT)||':'||COALESCE(provider,'')`
+	columns = append(columns,
+		`CASE WHEN COUNT(DISTINCT `+agent+`)>1 THEN 'mixed' ELSE COALESCE(MIN(`+agent+`),'') END AS agent`,
+		`COUNT(DISTINCT `+modelProvider+`) AS model_count`)
 	columns = append(columns, `SUM(CASE WHEN coverage_kind='lifetime' THEN 1 ELSE 0 END) AS undated_count`, `SUM(CASE WHEN coverage_kind<>'lifetime' THEN 1 ELSE 0 END) AS dated_count`)
 	columns = append(columns, usageReportActorSQL("token")...)
 	columns = append(columns, usageReportActorSQL(projectionMetricCost)...)
@@ -109,7 +118,7 @@ func usageReportAggregateSQL(publicationPending bool) string {
 	return strings.ReplaceAll(strings.Join(columns, ","), `metric_kind='token'`, `metric_kind='tokens'`)
 }
 
-func usageReportGrouped(source usageReportQuery, group string, publicationPending bool) usageReportQuery {
+func usageReportGrouped(source usageReportQuery, group, split string, publicationPending bool) usageReportQuery {
 	entity := usageReportEntity(group)
 	// Tokens carry no currency dimension. Attach them to a sole cost currency;
 	// with several currencies retain tokens once and each cost currency separately.
@@ -121,9 +130,17 @@ func usageReportGrouped(source usageReportQuery, group string, publicationPendin
 	if group == usageGroupMonth || group == usageGroupMonthly {
 		period = `substr(MIN(period),1,7)`
 	}
-	sql += period + ` AS period,` + usageReportAggregateSQL(publicationPending) + ` FROM normalized GROUP BY entity,model,provider,calendar,calendar_basis,group_currency`
+	sql += period + ` AS period,` + usageReportAggregateSQL(publicationPending) + ` FROM normalized GROUP BY entity,group_currency`
+	switch split {
+	case usageGroupModel:
+		sql += `,model,provider`
+	case "agent":
+		sql += `,` + usageCanonicalAgentSQL("agent_client")
+	case "":
+		sql += `,model,provider,calendar,calendar_basis`
+	}
 	if isDatedUsageGroup(group) {
-		sql += `, ` + entity
+		sql += `,` + entity
 	}
 	return usageReportQuery{sql: sql, args: source.args}
 }
@@ -136,7 +153,7 @@ func usageReportOrder(filter models.SessionUsageFilter) string {
 			name = reportPeriodColumn
 		}
 	}
-	aliases := map[string]string{projectionMetricCost: reportCostColumn, projectionMetricTokens: reportTotalTokensColumn, reportTotalTokensColumn: reportTotalTokensColumn, "input": "input_tokens", "output": "output_tokens", "cache_read": "cache_read_tokens", "cache_write": "cache_write_tokens", "reasoning": "reasoning_tokens", "turns": "turns", usageGroupModel: usageGroupModel, reportProviderColumn: reportProviderColumn, reportPeriodColumn: reportPeriodColumn, usageWorkFallback: "task_id", usageSubjectSession: "session_id", "effective_rate": reportRateSQL, "rate": reportRateSQL, "effective_cost_per_million": reportRateSQL}
+	aliases := map[string]string{projectionMetricCost: reportCostColumn, projectionMetricTokens: reportTotalTokensColumn, reportTotalTokensColumn: reportTotalTokensColumn, "input": "input_tokens", "output": "output_tokens", "cache_read": "cache_read_tokens", "cache_write": "cache_write_tokens", "reasoning": "reasoning_tokens", "turns": "turns", usageGroupModel: usageGroupModel, reportProviderColumn: reportProviderColumn, "agent": "agent", reportPeriodColumn: reportPeriodColumn, usageWorkFallback: "task_id", usageSubjectSession: "session_id", "effective_rate": reportRateSQL, "rate": reportRateSQL, "effective_cost_per_million": reportRateSQL}
 	column, ok := aliases[name]
 	if !ok {
 		column = reportCostColumn
