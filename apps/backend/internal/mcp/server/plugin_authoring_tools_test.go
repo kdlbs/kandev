@@ -151,7 +151,7 @@ func TestAuthorToolsAreListedOnlyWithCapability(t *testing.T) {
 	}
 	assert.Contains(t, create.Tool.Description, "state and next")
 	assert.Contains(t, list.Tool.Description, "whether Undo can restore the previous card")
-	assert.Contains(t, list.Tool.Description, "source, types and diagnostics")
+	assert.Contains(t, list.Tool.Description, "source, types, diagnostics, and any recent browser runtimeErrors")
 	assert.Contains(t, list.Tool.Description, "Each card includes")
 	tasks := with.mcpServer.ListTools()["list_tasks_kandev"]
 	assert.Contains(t, tasks.Tool.Description, "workflow_step_name")
