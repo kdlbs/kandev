@@ -15,6 +15,7 @@ export type {
   PluginActionEventHandler,
   PluginActionFocusEvent,
   PluginActionGroupProps,
+  PluginActionMenuProps,
   PluginActionKeyboardEvent,
   PluginActionMouseEvent,
   PluginActionPointerEvent,

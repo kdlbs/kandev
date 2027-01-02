@@ -113,6 +113,27 @@ registry.registerFileViewer({ id: "data", readMode: "range", Component: () => nu
           fileName: "workspace-panel-consumer.ts",
           source: workspacePanelConsumerSource,
         },
+        // @covers AC-PLUGINS-UI-KIT-001.1
+        {
+          fileName: "action-menu.ts",
+          source: `import type { PluginUIApi, PluginActionMenuProps } from '@kdlbs/plugin-sdk';
+declare const old: Omit<PluginUIApi, 'ActionMenu'>;
+const ui: PluginUIApi = old;
+const props: PluginActionMenuProps = {
+  label: 'Preview',
+  items: [{ id: 'retry', label: 'Retry', onSelect() {} }] as const,
+};
+if (ui.ActionMenu) {
+  ui.ActionMenu(props);
+  // @ts-expect-error menu requires an accessible label
+  ui.ActionMenu({ items: props.items });
+  // @ts-expect-error every item must have a label
+  ui.ActionMenu({ label: 'Menu', items: [{ id: 'x', onSelect() {} }] });
+} else {
+  void ui.Button;
+}
+`,
+        },
       ],
     });
     assert.deepEqual(result.modes, ["NodeNext", "Bundler"]);
@@ -121,6 +142,7 @@ registry.registerFileViewer({ id: "data", readMode: "range", Component: () => nu
       "range-viewer.ts",
       "linked-consumer.ts",
       "workspace-panel-consumer.ts",
+      "action-menu.ts",
     ]);
   } finally {
     await rm(output, { recursive: true, force: true });

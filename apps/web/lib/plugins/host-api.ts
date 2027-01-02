@@ -127,6 +127,7 @@ import { IntegrationCursorPagination } from "@/components/integrations/integrati
 import { TaskRowIndicator } from "@/components/integrations/task-row-indicator";
 import { IntegrationChangeRequestStatus } from "@/components/integrations/integration-change-request-status";
 import { PluginAction, PluginActionGroup } from "@/components/plugins/plugin-action";
+import { PluginActionMenu } from "@/components/plugins/plugin-action-menu";
 import { IntegrationIcon } from "@/components/integrations/integration-icon";
 import { TaskChangeRequestLinkForm } from "@/components/integrations/task-change-request-link-form";
 import { IntegrationAuthStatusBanner } from "@/components/integrations/auth-status-banner";
@@ -243,6 +244,7 @@ const PLUGIN_UI: PluginUIApi & Record<string, unknown> = {
   Button,
   Action: PluginAction,
   ActionGroup: PluginActionGroup,
+  ActionMenu: PluginActionMenu,
   Card,
   CardAction,
   CardContent,
