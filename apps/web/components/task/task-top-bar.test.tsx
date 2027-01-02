@@ -516,3 +516,67 @@ describe("TaskTopBar actions menu — subject removed from the board (AC-TASKS-T
     expectMenuOpen(true);
   });
 });
+
+describe("TaskTopBar back to Home link", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  const wsItem = {
+    id: "ws-1",
+    name: "Default",
+    owner_id: "u-1",
+    app_preferences: { enabled: { kanban: false, office: false } },
+    created_at: "2027-01-01T00:00:00Z",
+    updated_at: "2027-01-01T00:00:00Z",
+  };
+
+  it("shows Back to Home when workbench is on and opened from a card", () => {
+    window.history.replaceState(null, "", "/tasks/task-1?sessionId=s-1&from=card");
+    renderTopBar(
+      <StateProvider
+        initialState={{
+          features: { ...defaultState.features, workbench: true },
+          workspaces: { ...defaultState.workspaces, activeId: "ws-1", items: [wsItem] },
+        }}
+      >
+        <TaskTopBar taskId="task-1" workspaceId="ws-1" taskTitle="Card chat" />
+      </StateProvider>,
+    );
+
+    const link = screen.getByRole("link", { name: "Back to Home" });
+    expect(link.getAttribute("href")).toBe("/?workspaceId=ws-1&workspaceStart=home");
+  });
+
+  it("does not show Back to Home when workbench is off", () => {
+    window.history.replaceState(null, "", "/tasks/task-1?sessionId=s-1&from=card");
+    renderTopBar(
+      <StateProvider
+        initialState={{
+          features: { ...defaultState.features, workbench: false },
+          workspaces: { ...defaultState.workspaces, activeId: "ws-1", items: [wsItem] },
+        }}
+      >
+        <TaskTopBar taskId="task-1" workspaceId="ws-1" taskTitle="Card chat" />
+      </StateProvider>,
+    );
+
+    expect(screen.queryByRole("link", { name: "Back to Home" })).toBeNull();
+  });
+
+  it("does not show Back to Home without from=card", () => {
+    window.history.replaceState(null, "", "/tasks/task-1?sessionId=s-1");
+    renderTopBar(
+      <StateProvider
+        initialState={{
+          features: { ...defaultState.features, workbench: true },
+          workspaces: { ...defaultState.workspaces, activeId: "ws-1", items: [wsItem] },
+        }}
+      >
+        <TaskTopBar taskId="task-1" workspaceId="ws-1" taskTitle="Card chat" />
+      </StateProvider>,
+    );
+
+    expect(screen.queryByRole("link", { name: "Back to Home" })).toBeNull();
+  });
+});

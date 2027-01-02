@@ -480,7 +480,7 @@ describe("ChatCardPage unavailable states", () => {
     renderPageInWorkspace("ws-1");
     fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
     const openChat = await screen.findByRole("menuitem", { name: "Open chat" });
-    expect(openChat.getAttribute("href")).toBe("/t/task-7?sessionId=sess-4");
+    expect(openChat.getAttribute("href")).toBe("/t/task-7?from=card&sessionId=sess-4");
   });
 
   it("disables Open chat in the page menu when the origin chat is gone", async () => {

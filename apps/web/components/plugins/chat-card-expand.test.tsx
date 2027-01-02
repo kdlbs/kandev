@@ -94,7 +94,7 @@ describe("ChatCardExpand crash fallback", () => {
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("alert")).not.toBeNull();
     expect(within(dialog).getByRole("link", { name: "Open chat" }).getAttribute("href")).toBe(
-      "/t/task-1?sessionId=session-2",
+      "/t/task-1?from=card&sessionId=session-2",
     );
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(1));
     expect(String(fetchSpy.mock.calls[0]?.[0])).toContain(

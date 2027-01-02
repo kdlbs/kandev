@@ -6,7 +6,11 @@ import { IconBug, IconCircleDot } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { PageTopbar, type ParentCrumb } from "@/components/page-topbar";
+import { useOptionalAppStore } from "@/components/state-provider";
 import { useOfficeProject } from "@/hooks/use-office-workspace-data";
+import { workspaceHomeFallbackHref } from "@/lib/navigation/workspace-home";
+import { FROM_CARD_PARAM, FROM_CARD_VALUE } from "@/lib/plugins/chat-card-origin";
+import { useSearchParams } from "@/lib/routing/client-router";
 import { TaskTopBarTitle } from "@/components/task/task-top-bar-title";
 import { EditorsMenu } from "@/components/task/editors-menu";
 import { LayoutPresetSelector } from "@/components/task/layout-preset-selector";
@@ -124,6 +128,24 @@ function renderExecutorSettingsButton(
   );
 }
 
+function useCardBackLink(workspaceId: string | null | undefined) {
+  const { t } = useTranslation();
+  const workbenchEnabled = useOptionalAppStore((state) => state.features.workbench, false);
+  const officeEnabled = useOptionalAppStore((state) => state.features.office, false);
+  const startupPage = useOptionalAppStore((state) => state.userSettings.startupPage, undefined);
+  const workspace = useOptionalAppStore(
+    (state) =>
+      state.workspaces.items.find((item) => item.id === (workspaceId ?? state.workspaces.activeId)),
+    undefined,
+  );
+  const searchParams = useSearchParams();
+  if (!workbenchEnabled || searchParams.get(FROM_CARD_PARAM) !== FROM_CARD_VALUE) return {};
+  return {
+    backHref: workspaceHomeFallbackHref(workspace, startupPage, officeEnabled),
+    backLabel: t("plugins:chatCardBackHome"),
+  };
+}
+
 const TaskTopBar = memo(function TaskTopBar({
   taskId,
   activeSessionId,
@@ -154,6 +176,7 @@ const TaskTopBar = memo(function TaskTopBar({
   subjectPrimaryExecutorType,
 }: TaskTopBarProps) {
   const { t } = useTranslation();
+  const cardBackLink = useCardBackLink(workspaceId);
   // Projects only exist for office-owned tasks, so kanban-mode tasks render no
   // ancestry trail at all.
   const project = useOfficeProject(projectId);
@@ -177,6 +200,7 @@ const TaskTopBar = memo(function TaskTopBar({
     <PageTopbar
       testId="task-topbar"
       className="[@media(pointer:coarse)]:!h-12 [@media(pointer:coarse)]:!min-h-12"
+      {...cardBackLink}
       // Same fallback the rename control renders, so the crumb's accessible
       // name and the measured width never diverge from what is shown.
       title={taskTitle ?? t("task:taskDetails")}
