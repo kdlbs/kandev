@@ -1,0 +1,499 @@
+---
+id: "07-retained-question"
+specification_version: 1
+title: "Keep a started answer when the agent moves on"
+status: done
+wave: 7
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002
+acceptance_criteria:
+  - AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.8
+  - AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.9
+  - AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.10
+  - AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.11
+system_design:
+  - ../../specs/tasks/system-design/clarification-response-reliability.md
+---
+
+# Task 07: Keep a started answer when the agent moves on
+
+## Summary
+
+A message from another task starts a new turn, which closes the open question and hides the unsent answers. Keep the panel open and send the answer as a new message ([#5965](https://github.com/kdlbs/kandev/issues/5965)).
+
+## In scope
+
+Follow [superseded question with a started answer](../../specs/tasks/system-design/clarification-response-reliability.md#superseded-question-with-a-started-answer).
+Add the selector, the retained state in the question panel, the waiting line in every task catalog, and the transcript restore.
+Reuse the late-answer admission, the **Close** and **Send as new message** actions, and the existing notice.
+
+## Out of scope
+
+Holding messages from other tasks, retention after a reload, Quick Chat, the Inbox, and server changes.
+
+## Acceptance
+
+- A started answer survives a newer turn on desktop and phone, and sending it delivers one new message.
+- Close sends nothing, and the transcript entry reopens with the same answers.
+- A second question waits with a visible notice and opens after the first is sent or closed.
+
+## UI mocks
+
+Source: [mocks.html](mocks.html). `UI-01` shows the desktop panel before and after. `UI-02` shows the phone panel with a second question waiting.
+They cover criteria 002.8 through 002.10. The notice is above the question, **Close** comes before **Send as new message**, and the composer stays usable below the panel. Other details are illustrative.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/components/task/chat/clarification-draft-context.tsx",
+    "apps/web/components/task/chat/clarification-input-overlay.test.tsx",
+    "apps/web/components/task/chat/clarification-input-overlay.tsx",
+    "apps/web/components/task/chat/clarification-overlay-header.tsx",
+    "apps/web/components/task/chat/clarification-panel-section.test.tsx",
+    "apps/web/components/task/chat/clarification-panel-section.tsx",
+    "apps/web/components/task/chat/clarification-retained-answer.test.tsx",
+    "apps/web/components/task/chat/messages/clarification-request-message.tsx",
+    "apps/web/components/task/chat/use-clarification-answer-attachments.ts",
+    "apps/web/components/task/task-chat-panel.tsx",
+    "apps/web/e2e/tests/chat/clarification-retained-answer-helpers.ts",
+    "apps/web/e2e/tests/chat/clarification-retained-answer.spec.ts",
+    "apps/web/e2e/tests/chat/mobile-clarification-retained-answer.spec.ts",
+    "apps/web/hooks/use-late-clarification-message.ts",
+    "apps/web/hooks/use-processed-messages.ts",
+    "apps/web/lib/clarification/answer-draft-cache.ts",
+    "apps/web/lib/utils/pending-clarification.test.ts",
+    "apps/web/lib/utils/pending-clarification.ts",
+    "apps/web/src/locales/en/task.json",
+    "apps/web/src/locales/pseudo/chat.json"
+  ],
+  "scenarios": [
+    {
+      "id": "S1",
+      "ac": [
+        "AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.8",
+        "AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.9"
+      ],
+      "owner": "Playwright desktop and phone",
+      "setup": "A two-question form with one choice and unfinished text",
+      "action": "Another task sends a message that starts a new turn, then the user finishes and sends",
+      "expected": "The panel keeps both answers and shows the notice. One user message contains the answers",
+      "check": "(cd apps/web && pnpm e2e:run --host --shards 1 tests/chat/clarification-retained-answer.spec.ts tests/chat/mobile-clarification-retained-answer.spec.ts)",
+      "surfaces": [
+        "desktop task chat",
+        "phone task chat"
+      ],
+      "risk": "high",
+      "cadence": "early"
+    },
+    {
+      "id": "S2",
+      "ac": [
+        "AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.9",
+        "AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.11"
+      ],
+      "owner": "component tests and Playwright",
+      "setup": "A retained panel with text and an attachment, and a superseded question without an answer",
+      "action": "Close the first, reopen it from the transcript, and view the second",
+      "expected": "Nothing is sent, the answers return, and the unanswered question has no panel. The composer stays usable",
+      "check": "(cd apps/web && pnpm exec vitest run lib/utils/pending-clarification.test.ts components/task/chat/clarification-panel-section.test.tsx components/task/chat/clarification-retained-answer.test.tsx)\n(cd apps/web && pnpm e2e:run --host --shards 1 tests/chat/clarification-retained-answer.spec.ts tests/chat/mobile-clarification-retained-answer.spec.ts)",
+      "surfaces": [
+        "question panel",
+        "transcript"
+      ]
+    },
+    {
+      "id": "S3",
+      "ac": [
+        "AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.10"
+      ],
+      "owner": "component tests and Playwright",
+      "setup": "A retained panel while the agent asks a new question",
+      "action": "Send the first answer",
+      "expected": "The waiting line is visible before sending, the answer is queued, and the new question opens empty",
+      "check": "(cd apps/web && pnpm exec vitest run lib/utils/pending-clarification.test.ts components/task/chat/clarification-panel-section.test.tsx components/task/chat/clarification-retained-answer.test.tsx)\n(cd apps/web && pnpm e2e:run --host --shards 1 tests/chat/clarification-retained-answer.spec.ts tests/chat/mobile-clarification-retained-answer.spec.ts)",
+      "surfaces": [
+        "question panel"
+      ]
+    }
+  ]
+}
+```
+
+## Verification
+
+```bash
+(cd apps/web && pnpm exec vitest run lib/utils/pending-clarification.test.ts components/task/chat/clarification-panel-section.test.tsx components/task/chat/clarification-retained-answer.test.tsx)
+(cd apps/web && pnpm e2e:run --host --shards 1 tests/chat/clarification-retained-answer.spec.ts tests/chat/mobile-clarification-retained-answer.spec.ts)
+(cd apps/web && pnpm run typecheck && pnpm run i18n:check && pnpm run i18n:ratchet)
+```
+
+## Files likely touched
+
+- `apps/web/lib/utils/pending-clarification.ts`
+- `apps/web/hooks/use-processed-messages.ts`
+- `apps/web/components/task/task-chat-panel.tsx`
+- `apps/web/components/task/chat/clarification-panel-section.tsx`
+- `apps/web/components/task/chat/clarification-input-overlay.tsx`
+- `apps/web/components/task/chat/clarification-draft-context.tsx`
+- `apps/web/components/task/chat/clarification-retained-answer.test.tsx`
+- `apps/web/components/task/chat/messages/clarification-request-message.tsx`
+- `apps/web/src/locales/*/task.json`
+- `apps/web/e2e/tests/chat/clarification-retained-answer.spec.ts`
+- `apps/web/e2e/tests/chat/mobile-clarification-retained-answer.spec.ts`
+
+## Dependencies
+
+None.
+
+## Risks
+
+Treating the retained question as active would block the composer, the queue, or workflow progress. Keep active discovery unchanged.
+
+## Parallelism
+
+Independent of the other orders. Run Go test builds one at a time on a memory-limited host.
+
+## Inputs
+
+The existing late-answer flow, the draft cache, and the clarification browser tests.
+`ClarificationPanelSection` already accepts `mode="late"`. The unanswered Inbox row in `unanswered-row.tsx` is the pattern to follow.
+
+## Results
+
+```json
+[
+  {
+    "id": "S1",
+    "attempt": 1,
+    "revision": "Current implementation checkout at 55625c3 with the work order changes present.",
+    "digest": "a2574d5bf3e8e7ddd2770dee98aa4674f3252541815f422390bb148f4e953813",
+    "observed": "Desktop and phone retained both started answers through a newer turn and submitted one answer message.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png",
+      "apps/web/.pr-assets/mobile-clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn-on-phone--retained-answer-phone.png"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log": "f26518f85c464e3efa73391997902aa153520306e775302e6edb39b32ae164b8",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log": "73abeaec52458b09ad5688c95313602864edf5bd07dfcc0fae6466de3233fbd1",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log": "5c8594b053015a4796305df20e6694d43edca8e55b7298844c273392f1088823",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png": "483bf2ba357b586a5469fc8910ab02945359c1af9a8216eb67e5b0850a31953e",
+      "apps/web/.pr-assets/mobile-clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn-on-phone--retained-answer-phone.png": "f3910d46dbd399a6068f1b8e1bec6beeba5d874ac7cfd6c032e599aa4261ff95"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop task chat": {
+        "capture": "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png",
+        "simplicity": "The question, retained answers, and waiting status share one clear panel.",
+        "simplicity_verdict": "pass",
+        "visual": "The retained answer and newer-turn notice are visible without clipping.",
+        "visual_verdict": "pass"
+      },
+      "phone task chat": {
+        "capture": "apps/web/.pr-assets/mobile-clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn-on-phone--retained-answer-phone.png",
+        "simplicity": "The question and retained answers remain grouped in the compact panel.",
+        "simplicity_verdict": "pass",
+        "visual": "The retained answer and notice fit the phone viewport with the composer available.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "S2",
+    "attempt": 1,
+    "revision": "Current implementation checkout at 55625c3 with the work order changes present.",
+    "digest": "a2574d5bf3e8e7ddd2770dee98aa4674f3252541815f422390bb148f4e953813",
+    "observed": "Reopening from the transcript restored the prior answer, left the superseded question without a panel, and kept the composer usable.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-transcript-restored-desktop.png",
+      "apps/web/.pr-assets/mobile-clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn-on-phone--retained-answer-transcript-restored-phone.png"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log": "f26518f85c464e3efa73391997902aa153520306e775302e6edb39b32ae164b8",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log": "73abeaec52458b09ad5688c95313602864edf5bd07dfcc0fae6466de3233fbd1",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log": "5c8594b053015a4796305df20e6694d43edca8e55b7298844c273392f1088823",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-transcript-restored-desktop.png": "f2f330f0b2e4f9168e653712d1f6486d6786c10014fc59038988ccda1aa5fafe",
+      "apps/web/.pr-assets/mobile-clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn-on-phone--retained-answer-transcript-restored-phone.png": "4ffbd62670cdd3e40599b9a474dd9197180343b9994f9dcee5d2fd67ecf53717"
+    },
+    "verdict": "pass",
+    "review": {
+      "question panel": {
+        "capture": "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-transcript-restored-desktop.png",
+        "simplicity": "The restored answer is grouped with its question and the composer remains usable.",
+        "simplicity_verdict": "pass",
+        "visual": "The reopened panel shows the retained answer and active question state.",
+        "visual_verdict": "pass"
+      },
+      "transcript": {
+        "capture": "apps/web/.pr-assets/mobile-clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn-on-phone--retained-answer-transcript-restored-phone.png",
+        "simplicity": "The transcript and reopened question remain easy to distinguish.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone transcript exposes the reopened answer without horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "S3",
+    "attempt": 1,
+    "revision": "Current implementation checkout at 55625c3 with the work order changes present.",
+    "digest": "a2574d5bf3e8e7ddd2770dee98aa4674f3252541815f422390bb148f4e953813",
+    "observed": "The waiting line appeared before submission, the first answer was queued, and the next question opened empty.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log": "f26518f85c464e3efa73391997902aa153520306e775302e6edb39b32ae164b8",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log": "73abeaec52458b09ad5688c95313602864edf5bd07dfcc0fae6466de3233fbd1",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log": "5c8594b053015a4796305df20e6694d43edca8e55b7298844c273392f1088823",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png": "483bf2ba357b586a5469fc8910ab02945359c1af9a8216eb67e5b0850a31953e"
+    },
+    "verdict": "pass",
+    "review": {
+      "question panel": {
+        "capture": "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png",
+        "simplicity": "The waiting notice sits beside the answer panel without competing with its controls.",
+        "simplicity_verdict": "pass",
+        "visual": "The pre-send waiting state and retained answer are visible in the desktop capture.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "S1",
+    "attempt": 2,
+    "revision": "Current implementation checkout at 55625c3 with all declared order inputs present.",
+    "digest": "e2a687d4cf3957b91937f6c7fc05ce4b9dab705e53bd263e374452b5be8b56e0",
+    "observed": "Desktop and phone retained both started answers through a newer turn and submitted one answer message.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png",
+      "apps/web/.pr-assets/mobile-clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn-on-phone--retained-answer-phone.png"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log": "f26518f85c464e3efa73391997902aa153520306e775302e6edb39b32ae164b8",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log": "73abeaec52458b09ad5688c95313602864edf5bd07dfcc0fae6466de3233fbd1",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log": "5c8594b053015a4796305df20e6694d43edca8e55b7298844c273392f1088823",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png": "483bf2ba357b586a5469fc8910ab02945359c1af9a8216eb67e5b0850a31953e",
+      "apps/web/.pr-assets/mobile-clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn-on-phone--retained-answer-phone.png": "f3910d46dbd399a6068f1b8e1bec6beeba5d874ac7cfd6c032e599aa4261ff95"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop task chat": {
+        "capture": "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png",
+        "simplicity": "The question, retained answers, and waiting status share one clear panel.",
+        "simplicity_verdict": "pass",
+        "visual": "The retained answer and newer-turn notice are visible without clipping.",
+        "visual_verdict": "pass"
+      },
+      "phone task chat": {
+        "capture": "apps/web/.pr-assets/mobile-clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn-on-phone--retained-answer-phone.png",
+        "simplicity": "The question and retained answers remain grouped in the compact panel.",
+        "simplicity_verdict": "pass",
+        "visual": "The retained answer and notice fit the phone viewport with the composer available.",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Refresh the evidence receipt to include all implementation files changed by this order."
+  },
+  {
+    "id": "S2",
+    "attempt": 2,
+    "revision": "Current implementation checkout at 55625c3 with all declared order inputs present.",
+    "digest": "e2a687d4cf3957b91937f6c7fc05ce4b9dab705e53bd263e374452b5be8b56e0",
+    "observed": "Reopening from the transcript restored the prior answer, left the superseded question without a panel, and kept the composer usable.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-transcript-restored-desktop.png",
+      "apps/web/.pr-assets/mobile-clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn-on-phone--retained-answer-transcript-restored-phone.png"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log": "f26518f85c464e3efa73391997902aa153520306e775302e6edb39b32ae164b8",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log": "73abeaec52458b09ad5688c95313602864edf5bd07dfcc0fae6466de3233fbd1",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log": "5c8594b053015a4796305df20e6694d43edca8e55b7298844c273392f1088823",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-transcript-restored-desktop.png": "f2f330f0b2e4f9168e653712d1f6486d6786c10014fc59038988ccda1aa5fafe",
+      "apps/web/.pr-assets/mobile-clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn-on-phone--retained-answer-transcript-restored-phone.png": "4ffbd62670cdd3e40599b9a474dd9197180343b9994f9dcee5d2fd67ecf53717"
+    },
+    "verdict": "pass",
+    "review": {
+      "question panel": {
+        "capture": "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-transcript-restored-desktop.png",
+        "simplicity": "The restored answer is grouped with its question and the composer remains usable.",
+        "simplicity_verdict": "pass",
+        "visual": "The reopened panel shows the retained answer and active question state.",
+        "visual_verdict": "pass"
+      },
+      "transcript": {
+        "capture": "apps/web/.pr-assets/mobile-clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn-on-phone--retained-answer-transcript-restored-phone.png",
+        "simplicity": "The transcript and reopened question remain easy to distinguish.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone transcript exposes the reopened answer without horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Refresh the evidence receipt to include all implementation files changed by this order."
+  },
+  {
+    "id": "S3",
+    "attempt": 2,
+    "revision": "Current implementation checkout at 55625c3 with all declared order inputs present.",
+    "digest": "e2a687d4cf3957b91937f6c7fc05ce4b9dab705e53bd263e374452b5be8b56e0",
+    "observed": "The waiting line appeared before submission, the first answer was queued, and the next question opened empty.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log": "f26518f85c464e3efa73391997902aa153520306e775302e6edb39b32ae164b8",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log": "73abeaec52458b09ad5688c95313602864edf5bd07dfcc0fae6466de3233fbd1",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log": "5c8594b053015a4796305df20e6694d43edca8e55b7298844c273392f1088823",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png": "483bf2ba357b586a5469fc8910ab02945359c1af9a8216eb67e5b0850a31953e"
+    },
+    "verdict": "pass",
+    "review": {
+      "question panel": {
+        "capture": "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png",
+        "simplicity": "The waiting notice sits beside the answer panel without competing with its controls.",
+        "simplicity_verdict": "pass",
+        "visual": "The pre-send waiting state and retained answer are visible in the desktop capture.",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Refresh the evidence receipt to include all implementation files changed by this order."
+  },
+  {
+    "id": "S1",
+    "attempt": 3,
+    "revision": "Implementation checkout at 494d76627b with the lint refactors and all declared inputs present.",
+    "digest": "fa8688c13e23efe484ffb3838875acd8b8bd270c7e26cb3cf241b41b35a5cad7",
+    "observed": "Desktop and phone retained both started answers through a newer turn and submitted one answer message.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png",
+      "apps/web/.pr-assets/clarification-retained-phone.png",
+      "docs/plans/open-bug-batch/evidence/final-web-lint-refactor-unit.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log": "f26518f85c464e3efa73391997902aa153520306e775302e6edb39b32ae164b8",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log": "73abeaec52458b09ad5688c95313602864edf5bd07dfcc0fae6466de3233fbd1",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log": "5c8594b053015a4796305df20e6694d43edca8e55b7298844c273392f1088823",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png": "483bf2ba357b586a5469fc8910ab02945359c1af9a8216eb67e5b0850a31953e",
+      "docs/plans/open-bug-batch/evidence/final-web-lint-refactor-unit.log": "f00f37609a6566a31ed29ab108f44e77550e11fdccf757fa740b25c322c52629",
+      "apps/web/.pr-assets/clarification-retained-phone.png": "0ff695b5c3ba569870f6423d39ba12f22b793c413afefce23b016f0a42b63bc3"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop task chat": {
+        "capture": "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png",
+        "simplicity": "The question, retained answers, and waiting status share one clear panel.",
+        "simplicity_verdict": "pass",
+        "visual": "The retained answer and newer-turn notice are visible without clipping.",
+        "visual_verdict": "pass"
+      },
+      "phone task chat": {
+        "capture": "apps/web/.pr-assets/clarification-retained-phone.png",
+        "simplicity": "The question and retained answers remain grouped in the compact panel.",
+        "simplicity_verdict": "pass",
+        "visual": "The retained answer and notice fit the phone viewport with the composer available.",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Refresh the passing receipt after the changed implementation inputs and focused regression checks."
+  },
+  {
+    "id": "S2",
+    "attempt": 3,
+    "revision": "Implementation checkout at 494d76627b with the lint refactors and all declared inputs present.",
+    "digest": "fa8688c13e23efe484ffb3838875acd8b8bd270c7e26cb3cf241b41b35a5cad7",
+    "observed": "Reopening from the transcript restored the prior answer, left the superseded question without a panel, and kept the composer usable.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-transcript-restored-desktop.png",
+      "apps/web/.pr-assets/clarification-transcript-restored-phone.png",
+      "docs/plans/open-bug-batch/evidence/final-web-lint-refactor-unit.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log": "f26518f85c464e3efa73391997902aa153520306e775302e6edb39b32ae164b8",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log": "73abeaec52458b09ad5688c95313602864edf5bd07dfcc0fae6466de3233fbd1",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log": "5c8594b053015a4796305df20e6694d43edca8e55b7298844c273392f1088823",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-transcript-restored-desktop.png": "f2f330f0b2e4f9168e653712d1f6486d6786c10014fc59038988ccda1aa5fafe",
+      "docs/plans/open-bug-batch/evidence/final-web-lint-refactor-unit.log": "f00f37609a6566a31ed29ab108f44e77550e11fdccf757fa740b25c322c52629",
+      "apps/web/.pr-assets/clarification-transcript-restored-phone.png": "a17297d57494d0e449e8417c3ef5b1ab579c30318ef61fd803318c519c71a677"
+    },
+    "verdict": "pass",
+    "review": {
+      "question panel": {
+        "capture": "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-transcript-restored-desktop.png",
+        "simplicity": "The restored answer is grouped with its question and the composer remains usable.",
+        "simplicity_verdict": "pass",
+        "visual": "The reopened panel shows the retained answer and active question state.",
+        "visual_verdict": "pass"
+      },
+      "transcript": {
+        "capture": "apps/web/.pr-assets/clarification-transcript-restored-phone.png",
+        "simplicity": "The transcript and reopened question remain easy to distinguish.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone transcript exposes the reopened answer without horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Refresh the passing receipt after the changed implementation inputs and focused regression checks."
+  },
+  {
+    "id": "S3",
+    "attempt": 3,
+    "revision": "Implementation checkout at 494d76627b with the lint refactors and all declared inputs present.",
+    "digest": "fa8688c13e23efe484ffb3838875acd8b8bd270c7e26cb3cf241b41b35a5cad7",
+    "observed": "The waiting line appeared before submission, the first answer was queued, and the next question opened empty.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png",
+      "docs/plans/open-bug-batch/evidence/final-web-lint-refactor-unit.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-unit.log": "f26518f85c464e3efa73391997902aa153520306e775302e6edb39b32ae164b8",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log": "73abeaec52458b09ad5688c95313602864edf5bd07dfcc0fae6466de3233fbd1",
+      "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log": "5c8594b053015a4796305df20e6694d43edca8e55b7298844c273392f1088823",
+      "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png": "483bf2ba357b586a5469fc8910ab02945359c1af9a8216eb67e5b0850a31953e",
+      "docs/plans/open-bug-batch/evidence/final-web-lint-refactor-unit.log": "f00f37609a6566a31ed29ab108f44e77550e11fdccf757fa740b25c322c52629"
+    },
+    "verdict": "pass",
+    "review": {
+      "question panel": {
+        "capture": "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png",
+        "simplicity": "The waiting notice sits beside the answer panel without competing with its controls.",
+        "simplicity_verdict": "pass",
+        "visual": "The pre-send waiting state and retained answer are visible in the desktop capture.",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Refresh the passing receipt after the changed implementation inputs and focused regression checks."
+  }
+]
+```

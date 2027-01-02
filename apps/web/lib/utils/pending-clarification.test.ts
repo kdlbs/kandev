@@ -9,6 +9,7 @@ import {
   clarificationTurnIdForSession,
   findPendingClarification,
   findPendingClarificationGroup,
+  findSupersededPendingClarificationGroups,
   hasPendingPermissionRequest,
   hasPendingClarification,
   newestDurableTurnId,
@@ -228,6 +229,74 @@ describe("findPendingClarificationGroup", () => {
     expect(findPendingClarificationGroup([answered, pending]).map((item) => item.id)).toEqual([
       "pending",
     ]);
+  });
+});
+
+describe("findSupersededPendingClarificationGroups", () => {
+  it("returns only complete unanswered bundles from older turns, newest first", () => {
+    const older = message({
+      id: "older",
+      turn_id: "turn-old",
+      type: "clarification_request",
+      created_at: "2026-05-02T00:00:01Z",
+      metadata: { pending_id: "older", question_total: 1, status: "pending" },
+    });
+    const newerFirst = message({
+      id: "newer-first",
+      turn_id: "turn-mid",
+      type: "clarification_request",
+      created_at: "2026-05-02T00:00:02Z",
+      metadata: {
+        pending_id: "newer",
+        question_id: "q2",
+        question_index: 1,
+        question_total: 2,
+        status: "pending",
+      },
+    });
+    const newerSecond = message({
+      id: "newer-second",
+      turn_id: "turn-mid",
+      type: "clarification_request",
+      created_at: "2026-05-02T00:00:03Z",
+      metadata: {
+        pending_id: "newer",
+        question_id: "q1",
+        question_index: 0,
+        question_total: 2,
+        status: "pending",
+      },
+    });
+    const active = message({
+      id: "active",
+      turn_id: CURRENT_TURN_ID,
+      type: "clarification_request",
+      metadata: { pending_id: "active", question_total: 1, status: "pending" },
+    });
+    const incomplete = message({
+      id: "incomplete",
+      turn_id: "turn-incomplete",
+      type: "clarification_request",
+      metadata: { pending_id: "partial", question_total: 2, status: "pending" },
+    });
+
+    expect(
+      findSupersededPendingClarificationGroups(
+        [older, newerFirst, newerSecond, active, incomplete],
+        CURRENT_TURN_ID,
+      ).map((group) => group.map((item) => item.id)),
+    ).toEqual([["newer-second", "newer-first"], ["older"]]);
+  });
+
+  it("excludes terminal bundles and waits for turn authority", () => {
+    const answered = message({
+      id: "answered",
+      turn_id: "turn-old",
+      type: "clarification_request",
+      metadata: { pending_id: "terminal", question_total: 1, status: "answered" },
+    });
+    expect(findSupersededPendingClarificationGroups([answered], CURRENT_TURN_ID)).toEqual([]);
+    expect(findSupersededPendingClarificationGroups([answered], undefined)).toEqual([]);
   });
 });
 

@@ -54,6 +54,7 @@ import { useChatPanelState } from "./chat/use-chat-panel-state";
 import { ChatInputArea, useSubmitHandler, useChatPanelHandlers } from "./chat/chat-input-area";
 import { useDockviewStore, type TranscriptScrollTarget } from "@/lib/state/dockview-store";
 import { ClarificationPanelSection } from "./chat/clarification-panel-section";
+import { useStartedSupersededClarificationGroup } from "./chat/clarification-draft-context";
 import { useComposerAgentStartHint } from "./chat/use-composer-agent-start-hint";
 import { PanelSearchBar } from "@/components/search/panel-search-bar";
 import { SessionSearchHits } from "@/components/task/chat/session-search-hits";
@@ -1372,6 +1373,69 @@ function usePanelLaunchStatusSummary(statusTaskId: string | null, taskIdHint: st
   return { summaryTaskId, launchStatusSummary };
 }
 
+type PanelClarificationSectionProps = {
+  isArchived: boolean;
+  taskId: string | null;
+  sessionId: string | null;
+  currentTurnId: string | null | undefined;
+  allMessages: readonly Message[];
+  pendingClarification: Message | null | undefined;
+  pendingClarificationGroup: readonly Message[];
+  agentDisconnected: boolean;
+  onResolved: () => void;
+  panelRef: RefObject<HTMLDivElement | null>;
+  reservedSiblingRefs: readonly RefObject<HTMLElement | null>[];
+  reservedHeightPx: ReturnType<typeof transcriptReservation>;
+};
+
+function PanelClarificationSection({
+  isArchived,
+  taskId,
+  sessionId,
+  currentTurnId,
+  allMessages,
+  pendingClarification,
+  pendingClarificationGroup,
+  agentDisconnected,
+  onResolved,
+  panelRef,
+  reservedSiblingRefs,
+  reservedHeightPx,
+}: PanelClarificationSectionProps) {
+  const retainedGroup = useStartedSupersededClarificationGroup(
+    allMessages,
+    taskId,
+    sessionId,
+    currentTurnId,
+  );
+  const showingRetained = retainedGroup.length > 0;
+  const messages = showingRetained ? retainedGroup : pendingClarificationGroup;
+  const lateAnswer = useLateClarificationMessage(messages[0]);
+
+  if (isArchived) return null;
+
+  return (
+    <ClarificationPanelSection
+      pending={Boolean(pendingClarification) || showingRetained}
+      messages={messages}
+      agentDisconnected={showingRetained || agentDisconnected}
+      onResolved={onResolved}
+      onLateAnswer={lateAnswer.send}
+      lateAnswerState={lateAnswer.state}
+      mode={showingRetained ? "late" : "active"}
+      retainLateDraft={showingRetained}
+      retainedInPanel={showingRetained}
+      waitingQuestion={showingRetained && Boolean(pendingClarification)}
+      shortcutScopeRef={panelRef}
+      initialMaxHeightVh={50}
+      allocationRef={panelRef}
+      anchorRef={panelRef}
+      reservedSiblingRefs={reservedSiblingRefs}
+      reservedHeightPx={reservedHeightPx}
+    />
+  );
+}
+
 export const TaskChatPanel = memo(function TaskChatPanel(props: TaskChatPanelProps) {
   const sessionlessContent = useContext(SessionlessChatContentContext);
   const taskId = props.statusTaskId ?? props.taskId ?? sessionlessContent?.taskId;
@@ -1447,9 +1511,9 @@ function SessionChatPanel({
     agentMessageCount,
     pendingClarification,
     pendingClarificationGroup,
+    currentTurnId,
   } = panelState;
   const taskLaunchError = statusSummaryTaskError(launchStatusSummary);
-  const lateAnswer = useLateClarificationMessage(pendingClarificationGroup?.[0]);
   const launchErrorOwned = Boolean(taskLaunchError);
   const showAgentStartHint = useComposerAgentStartHint(
     resolvedSessionId,
@@ -2087,22 +2151,20 @@ function SessionChatPanel({
               <SessionSearchOverlay search={search} agentLabel={agentLabel} agentName={agentName} />
             </PanelBody>
             <ComposerFooterAllocation>
-              {!isArchived && (
-                <ClarificationPanelSection
-                  pending={Boolean(pendingClarification)}
-                  messages={pendingClarificationGroup}
-                  agentDisconnected={session?.pending_action === null}
-                  onResolved={handleClarificationResolved}
-                  onLateAnswer={lateAnswer.send}
-                  lateAnswerState={lateAnswer.state}
-                  shortcutScopeRef={panelRef}
-                  initialMaxHeightVh={50}
-                  allocationRef={panelRef}
-                  anchorRef={panelRef}
-                  reservedSiblingRefs={clarificationReservations}
-                  reservedHeightPx={transcriptReservation(dockedComposerLayout)}
-                />
-              )}
+              <PanelClarificationSection
+                isArchived={isArchived}
+                taskId={taskId}
+                sessionId={resolvedSessionId}
+                currentTurnId={currentTurnId}
+                allMessages={allMessages}
+                pendingClarification={pendingClarification}
+                pendingClarificationGroup={pendingClarificationGroup}
+                agentDisconnected={session?.pending_action === null}
+                onResolved={handleClarificationResolved}
+                panelRef={panelRef}
+                reservedSiblingRefs={clarificationReservations}
+                reservedHeightPx={transcriptReservation(dockedComposerLayout)}
+              />
               <div ref={chatFooterRef} className="shrink-0">
                 <ChatFooter
                   isArchived={isArchived}

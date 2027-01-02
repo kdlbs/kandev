@@ -102,6 +102,22 @@ without entering their answers again.
   change shall preserve the same draft and question position. Answer retention
   shall not reset unrelated task panels or their pending focus state.
 
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.8:** When a newer turn
+  supersedes a question in which the user has started an answer, the task chat
+  question panel shall stay open with the same choices, text, attachments, and
+  position. It shall say that the agent has moved on and that the response will
+  be sent as a new message.
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.9:** Sending from that panel
+  shall use late-answer delivery. Closing it shall send nothing. Until a reload,
+  the question's transcript entry shall reopen with the unsent answers.
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.10:** When the agent asks
+  another question while that panel is open, the panel shall stay in place and
+  say that another question is waiting. The new question shall open after the
+  user sends or closes the first one.
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.11:** The retained panel
+  shall not block the chat composer, workflow progress, or the agent. A
+  superseded question without a started answer shall leave the panel as before.
+
 ### REQ-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-003: Answer keys follow the chat submit setting
 
 **Intent:** The chat submit setting names the key that sends. A question form in
@@ -142,5 +158,4 @@ shown key that does not send.
   explicit rejection action.
 - Preserving unsubmitted answers across reloads, browser tabs, devices, or
   backend installations.
-- Extending historical late-answer admission, Quick Chat, or Inbox draft
-  retention beyond their existing contracts.
+- Extending Quick Chat or Inbox draft retention beyond their existing contracts.

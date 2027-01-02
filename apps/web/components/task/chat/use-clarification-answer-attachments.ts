@@ -237,6 +237,18 @@ function bundleKeyFor(
   return `${taskId ?? ""}::${sessionId ?? ""}::${pendingId}`;
 }
 
+/** Whether a clarification has staged attachments, including an upload in flight. */
+export function hasAnswerAttachmentDraft(
+  taskId: string | null,
+  sessionId: string | null,
+  pendingId: string | null,
+): boolean {
+  const key = bundleKeyFor(taskId, sessionId, pendingId);
+  if (!key) return false;
+  const store = storesByBundle.get(key);
+  return Boolean(store && countFiles(store.files) > 0);
+}
+
 function findFile(files: AnswerAttachmentFiles, questionId: string, fileId: string) {
   return files[questionId]?.find((file) => file.id === fileId);
 }

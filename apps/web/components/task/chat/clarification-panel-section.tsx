@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type Ref, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type Ref,
+  type RefObject,
+} from "react";
 import { IconChevronDown, IconChevronUp, IconMessageQuestion } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { useTranslation } from "react-i18next";
@@ -49,6 +57,10 @@ type ClarificationPanelSectionProps = {
   lateAnswerState?: LateClarificationState;
   clarificationGroup?: ClarificationGroupApi;
   mode?: "active" | "late";
+  retainLateDraft?: boolean;
+  retainedInPanel?: boolean;
+  waitingQuestion?: boolean;
+  onLateDismiss?: () => void;
 };
 function pendingIdFromMessages(messages: readonly Message[] | null | undefined): string | null {
   const first = messages?.[0];
@@ -70,6 +82,81 @@ function useCollapsedForBundle(pendingId: string | null) {
     }
   }, [pendingId]);
   return [collapsed, setCollapsed] as const;
+}
+
+function useClarificationPanelSizing({
+  initialMaxHeightVh,
+  allocationRef,
+  anchorRef,
+  reservedSiblingRefs,
+  reservedHeightPx,
+  isPhone,
+  sizingState,
+  disclosure,
+}: {
+  initialMaxHeightVh: number;
+  allocationRef?: RefObject<HTMLElement | null>;
+  anchorRef?: RefObject<HTMLElement | null>;
+  reservedSiblingRefs: readonly RefObject<HTMLElement | null>[];
+  reservedHeightPx: ClarificationReservation;
+  isPhone: boolean;
+  sizingState: ReturnType<typeof useClarificationResizeState>;
+  disclosure: ReturnType<typeof useComposerDisclosureContext>;
+}) {
+  const hostAllocationRef = disclosure?.clarificationAllocationRef;
+  const effectiveReservedHeight = hostAllocationRef
+    ? (disclosure.clarificationReservedHeightPx ?? reservedHeightPx)
+    : reservedHeightPx;
+  return useResizableClarificationOverlay({
+    initialMaxHeightVh,
+    allocationRef: hostAllocationRef ?? allocationRef,
+    anchorRef,
+    reservedSiblingRefs,
+    reservedHeightPx: effectiveReservedHeight,
+    isPhone,
+    sizingState,
+  });
+}
+
+function hasFooterScrollFallback(
+  disclosure: ReturnType<typeof useComposerDisclosureContext>,
+  maxHostHeight: number | null,
+): boolean {
+  return Boolean(disclosure) && maxHostHeight !== null && maxHostHeight < MIN_PANEL_HEIGHT;
+}
+
+function clarificationContainerStyle({
+  compact,
+  minHeight,
+  maxHeight,
+  disclosure,
+  height,
+  footerScrollFallback,
+}: {
+  compact: boolean;
+  minHeight: number;
+  maxHeight: number;
+  disclosure: ReturnType<typeof useComposerDisclosureContext>;
+  height: number | null;
+  footerScrollFallback: boolean;
+}): CSSProperties | undefined {
+  if (compact) return undefined;
+  return {
+    minHeight: `${minHeight}px`,
+    ...(footerScrollFallback ? {} : { maxHeight: `${maxHeight}px` }),
+    // Threads owns the outer vertical scroll boundary in its bounded footer.
+    overscrollBehaviorY: disclosure ? "auto" : undefined,
+    ...(height !== null && !footerScrollFallback ? { height } : {}),
+  };
+}
+
+function clarificationDismissHandler(
+  mode: "active" | "late" | undefined,
+  onLateDismiss: (() => void) | undefined,
+  onCollapse: (() => void) | undefined,
+): () => void {
+  if (mode === "late") return onLateDismiss ?? onCollapse ?? (() => {});
+  return onCollapse!;
 }
 
 /**
@@ -94,6 +181,10 @@ export function ClarificationPanelSection({
   lateAnswerState,
   clarificationGroup,
   mode,
+  retainLateDraft = false,
+  retainedInPanel = false,
+  waitingQuestion = false,
+  onLateDismiss,
 }: ClarificationPanelSectionProps) {
   const { t } = useTranslation();
   const disclosure = useComposerDisclosureContext();
@@ -113,16 +204,15 @@ export function ClarificationPanelSection({
     toggleHeight,
     resetAllHeights,
     resizeHandleProps,
-  } = useResizableClarificationOverlay({
+  } = useClarificationPanelSizing({
     initialMaxHeightVh,
-    allocationRef: disclosure?.clarificationAllocationRef ?? allocationRef,
+    allocationRef,
     anchorRef,
     reservedSiblingRefs,
-    reservedHeightPx: disclosure?.clarificationAllocationRef
-      ? (disclosure.clarificationReservedHeightPx ?? reservedHeightPx)
-      : reservedHeightPx,
+    reservedHeightPx,
     isPhone: isMobile,
     sizingState,
+    disclosure,
   });
 
   // A newly opened clarification starts expanded and auto-sized. Collapsing
@@ -152,12 +242,16 @@ export function ClarificationPanelSection({
       sizeExpanded={expanded}
       onToggleSize={toggleHeight}
       messages={messages}
-      onCollapse={() => setCollapsed(true)}
+      onCollapse={mode === "late" ? undefined : () => setCollapsed(true)}
       onOutcome={onOutcome}
       onLateAnswer={onLateAnswer}
       lateAnswerState={lateAnswerState}
       clarificationGroup={clarificationGroup}
       mode={mode}
+      retainLateDraft={retainLateDraft}
+      retainedInPanel={retainedInPanel}
+      waitingQuestion={waitingQuestion}
+      onLateDismiss={onLateDismiss}
       onResolved={onResolved}
       onToggleCollapse={() => setCollapsed((current) => !current)}
       questionCount={questionCount}
@@ -181,12 +275,16 @@ type ClarificationPanelContentProps = {
   canExpand: boolean;
   sizeExpanded: boolean;
   messages: readonly Message[] | null | undefined;
-  onCollapse: () => void;
+  onCollapse?: () => void;
+  onLateDismiss?: () => void;
   onOutcome?: (outcome: ClarificationOutcome) => void;
   onLateAnswer?: (snapshot: LateClarificationSnapshot) => Promise<MessageAdmissionOutcome>;
   lateAnswerState?: LateClarificationState;
   clarificationGroup?: ClarificationGroupApi;
   mode?: "active" | "late";
+  retainLateDraft: boolean;
+  retainedInPanel: boolean;
+  waitingQuestion: boolean;
   onResolved: () => void;
   onToggleCollapse: () => void;
   onToggleSize: () => void;
@@ -277,6 +375,10 @@ function ClarificationPanelContent({
   lateAnswerState,
   clarificationGroup,
   mode,
+  retainLateDraft,
+  retainedInPanel,
+  waitingQuestion,
+  onLateDismiss,
   onResolved,
   onToggleCollapse,
   onToggleSize,
@@ -285,17 +387,15 @@ function ClarificationPanelContent({
   shortcutScopeRef,
 }: ClarificationPanelContentProps) {
   const compact = collapsed || questionCount === 0;
-  const footerScrollFallback =
-    Boolean(disclosure) && maxHostHeight !== null && maxHostHeight < MIN_PANEL_HEIGHT;
-  const containerStyle = compact
-    ? undefined
-    : {
-        minHeight: `${minHeight}px`,
-        ...(footerScrollFallback ? {} : { maxHeight: `${maxHeight}px` }),
-        // Threads owns the outer vertical scroll boundary in its bounded footer.
-        overscrollBehaviorY: disclosure ? ("auto" as const) : undefined,
-        ...(height !== null && !footerScrollFallback ? { height } : {}),
-      };
+  const footerScrollFallback = hasFooterScrollFallback(disclosure, maxHostHeight);
+  const containerStyle = clarificationContainerStyle({
+    compact,
+    minHeight,
+    maxHeight,
+    disclosure,
+    height,
+    footerScrollFallback,
+  });
 
   return (
     <div className="relative flex-shrink-0 border-t border-sky-400/30 bg-card">
@@ -330,11 +430,14 @@ function ClarificationPanelContent({
             lateAnswerState={lateAnswerState}
             clarificationGroup={clarificationGroup}
             mode={mode}
+            retainLateDraft={retainLateDraft}
+            retainedInPanel={retainedInPanel}
+            waitingQuestion={waitingQuestion}
             shortcutScopeRef={shortcutScopeRef}
             keyboardShortcutsEnabled={!collapsed}
             previewsEnabled={!collapsed}
             agentDisconnected={agentDisconnected}
-            onDismiss={onCollapse}
+            onDismiss={clarificationDismissHandler(mode, onLateDismiss, onCollapse)}
             onCollapse={onCollapse}
             onToggleSize={onToggleSize}
             sizeExpanded={sizeExpanded}

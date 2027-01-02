@@ -196,7 +196,7 @@ Multi-question bundles still require their existing explicit final action.
 
 Only active pending-question forms gain navigation retention. Historical
 late-answer forms retain their existing host-owned admission state and mode
-isolation. Quick Chat and Inbox do not gain a new cache owner through this change.
+isolation, except for a [superseded question with a started answer](#superseded-question-with-a-started-answer). Quick Chat and Inbox do not gain a new cache owner through this change.
 
 #### Settlement and recovery
 
@@ -231,6 +231,33 @@ Component tests cover identity, lifecycle, store replacement, offscreen auth
 changes, settlement, and responsive remounts. Chromium and Pixel 5 tests use
 real client task navigation, then submit the restored bundle exactly once.
 A full page navigation cannot substitute for client navigation in these tests.
+
+### Superseded question with a started answer
+
+This section implements criteria 002.8 through 002.11.
+
+`findPendingClarification` keeps its meaning: it returns only an active question.
+A proposed selector beside it returns the newest superseded, unanswered bundle
+that still has a started answer in the draft cache. A started answer has a
+selected option, nonblank text, an annotation, or an attachment. `TaskChatPanel`
+passes that bundle to `ClarificationPanelSection` ahead of a newer active bundle.
+Composer state, queue admission, and workflow state continue to use only the
+active question.
+
+The panel keeps its bundle key, so the mounted form keeps its state, size, and
+attachments. The form changes to its existing late actions, **Close** and
+**Send as new message**, and shows `theAgentHasMovedOn` above the question. When
+an active bundle is waiting, a second line says so. Sending calls the existing
+late-answer admission. An active question keeps its queue barrier, so a late
+answer sent in that state is queued and reported as queued.
+
+Successful admission retires the draft. Close marks the draft as dismissed from
+the panel but keeps its content. The transcript form for the same bundle reads
+that content as its initial answers. While the panel holds a bundle, its
+transcript entry does not offer a second form.
+
+An accepted, rejected, or cancelled bundle is terminal and is never retained.
+Retention stays in browser memory under the existing eight-entry limit.
 
 ### Answer keys
 
