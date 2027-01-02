@@ -262,6 +262,38 @@ Assert that no runtime call of any kind happened, because the reuse path starts 
       "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "S2",
+    "resolution": "Correct the earlier S2/S3 observations so each receipt matches its check command.",
+    "command": "(cd apps/backend && go test ./internal/orchestrator -run 'TestColdResumeAdmission|TestPreparedSession' -count=1)",
+    "revision": "Current checkout at 10aa084f4d98ad2ee562c0f7b8d1dfc99f88a777 with the Task 02 actor fix.",
+    "digest": "5e6fe2ce4dcead98d4f6a4864ebb4d82725b3ed5a7a39a0fc6d8d516a3c8ee9b",
+    "observed": "The attributed-user and authentication-disabled synthetic identity cases passed, each starting once under the expected identity.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa/task-02-orchestrator.log"
+    ],
+    "verdict": "pass",
+    "attempt": 4,
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa/task-02-orchestrator.log": "9d5ebc8484350cc889f047227516bda54c08eb662f746ab860be9161c8ddaa04"
+    }
+  },
+  {
+    "id": "S3",
+    "resolution": "Correct the earlier S2/S3 observations so each receipt matches its check command.",
+    "command": "(cd apps/backend && go test ./internal/orchestrator/executor -run 'TestResumeSessionWithOptionsRequires' -count=1)",
+    "revision": "Current checkout at 10aa084f4d98ad2ee562c0f7b8d1dfc99f88a777 with the Task 02 actor fix.",
+    "digest": "5e6fe2ce4dcead98d4f6a4864ebb4d82725b3ed5a7a39a0fc6d8d516a3c8ee9b",
+    "observed": "A real identity without a user ID was rejected with ErrExecutorActorUnavailable before LaunchAgent.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa/task-02-executor.log"
+    ],
+    "verdict": "pass",
+    "attempt": 3,
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa/task-02-executor.log": "f6091764c141beb8dcfd73b409b86052743bacae5abbecc960ae058d100c709a"
+    }
   }
 ]
 ```

@@ -10,7 +10,14 @@ import {
   writeAnswerDraft,
 } from "@/lib/clarification/answer-draft-cache";
 import type { LateClarificationSnapshot } from "@/lib/clarification/late-clarification-message";
-import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
+import {
+  sessionId as toSessionId,
+  taskId as toTaskId,
+  type Message,
+  type TaskSessionState,
+  type Turn,
+} from "@/lib/types/http";
+import { clarificationTurnIdForSession } from "@/lib/utils/pending-clarification";
 import {
   clarificationDraftBundleKey,
   ClarificationDraftProvider,
@@ -102,6 +109,8 @@ const taskId = "task-retained";
 const sessionId = "session-retained";
 const pendingId = "pending-old";
 const draftKey = clarificationDraftBundleKey(sessionId, pendingId);
+const TEST_TIMESTAMP = "2027-01-01T10:00:00Z";
+const RETAINED_BUNDLE_TEST_ID = "retained-bundle";
 
 function message(overrides: Partial<Message>): Message {
   return {
@@ -111,7 +120,7 @@ function message(overrides: Partial<Message>): Message {
     author_type: "agent",
     content: "Question",
     type: "clarification_request",
-    created_at: "2027-01-01T10:00:00Z",
+    created_at: TEST_TIMESTAMP,
     turn_id: "turn-old",
     metadata: {
       pending_id: pendingId,
@@ -130,18 +139,28 @@ function message(overrides: Partial<Message>): Message {
   };
 }
 
-function Selection({ messages }: { messages: readonly Message[] }) {
+function Selection({
+  messages,
+  currentTurnId = CURRENT_TURN_ID,
+  hasActiveQuestion = false,
+}: {
+  messages: readonly Message[];
+  currentTurnId?: string | null;
+  hasActiveQuestion?: boolean;
+}) {
   const { group: retained } = useStartedClarificationGroup(
     messages,
     taskId,
     sessionId,
-    CURRENT_TURN_ID,
-    false,
+    currentTurnId,
+    hasActiveQuestion,
   );
   const visible = useIsRetainedClarificationPanelVisible(draftKey);
   return (
     <>
-      <output data-testid="retained-bundle">{retained.map((item) => item.id).join(",")}</output>
+      <output data-testid={RETAINED_BUNDLE_TEST_ID}>
+        {retained.map((item) => item.id).join(",")}
+      </output>
       <output data-testid="retained-visible">{String(visible)}</output>
     </>
   );
@@ -202,7 +221,7 @@ it("selects a started superseded bundle and keeps it out of the transcript while
     </Root>,
   );
 
-  expect(screen.getByTestId("retained-bundle").textContent).toBe("");
+  expect(screen.getByTestId(RETAINED_BUNDLE_TEST_ID).textContent).toBe("");
   const identity = answerDraftIdentity(taskId, draftKey);
   act(() => {
     writeAnswerDraft(draftOwner, identity, answerDraftGeneration(draftOwner), {
@@ -211,7 +230,7 @@ it("selects a started superseded bundle and keeps it out of the transcript while
       answers: [],
     });
   });
-  expect(screen.getByTestId("retained-bundle").textContent).toBe("message-old");
+  expect(screen.getByTestId(RETAINED_BUNDLE_TEST_ID).textContent).toBe("message-old");
 
   let releasePanel = () => {};
   act(() => {
@@ -222,13 +241,23 @@ it("selects a started superseded bundle and keeps it out of the transcript while
   act(() => {
     dismissAnswerDraftPanel(draftOwner, identity, answerDraftGeneration(draftOwner));
   });
-  expect(screen.getByTestId("retained-bundle").textContent).toBe("");
+  expect(screen.getByTestId(RETAINED_BUNDLE_TEST_ID).textContent).toBe("");
   act(() => releasePanel());
   expect(screen.getByTestId("retained-visible").textContent).toBe("false");
 });
 
 const FIRST_TEXT = "Keep the old header";
 const LATER_TEXT = "Keep the old header until March";
+const STARTING_TEXT = "Half written while the session restarts";
+
+const oldTurn: Turn = {
+  id: "turn-old",
+  session_id: toSessionId(sessionId),
+  task_id: toTaskId(taskId),
+  started_at: TEST_TIMESTAMP,
+  created_at: TEST_TIMESTAMP,
+  updated_at: TEST_TIMESTAMP,
+};
 
 function question(pending: string, turn: string, index: number, total: number): Message {
   const questionId = `${pending}-${index}`;
@@ -260,7 +289,7 @@ function PanelHost({
 }: {
   messages: readonly Message[];
   active: readonly Message[];
-  turn: string;
+  turn: string | null | undefined;
   onLateAnswer: (snapshot: LateClarificationSnapshot) => Promise<"sent" | "queued">;
 }) {
   const { group, superseded: showing } = useStartedClarificationGroup(
@@ -397,6 +426,69 @@ describe("retained answer panel", () => {
       ),
     );
     expect(onLateAnswer).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("started answer session state changes", () => {
+  let pending = "";
+  let run = 0;
+  const onLateAnswer = vi.fn<() => Promise<"sent" | "queued">>();
+  const input = () => screen.getByTestId<HTMLInputElement>("clarification-input");
+
+  beforeEach(() => {
+    clearAnswerDrafts(draftOwner);
+    run += 1;
+    pending = `pending-session-state-${run}`;
+    onLateAnswer.mockReset().mockResolvedValue("queued");
+  });
+
+  it.each([
+    "RUNNING",
+    "WAITING_FOR_INPUT",
+    "STARTING",
+    "IDLE",
+    "FAILED",
+    "COMPLETED",
+    "CANCELLED",
+  ] satisfies TaskSessionState[])(
+    "keeps a started answer and its focused input when the session is %s",
+    (state) => {
+      const old = [question(pending, "turn-old", 0, 1)];
+      const panel = (sessionState: TaskSessionState, active: readonly Message[]) => (
+        <Root>
+          <PanelHost
+            messages={old}
+            active={active}
+            turn={clarificationTurnIdForSession(sessionState, [oldTurn])}
+            onLateAnswer={onLateAnswer}
+          />
+        </Root>
+      );
+      const view = render(panel("WAITING_FOR_INPUT", old));
+      const field = input();
+      field.focus();
+      fireEvent.change(field, { target: { value: STARTING_TEXT } });
+
+      view.rerender(panel(state, []));
+
+      expect(input()).toBe(field);
+      expect(field.value).toBe(STARTING_TEXT);
+      expect(document.activeElement).toBe(field);
+      if (clarificationTurnIdForSession(state, [oldTurn]) === null) {
+        expect(screen.getByTestId("clarification-late-submit")).toBeTruthy();
+      }
+    },
+  );
+
+  it("keeps an unstarted question out of the panel when no turn is eligible", () => {
+    const old = [question(pending, "turn-old", 0, 1)];
+    render(
+      <Root>
+        <Selection messages={old} currentTurnId={null} />
+      </Root>,
+    );
+
+    expect(screen.getByTestId(RETAINED_BUNDLE_TEST_ID).textContent).toBe("");
   });
 });
 

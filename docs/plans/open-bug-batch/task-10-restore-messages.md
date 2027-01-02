@@ -772,6 +772,78 @@ Runs after order 09. Do not run it beside order 07, which edits the same questio
         "visual_verdict": "pass"
       }
     }
+  },
+  {
+    "id": "restart-answer",
+    "resolution": "Reran the desktop and phone restart-answer specs on the corrected candidate and attached their logs.",
+    "command": "(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project chromium tests/chat/clarification-restart-answer.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project mobile-chrome tests/chat/mobile-clarification-restart-answer.spec.ts)",
+    "revision": "Current checkout at 10aa084f4d98ad2ee562c0f7b8d1dfc99f88a777 with the clarification UI fix.",
+    "digest": "9092f79fbcad4997d29bf37c29e30713f1d3ae66652cc928e5b41d8176334a46",
+    "observed": "Both restart-answer specs passed: desktop and phone each delivered one answer during delayed resume and also exercised the recovery-required answer path.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa/task-10-restart-answer-desktop.log",
+      "docs/plans/open-bug-batch/evidence/qa/task-10-restart-answer-phone.log"
+    ],
+    "review": {
+      "desktop/answered": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/clarification-resume-desktop.png",
+        "simplicity": "The Inbox question and answer choices are clear and directly actionable.",
+        "simplicity_verdict": "pass",
+        "visual": "The desktop Inbox shows the question and its response options.",
+        "visual_verdict": "pass"
+      },
+      "phone/answered": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/clarification-resume-phone.png",
+        "simplicity": "The Inbox question and answer choices remain easy to scan.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone Inbox shows the question and response options without clipping.",
+        "visual_verdict": "pass"
+      }
+    },
+    "verdict": "pass",
+    "attempt": 7,
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa/clarification-resume-desktop.png": "c9674310a79a57bc791bd23188201bd26c0b7e08a195ad1da93f8b0a7ea36e87",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-resume-phone.png": "91fd7fc6e69cfe2ad4df5ff27abd0eff3d8e96f5833f81581d7576ff5fdb0f15",
+      "docs/plans/open-bug-batch/evidence/qa/task-10-restart-answer-desktop.log": "474bee7e9a2bb0e125f93b99bda0f27d65a600827e610466839ad3e248b9602f",
+      "docs/plans/open-bug-batch/evidence/qa/task-10-restart-answer-phone.log": "e3472716316e6d5690eec5f45f53bb1e5766ed46f1615063cd3719d545d6a731"
+    }
+  },
+  {
+    "id": "recovery-required",
+    "resolution": "Replaced the unit-only observation with fresh desktop and phone restart-spec results, including the phone retry target and overflow assertions.",
+    "command": "(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project chromium tests/chat/clarification-restart-answer.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project mobile-chrome tests/chat/mobile-clarification-restart-answer.spec.ts)",
+    "revision": "Current checkout at 10aa084f4d98ad2ee562c0f7b8d1dfc99f88a777 with the clarification UI fix.",
+    "digest": "9092f79fbcad4997d29bf37c29e30713f1d3ae66652cc928e5b41d8176334a46",
+    "observed": "Both desktop and phone recovery-required paths passed. The answer stayed pending with one retryable recovery message; the phone Retry target was at least 44 px and the document had no horizontal overflow.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa/task-10-restart-answer-desktop.log",
+      "docs/plans/open-bug-batch/evidence/qa/task-10-restart-answer-phone.log"
+    ],
+    "review": {
+      "desktop/recovery-required": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-expanded-desktop.png",
+        "simplicity": "The saved answer and recovery action are grouped in one notice.",
+        "simplicity_verdict": "pass",
+        "visual": "The desktop recovery notice, saved answer and Retry action are visible.",
+        "visual_verdict": "pass"
+      },
+      "phone/recovery-required": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-expanded-phone.png",
+        "simplicity": "The saved answer and recovery action remain clear on the phone.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone recovery notice and Retry action remain visible with the selected answer.",
+        "visual_verdict": "pass"
+      }
+    },
+    "verdict": "pass",
+    "attempt": 7,
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-expanded-desktop.png": "967d4d6e07c1b908ae611d0826be7f952d57defd2a469fda0e30524a970eb712",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-expanded-phone.png": "e99c90795fd0f58abad74bed58b9a6634005ee19ca9bdd62c77a84dcb3739771",
+      "docs/plans/open-bug-batch/evidence/qa/task-10-restart-answer-desktop.log": "474bee7e9a2bb0e125f93b99bda0f27d65a600827e610466839ad3e248b9602f",
+      "docs/plans/open-bug-batch/evidence/qa/task-10-restart-answer-phone.log": "e3472716316e6d5690eec5f45f53bb1e5766ed46f1615063cd3719d545d6a731"
+    }
   }
 ]
 ```

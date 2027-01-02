@@ -1,6 +1,6 @@
 ---
 created: 2027-01-01
-status: draft
+status: implemented
 requirements:
   - REQ-AUTH-ROLES-AND-SCOPES-003
   - REQ-EXECUTORS-OWNERSHIP-004

@@ -89,7 +89,7 @@ They cover criteria 002.8 through 002.10. The notice is above the question, **Cl
       "setup": "A two-question form with one choice and unfinished text",
       "action": "Another task sends a message that starts a new turn, then the user finishes and sends",
       "expected": "The panel keeps both answers and shows the notice. One user message contains the answers",
-      "check": "(cd apps/web && pnpm e2e:run --host --shards 1 tests/chat/clarification-retained-answer.spec.ts tests/chat/mobile-clarification-retained-answer.spec.ts)",
+      "check": "(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project chromium tests/chat/clarification-retained-answer.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project mobile-chrome tests/chat/mobile-clarification-retained-answer.spec.ts)",
       "surfaces": [
         "desktop task chat",
         "phone task chat"
@@ -107,7 +107,7 @@ They cover criteria 002.8 through 002.10. The notice is above the question, **Cl
       "setup": "A retained panel with text and an attachment, and a superseded question without an answer",
       "action": "Close the first, reopen it from the transcript, and view the second",
       "expected": "Nothing is sent, the answers return, and the unanswered question has no panel. The composer stays usable",
-      "check": "(cd apps/web && pnpm exec vitest run lib/utils/pending-clarification.test.ts components/task/chat/clarification-panel-section.test.tsx components/task/chat/clarification-retained-answer.test.tsx)\n(cd apps/web && pnpm e2e:run --host --shards 1 tests/chat/clarification-retained-answer.spec.ts tests/chat/mobile-clarification-retained-answer.spec.ts)",
+      "check": "(cd apps/web && pnpm exec vitest run lib/utils/pending-clarification.test.ts components/task/chat/clarification-panel-section.test.tsx components/task/chat/clarification-retained-answer.test.tsx)\n(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project chromium tests/chat/clarification-retained-answer.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project mobile-chrome tests/chat/mobile-clarification-retained-answer.spec.ts)",
       "surfaces": [
         "question panel",
         "transcript"
@@ -122,7 +122,7 @@ They cover criteria 002.8 through 002.10. The notice is above the question, **Cl
       "setup": "A retained panel while the agent asks a new question",
       "action": "Send the first answer",
       "expected": "The waiting line is visible before sending, the answer is queued, and the new question opens empty",
-      "check": "(cd apps/web && pnpm exec vitest run lib/utils/pending-clarification.test.ts components/task/chat/clarification-panel-section.test.tsx components/task/chat/clarification-retained-answer.test.tsx)\n(cd apps/web && pnpm e2e:run --host --shards 1 tests/chat/clarification-retained-answer.spec.ts tests/chat/mobile-clarification-retained-answer.spec.ts)",
+      "check": "(cd apps/web && pnpm exec vitest run lib/utils/pending-clarification.test.ts components/task/chat/clarification-panel-section.test.tsx components/task/chat/clarification-retained-answer.test.tsx)\n(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project chromium tests/chat/clarification-retained-answer.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project mobile-chrome tests/chat/mobile-clarification-retained-answer.spec.ts)",
       "surfaces": [
         "question panel"
       ]
@@ -902,6 +902,110 @@ The existing late-answer flow, the draft cache, and the clarification browser te
         "visual": "The question panel shows the moved-on notice and current controls without overlap.",
         "visual_verdict": "pass"
       }
+    }
+  },
+  {
+    "id": "S1",
+    "resolution": "The selector now retains started drafts when session state reports no turn; reran desktop and phone journeys on the corrected candidate.",
+    "command": "(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project chromium tests/chat/clarification-retained-answer.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project mobile-chrome tests/chat/mobile-clarification-retained-answer.spec.ts)",
+    "revision": "Current checkout at 10aa084f4d98ad2ee562c0f7b8d1dfc99f88a777 plus the started-answer session-state fix.",
+    "digest": "b91a2e563b428d99bc79d0f4216a75b92bb362d175f6dce251815637bdf436e7",
+    "observed": "The managed Chromium and mobile Chrome retained-answer journeys passed after the started form was preserved across session state changes.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa/task-07-retained-session-states-desktop.log",
+      "docs/plans/open-bug-batch/evidence/qa/task-07-retained-session-states-phone.log"
+    ],
+    "review": {
+      "desktop task chat": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-desktop.png",
+        "simplicity": "The question, retained answer and current turn state share one clear panel.",
+        "simplicity_verdict": "pass",
+        "visual": "The retained answer and later question fit without clipping.",
+        "visual_verdict": "pass"
+      },
+      "phone task chat": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-phone.png",
+        "simplicity": "The question and retained answer stay grouped in the compact panel.",
+        "simplicity_verdict": "pass",
+        "visual": "The answer, next question and composer remain visible in the phone viewport.",
+        "visual_verdict": "pass"
+      }
+    },
+    "verdict": "pass",
+    "attempt": 8,
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-desktop.png": "965dc98c6c7180579b0055233c6c44761767f866c0db862478d220429d3edcb2",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-phone.png": "0d1b94306f407488a6814dc0192e59dd9d6036d12e3ee11bfab7271a477fa37e",
+      "docs/plans/open-bug-batch/evidence/qa/task-07-retained-session-states-desktop.log": "74fa45177aefb85420d74162ba0f4f7170092234c6d30723c66b006901c9960e",
+      "docs/plans/open-bug-batch/evidence/qa/task-07-retained-session-states-phone.log": "b277036da1578012d0f71835cd5da72a339202cd938b0c2e95226155317fd63e"
+    }
+  },
+  {
+    "id": "S2",
+    "resolution": "Added seven-state focus retention and null-turn unanswered-question coverage, then reran both browser journeys.",
+    "command": "(cd apps/web && pnpm exec vitest run lib/utils/pending-clarification.test.ts components/task/chat/clarification-panel-section.test.tsx components/task/chat/clarification-retained-answer.test.tsx)\n(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project chromium tests/chat/clarification-retained-answer.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project mobile-chrome tests/chat/mobile-clarification-retained-answer.spec.ts)",
+    "revision": "Current checkout at 10aa084f4d98ad2ee562c0f7b8d1dfc99f88a777 plus the started-answer session-state fix and regression tests.",
+    "digest": "b91a2e563b428d99bc79d0f4216a75b92bb362d175f6dce251815637bdf436e7",
+    "observed": "All 85 component tests passed, including attachment retention and the unanswered question remaining out of the panel; desktop and phone transcript journeys passed.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa/task-07-retained-session-states-unit.log",
+      "docs/plans/open-bug-batch/evidence/qa/task-07-retained-session-states-desktop.log",
+      "docs/plans/open-bug-batch/evidence/qa/task-07-retained-session-states-phone.log"
+    ],
+    "review": {
+      "question panel": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-desktop.png",
+        "simplicity": "The active question is easy to identify alongside the retained answer.",
+        "simplicity_verdict": "pass",
+        "visual": "The question panel shows the moved-on notice and current controls without overlap.",
+        "visual_verdict": "pass"
+      },
+      "transcript": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-phone.png",
+        "simplicity": "The transcript and reopened question remain easy to distinguish.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone transcript keeps the prior answer visible without horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    },
+    "verdict": "pass",
+    "attempt": 8,
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-desktop.png": "20b5859d0de99a7ae503f5b03227747be88e1384e30103ad8ddb4030bba6ca18",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-phone.png": "7828bf8bc3412b8be31534e7a597bbbcb4e6fa4caa5ff87c4105e3646f4f8e07",
+      "docs/plans/open-bug-batch/evidence/qa/task-07-retained-session-states-desktop.log": "74fa45177aefb85420d74162ba0f4f7170092234c6d30723c66b006901c9960e",
+      "docs/plans/open-bug-batch/evidence/qa/task-07-retained-session-states-phone.log": "b277036da1578012d0f71835cd5da72a339202cd938b0c2e95226155317fd63e",
+      "docs/plans/open-bug-batch/evidence/qa/task-07-retained-session-states-unit.log": "e6fd2912fe15a73399d9d308207a13703ea9b408a8dab2730a373ef9aa7b25f8"
+    }
+  },
+  {
+    "id": "S3",
+    "resolution": "Reran the focused component suite and both browser journeys after the session-state selector correction.",
+    "command": "(cd apps/web && pnpm exec vitest run lib/utils/pending-clarification.test.ts components/task/chat/clarification-panel-section.test.tsx components/task/chat/clarification-retained-answer.test.tsx)\n(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project chromium tests/chat/clarification-retained-answer.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project mobile-chrome tests/chat/mobile-clarification-retained-answer.spec.ts)",
+    "revision": "Current checkout at 10aa084f4d98ad2ee562c0f7b8d1dfc99f88a777 plus the started-answer session-state fix and regression tests.",
+    "digest": "b91a2e563b428d99bc79d0f4216a75b92bb362d175f6dce251815637bdf436e7",
+    "observed": "All 85 component tests passed; the waiting question remains empty after the retained answer is sent, and desktop and phone journeys passed.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa/task-07-retained-session-states-unit.log",
+      "docs/plans/open-bug-batch/evidence/qa/task-07-retained-session-states-desktop.log",
+      "docs/plans/open-bug-batch/evidence/qa/task-07-retained-session-states-phone.log"
+    ],
+    "review": {
+      "question panel": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-moved-on-desktop.png",
+        "simplicity": "The active question is easy to identify alongside the retained answer.",
+        "simplicity_verdict": "pass",
+        "visual": "The question panel shows the moved-on notice and current controls without overlap.",
+        "visual_verdict": "pass"
+      }
+    },
+    "verdict": "pass",
+    "attempt": 8,
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-moved-on-desktop.png": "4fa045e06b1db3c02bc88ca350c940ced8861abe42ae72d1e7cf9322ccec2866",
+      "docs/plans/open-bug-batch/evidence/qa/task-07-retained-session-states-desktop.log": "74fa45177aefb85420d74162ba0f4f7170092234c6d30723c66b006901c9960e",
+      "docs/plans/open-bug-batch/evidence/qa/task-07-retained-session-states-phone.log": "b277036da1578012d0f71835cd5da72a339202cd938b0c2e95226155317fd63e",
+      "docs/plans/open-bug-batch/evidence/qa/task-07-retained-session-states-unit.log": "e6fd2912fe15a73399d9d308207a13703ea9b408a8dab2730a373ef9aa7b25f8"
     }
   }
 ]

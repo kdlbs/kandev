@@ -571,8 +571,8 @@ function startedGroupCandidates(
   currentTurnId: string | null | undefined,
   hasActiveQuestion: boolean,
 ): Message[][] {
-  if (!currentTurnId) return [];
-  return hasActiveQuestion
+  if (currentTurnId === undefined) return [];
+  return hasActiveQuestion && currentTurnId !== null
     ? findSupersededPendingClarificationGroups(messages, currentTurnId)
     : findPendingClarificationGroups(messages);
 }

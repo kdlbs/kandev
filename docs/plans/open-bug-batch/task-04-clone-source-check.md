@@ -134,7 +134,9 @@ Independent of the other orders. Run Go test builds one at a time on a memory-li
 
 ## Inputs
 
-The runner switch compatibility check and the existing `ErrNoCloneURL` launch tests.
+Create-time folder-only and mixed-source rejection, the worktree folder exemption,
+the launch-time folder remedy, runner-switch compatibility, and the existing
+`ErrNoCloneURL` launch tests.
 
 ## Results
 
@@ -352,6 +354,56 @@ The runner switch compatibility check and the existing `ErrNoCloneURL` launch te
       "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "S1",
+    "resolution": "Refresh all Task 04 scenarios after promoting the linked Remote Docker design and clarifying folder refusal.",
+    "command": "(cd apps/backend && go test -gcflags='-c=3' ./internal/task/service -run 'CloneSource|SwitchTaskRunner|RemoteDockerRejectsWorkspaceFolders|WorktreeAllowsWorkspaceFolders' -count=1)\n(cd apps/backend && go test ./internal/task/handlers -run 'CreationRejection|PreAllocationServiceFailure' -count=1)",
+    "revision": "Current checkout at 10aa084f4d98ad2ee562c0f7b8d1dfc99f88a777 with the updated Remote Docker source rules.",
+    "digest": "63f3987746d08a989aa823b6ca26529af938291905c18cbff87cb90fa35411c7",
+    "observed": "Task service and handler checks passed; remote_docker folder-only and mixed requests were refused before task insertion with the cause and remedy.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa/task-04-service.log",
+      "docs/plans/open-bug-batch/evidence/qa/task-04-handlers.log"
+    ],
+    "verdict": "pass",
+    "attempt": 6,
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa/task-04-handlers.log": "cd45c0bebdc95d934ae9bfc784a70e3c7d4c3e5506a92eee950fb1c929056432",
+      "docs/plans/open-bug-batch/evidence/qa/task-04-service.log": "7c5cca0bcafdd9ec9dc0ca80e573096e2e25c758bba1eb4a4e388b6c4f6165a7"
+    }
+  },
+  {
+    "id": "S2",
+    "resolution": "Refresh all Task 04 scenarios after promoting the linked Remote Docker design and clarifying folder refusal.",
+    "command": "(cd apps/backend && go test -gcflags='-c=3' ./internal/task/service -run 'CloneSource|SwitchTaskRunner|RemoteDockerRejectsWorkspaceFolders|WorktreeAllowsWorkspaceFolders' -count=1)",
+    "revision": "Current checkout at 10aa084f4d98ad2ee562c0f7b8d1dfc99f88a777 with the updated Remote Docker source rules.",
+    "digest": "63f3987746d08a989aa823b6ca26529af938291905c18cbff87cb90fa35411c7",
+    "observed": "Remote-backed, Local Docker and reused-workspace creation remained allowed; a worktree folder-only request was allowed and inconclusive origin lookup stayed non-blocking.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa/task-04-service.log"
+    ],
+    "verdict": "pass",
+    "attempt": 5,
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa/task-04-service.log": "7c5cca0bcafdd9ec9dc0ca80e573096e2e25c758bba1eb4a4e388b6c4f6165a7"
+    }
+  },
+  {
+    "id": "S3",
+    "resolution": "Refresh all Task 04 scenarios after promoting the linked Remote Docker design and clarifying folder refusal.",
+    "command": "(cd apps/backend && go test ./internal/orchestrator/executor -run 'NoCloneURL|ApplyRepositoryConfig|ValidateWorkspaceFoldersForExecutor' -count=1)",
+    "revision": "Current checkout at 10aa084f4d98ad2ee562c0f7b8d1dfc99f88a777 with the updated Remote Docker source rules.",
+    "digest": "63f3987746d08a989aa823b6ca26529af938291905c18cbff87cb90fa35411c7",
+    "observed": "Launch validation rejected unsupported workspace folders with a remedy and preserved the local-only clone failure before provisioning.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa/task-04-executor.log"
+    ],
+    "verdict": "pass",
+    "attempt": 6,
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa/task-04-executor.log": "8a44f4d18238d0db7b830f4b08a7097f67fd5c760a5fddb68e6fb917ca3615cb"
+    }
   }
 ]
 ```

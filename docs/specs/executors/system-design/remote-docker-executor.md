@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: executors
 requirements:
   - REQ-EXECUTORS-REMOTE-DOCKER-001
@@ -282,6 +282,14 @@ is not adequate when the daemon is a network hop away.
 `remote_docker` already reports `RequiresCloneURL() == true`. Source validation
 rejects arbitrary folders for this executor type. A local Git repository needs a
 cloneable origin.
+
+When task creation names a `remote_docker` executor, any workspace folder in
+`WorkspaceSources` is refused before the task is inserted, including a
+folder-only request. This create-time check does not apply when the request
+does not name an executor or reuses an existing workspace. Other non-host
+executors keep their folder check at launch. Both checks explain that folders
+are unsupported and recommend removing them or choosing the worktree or local
+executor.
 
 Task creation checks this after repository selection and before inserting the
 task. The check applies when the request names an executor whose runtime reports
