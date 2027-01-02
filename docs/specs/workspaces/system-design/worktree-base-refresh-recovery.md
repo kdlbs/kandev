@@ -148,7 +148,8 @@ decision. First-start refresh inherits it through `pullBaseBranchWithPolicy`.
 
 If the probe fails or returns other output, retain the pull route. Caller
 cancellation stops preparation and reports the sync step as failed. An
-uncertain probe never selects a base.
+uncertain probe retains the existing pull and fallback policy; it does not
+select a base through the bare-repository path.
 
 This route applies to a source repository with a `.git` entry. Kandev rejects a
 standalone `git clone --bare` directory before base refresh, and this design

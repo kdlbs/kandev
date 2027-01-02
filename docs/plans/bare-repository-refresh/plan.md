@@ -3,9 +3,11 @@ created: 2027-01-02
 status: implemented
 requirements:
   - REQ-WORKSPACES-WORKTREE-BASE-REFRESH-001
+  - REQ-WORKSPACES-WORKTREE-BASE-REFRESH-002
 system_design:
   - ../../specs/workspaces/system-design/worktree-base-refresh.md
   - ../../specs/workspaces/system-design/worktree-base-refresh-recovery.md
+  - ../../specs/workspaces/system-design/worktree-first-start-refresh.md
 legacy_specs: []
 ---
 
@@ -82,7 +84,7 @@ New file: `apps/backend/internal/worktree/manager_bare_repository_test.go`.
 | --- | --- |
 | .36 | `TestBareRepositoryRefreshUsesFetchedBase` |
 | .36, .5, .35 | `TestBareRepositoryRefreshKeepsDivergencePolicy` |
-| .36 | `TestBareRepositoryFirstStartRefreshUsesFetchedBase` |
+| .36, 002.1 | `TestBareRepositoryFirstStartRefreshUsesFetchedBase` |
 | .36, .10 | `TestBareRepositoryProbeFailureKeepsPullPolicy`, `TestBareRepositoryRefreshCancellationDoesNotCreateWorktree` |
 | .37 | `TestBareRepositoryRefreshUsesFetchedBase` checks the setting and log |
 | .37, .14 | `TestRefreshDiagnosticClassification` gains one case |
@@ -96,7 +98,7 @@ do not change.
 
 ## Verification results
 
-The focused backend checks, race detector, changed-file Go lint, format check, document validation, spec lint, and `git diff --check` passed. The test-first failures and their resolutions are recorded in Task 01 Results. Linux was the local platform; macOS and Windows remain CI coverage.
+Focused backend checks with `-tags fts5`, race-detector checks, changed-file Go lint, an explicit `gofmt` check, document validation, spec lint, and `git diff --check` passed. Task 01 Results contain a portable verification summary. Linux was the local platform; macOS and Windows remain CI coverage.
 
 ## Risks
 
