@@ -218,6 +218,14 @@ declare function Tabs(props: {
 }): React.ReactElement;
 /** Renders safe formatted Markdown. Raw HTML and images are disabled, and only http/https links are clickable. */
 declare function Markdown(props: { content: string; emptyText?: string }): React.ReactElement;
+/** Picks a local .csv, .json, .txt, or .md file in the browser after a user click. Max 256 KiB; never uploads to the server. */
+declare function FilePicker(props: {
+  label: string;
+  accept?: readonly (".csv" | ".json" | ".txt" | ".md")[];
+  disabled?: boolean;
+  onFile: (file: { readonly name: string; readonly text: string; readonly size: number }) => void;
+  onError?: (message: string) => void;
+}): React.ReactElement;
 declare function EmptyState(props: { title: string; description?: string }): React.ReactElement;
 declare function ListItem(props: { children?: React.ReactNode }): React.ReactElement;
 declare function Stack(props: { children?: React.ReactNode }): React.ReactElement;

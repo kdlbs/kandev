@@ -508,5 +508,8 @@
   "chatCardSendError": "Não foi possível enviar a mensagem. Tente novamente.",
   "chatCardDownloadTypeNotAllowed": "Apenas ficheiros de texto, CSV ou JSON podem ser transferidos.",
   "chatCardDownloadTooLarge": "Este ficheiro é demasiado grande para transferir (máx. 1 MB).",
-  "chatCardDownloadInvalidContent": "Não foi possível transferir este ficheiro. O conteúdo tem de ser texto."
+  "chatCardDownloadInvalidContent": "Não foi possível transferir este ficheiro. O conteúdo tem de ser texto.",
+  "chatCardImportTypeNotAllowed": "Apenas ficheiros CSV, JSON, TXT ou MD podem ser importados.",
+  "chatCardImportTooLarge": "Este ficheiro é demasiado grande para importar (máx. 256 KB).",
+  "chatCardImportReadError": "Não foi possível ler este ficheiro. Tente outro ficheiro de texto."
 }

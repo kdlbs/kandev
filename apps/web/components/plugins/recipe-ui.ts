@@ -1,5 +1,6 @@
 import { Chart } from "./recipe-chart";
 import { Table, Tabs } from "./recipe-data-views";
+import { FilePicker } from "./recipe-file-picker";
 import { Markdown } from "./recipe-markdown";
 import { RecipeStatusFrame } from "./recipe-status-frame";
 import { TasksFrame } from "./recipe-tasks-frame";
@@ -33,6 +34,7 @@ export const RECIPE_CONTROLS_UI = {
   Chart,
   Checkbox,
   EmptyState,
+  FilePicker,
   Form,
   Input,
   ListItem,
