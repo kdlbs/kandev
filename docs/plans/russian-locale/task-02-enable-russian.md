@@ -651,6 +651,181 @@ The final selector and server changes depend on a complete translation.
     },
     "verdict": "pass",
     "observed": "Both catalog commands passed. Public pages and developer instructions reflect the same languages and checks."
+  },
+  {
+    "id": "register-ru",
+    "attempt": 2,
+    "revision": "467d3dcf187b4bc632ecc1d8efa5d3a192f61342 with count and limit copy changes",
+    "digest": "495fc1872920a23ff366695bbc173704eb0905940d2699cb9434e5816ff7843c",
+    "evidence": [
+      "docs/plans/russian-locale/evidence/recheck.md"
+    ],
+    "sha256": {
+      "docs/plans/russian-locale/evidence/recheck.md": "08472617d03f5e57ab5ef833d0cf27c00aee96d254495f3112ec4ef0aba70db6"
+    },
+    "verdict": "pass",
+    "observed": "Russian browser and cookie negotiation, lazy dates, latest selection, plugin fallback and unsupported languages passed.",
+    "resolution": "Reran preference and locale selection tests with the updated common and workflow catalogs."
+  },
+  {
+    "id": "count-matrix",
+    "attempt": 2,
+    "revision": "467d3dcf187b4bc632ecc1d8efa5d3a192f61342 with count and limit copy changes",
+    "digest": "495fc1872920a23ff366695bbc173704eb0905940d2699cb9434e5816ff7843c",
+    "evidence": [
+      "docs/plans/russian-locale/evidence/recheck.md"
+    ],
+    "sha256": {
+      "docs/plans/russian-locale/evidence/recheck.md": "08472617d03f5e57ab5ef833d0cf27c00aee96d254495f3112ec4ef0aba70db6"
+    },
+    "verdict": "pass",
+    "observed": "The active verb agrees at 1, 2, 5, 11, 21 and 101. All 14,150 web plural lookups used Russian. Go counts and invalid map tests passed.",
+    "resolution": "Corrected the active subagent verb in the many form and checked the plural families again."
+  },
+  {
+    "id": "server-copy",
+    "attempt": 2,
+    "revision": "467d3dcf187b4bc632ecc1d8efa5d3a192f61342 with count and limit copy changes",
+    "digest": "495fc1872920a23ff366695bbc173704eb0905940d2699cb9434e5816ff7843c",
+    "evidence": [
+      "docs/plans/russian-locale/evidence/recheck.md"
+    ],
+    "sha256": {
+      "docs/plans/russian-locale/evidence/recheck.md": "08472617d03f5e57ab5ef833d0cf27c00aee96d254495f3112ec4ef0aba70db6"
+    },
+    "verdict": "pass",
+    "observed": "The 503, shares, sidebar and OS-locale notice tests passed. User-supplied strings and individual notifications were preserved.",
+    "resolution": "Reran the six Go packages to check the server and browser surfaces together."
+  },
+  {
+    "id": "switch-and-restore",
+    "attempt": 3,
+    "revision": "467d3dcf187b4bc632ecc1d8efa5d3a192f61342 with count and limit copy changes",
+    "digest": "495fc1872920a23ff366695bbc173704eb0905940d2699cb9434e5816ff7843c",
+    "evidence": [
+      "docs/plans/russian-locale/evidence/recheck.md"
+    ],
+    "sha256": {
+      "docs/plans/russian-locale/evidence/recheck.md": "08472617d03f5e57ab5ef833d0cf27c00aee96d254495f3112ec4ef0aba70db6",
+      "apps/web/.pr-assets/pr-6606/recheck/desktop-selected.png": "56e15ecafd7832f0ecd1982bc5f54e7ee848922bb3a3366e5ba263a97196a5b1",
+      "apps/web/.pr-assets/pr-6606/recheck/desktop-board.png": "aaf1fe9a3581506efd51066e3bc054639e57c5485c6712872faad40f8850418d",
+      "apps/web/.pr-assets/pr-6606/recheck/phone-selected.png": "3f3704dce994e541e26dfe19ff417e8437cc0dc5ff3124189c814830b3fd0a05",
+      "apps/web/.pr-assets/pr-6606/recheck/phone-board.png": "e9af1d4b1694cc490d8e24da5e4b6277e2f5804a87dd4cd2ba55f9addf8ddc43"
+    },
+    "verdict": "pass",
+    "observed": "The selector, reload, board, sidebar and task data checks passed. Both workflow controls remained usable on desktop and phone at limits 1, 2, 5 and 20.",
+    "review": {
+      "desktop/selected": {
+        "capture": "apps/web/.pr-assets/pr-6606/recheck/desktop-selected.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Selection takes effect with the keyboard without a save step.",
+        "visual_verdict": "pass",
+        "visual": "The focused selector and its Russian label and help fit the column."
+      },
+      "desktop/board": {
+        "capture": "apps/web/.pr-assets/pr-6606/recheck/desktop-board.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The task is still reachable from the board and sidebar.",
+        "visual_verdict": "pass",
+        "visual": "Both surfaces show the original mixed-language title. The custom step remains visible."
+      },
+      "phone/selected": {
+        "capture": "apps/web/.pr-assets/pr-6606/recheck/phone-selected.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A single tap selects the language and the 44 px hit target remains active.",
+        "visual_verdict": "pass",
+        "visual": "The breadcrumb uses its existing ellipsis. The language label, value and wrapped help fit the panel."
+      },
+      "phone/board": {
+        "capture": "apps/web/.pr-assets/pr-6606/recheck/phone-board.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One task remains reachable in the selected step.",
+        "visual_verdict": "pass",
+        "visual": "The compact header truncates long names as designed. The task title and action menu fit the card."
+      }
+    },
+    "resolution": "Put the repeat unit before the limit and checked both recipients while exercising the new catalogs."
+  },
+  {
+    "id": "boot-and-recovery",
+    "attempt": 3,
+    "revision": "467d3dcf187b4bc632ecc1d8efa5d3a192f61342 with count and limit copy changes",
+    "digest": "495fc1872920a23ff366695bbc173704eb0905940d2699cb9434e5816ff7843c",
+    "evidence": [
+      "docs/plans/russian-locale/evidence/recheck.md"
+    ],
+    "sha256": {
+      "docs/plans/russian-locale/evidence/recheck.md": "08472617d03f5e57ab5ef833d0cf27c00aee96d254495f3112ec4ef0aba70db6",
+      "apps/web/.pr-assets/pr-6606/recheck/desktop-fallback.png": "b45fd2d81a2f8dede434a29f00e88e09f5e920b7a640bd4db19d4c11ddb57189",
+      "apps/web/.pr-assets/pr-6606/recheck/phone-recovered.png": "3f3704dce994e541e26dfe19ff417e8437cc0dc5ff3124189c814830b3fd0a05"
+    },
+    "verdict": "pass",
+    "observed": "The shell and first label agreed. A failed Russian import fell back to English without losing the preference. Reload recovered Russian.",
+    "review": {
+      "desktop/fallback": {
+        "capture": "apps/web/.pr-assets/pr-6606/recheck/desktop-fallback.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The user can still choose a language after the download fails.",
+        "visual_verdict": "pass",
+        "visual": "The English field and help render with Русский selected. No raw keys appear."
+      },
+      "phone/recovered": {
+        "capture": "apps/web/.pr-assets/pr-6606/recheck/phone-recovered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reload restores Russian without requiring another choice.",
+        "visual_verdict": "pass",
+        "visual": "The dark panel shows the complete label, value and help without horizontal overflow."
+      }
+    },
+    "resolution": "Repeated cold load and failed import checks on both screen sizes with the latest bundle."
+  },
+  {
+    "id": "live-startup",
+    "attempt": 3,
+    "revision": "467d3dcf187b4bc632ecc1d8efa5d3a192f61342 with count and limit copy changes",
+    "digest": "495fc1872920a23ff366695bbc173704eb0905940d2699cb9434e5816ff7843c",
+    "evidence": [
+      "docs/plans/russian-locale/evidence/recheck.md"
+    ],
+    "sha256": {
+      "docs/plans/russian-locale/evidence/recheck.md": "08472617d03f5e57ab5ef833d0cf27c00aee96d254495f3112ec4ef0aba70db6",
+      "apps/web/.pr-assets/pr-6606/recheck/desktop-poll.png": "c71e4cfcd296de482f0692d74e918c5370023af13ae5d90d51c958249d4f1a2c",
+      "apps/web/.pr-assets/pr-6606/recheck/phone-dialog.png": "43f734928398134d9da2e608f61f3e1838ca33943df1d768f8c63d48bbd49e79"
+    },
+    "verdict": "pass",
+    "observed": "Both viewports showed the correct live units. The phone dialog reached 22 / 25 сообщений and scrolled through the timing history.",
+    "review": {
+      "desktop/poll": {
+        "capture": "apps/web/.pr-assets/pr-6606/recheck/desktop-poll.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Progress stays above a separate scrolling timing history.",
+        "visual_verdict": "pass",
+        "visual": "The current count and elapsed durations agree with their units. The timing columns remain separate."
+      },
+      "phone/dialog": {
+        "capture": "apps/web/.pr-assets/pr-6606/recheck/phone-dialog.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The last timing row is reachable without closing the dialog.",
+        "visual_verdict": "pass",
+        "visual": "The close button, progress and 22 / 25 сообщений fit. Long timing labels wrap."
+      }
+    },
+    "resolution": "Checked the refreshed startup captures and the phone restart dialog after the catalog edits."
+  },
+  {
+    "id": "complete-catalogs",
+    "attempt": 2,
+    "revision": "467d3dcf187b4bc632ecc1d8efa5d3a192f61342 with count and limit copy changes",
+    "digest": "495fc1872920a23ff366695bbc173704eb0905940d2699cb9434e5816ff7843c",
+    "evidence": [
+      "docs/plans/russian-locale/evidence/recheck.md"
+    ],
+    "sha256": {
+      "docs/plans/russian-locale/evidence/recheck.md": "08472617d03f5e57ab5ef833d0cf27c00aee96d254495f3112ec4ef0aba70db6"
+    },
+    "verdict": "pass",
+    "observed": "Both catalog commands passed. Public pages and developer instructions reflect the same languages and checks.",
+    "resolution": "Rechecked catalog structure, parity and documentation after the label changes."
   }
 ]
 ```

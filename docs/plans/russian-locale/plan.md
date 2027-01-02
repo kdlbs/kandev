@@ -57,6 +57,7 @@ Text can wrap without adding horizontal scrolling or another action.
 
 ## Verification results
 
-Catalog checks, 303 web tests, 33 focused Go tests and nine browser cases passed.
-See [translation checks](evidence/catalogs.md) and the
-[activation results](evidence/activation.md).
+The [catalog checks](evidence/catalogs.md), 315 web tests, 33 focused Go
+tests and nine [browser cases](evidence/activation.md) passed. Two
+[additional checks](evidence/recheck.md) covered the workflow controls
+on desktop and phone.

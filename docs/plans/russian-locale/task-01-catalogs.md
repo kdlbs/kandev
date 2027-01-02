@@ -167,6 +167,8 @@ Compare actions with their callers. Check both Run now buttons, the
 secret deletion warning, Docker images, Kubernetes retention and issue
 limits. Inspect `task:executorHintLocal` and `tasks:unarchivedBranchesMissing`
 at 1 and 21 with a list of that length.
+Read the early-stop row with limits of 1, 2, 5 and 20 and both recipients.
+Check the active subagent label at 1, 2, 5, 11, 21 and 101.
 
 ## Results
 
@@ -184,6 +186,21 @@ at 1 and 21 with a list of that length.
     ],
     "sha256": {
       "docs/plans/russian-locale/evidence/catalogs.md": "dbcde917da98b6abfc5e4b768bd7de4b814cd675c8c295ec2f2ea6f40eb16d33"
+    }
+  },
+  {
+    "id": "translation-batches",
+    "attempt": 2,
+    "revision": "467d3dcf187b4bc632ecc1d8efa5d3a192f61342 with count and limit copy changes",
+    "digest": "a042c3b06dc5bd2b5723a0cbe435cd8d17f0bb0f25668ce3c5e7a736de6639a7",
+    "verdict": "pass",
+    "observed": "The early-stop row identifies the unit at every permitted limit. Active subagents agree at singular, few and many endings. The catalogs remain complete.",
+    "resolution": "Checked the control as a whole and adjusted the active verb after review.",
+    "evidence": [
+      "docs/plans/russian-locale/evidence/control-copy.md"
+    ],
+    "sha256": {
+      "docs/plans/russian-locale/evidence/control-copy.md": "0569cf41ddb6f2bacc6b6dd7c52d29c3b13ed5909f225ed1633144d85ad8ba4b"
     }
   }
 ]

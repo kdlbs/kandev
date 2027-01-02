@@ -2,7 +2,7 @@
   "aboutContextCompactionCount": "Как оценивается число сжатий контекста",
   "activeSubagents_one": "Работает {{count}} субагент",
   "activeSubagents_few": "Работают {{count}} субагента",
-  "activeSubagents_many": "Работает {{count}} субагентов",
+  "activeSubagents_many": "Работают {{count}} субагентов",
   "activeSubagents_other": "Работают {{count}} субагента",
   "activeTasks": "Активные задачи",
   "aDirectLocalExecutorProfileIsRequired": "Чтобы создать и использовать пустой репозиторий, нужен профиль прямого локального запуска.",
