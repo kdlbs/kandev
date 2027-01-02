@@ -213,11 +213,7 @@ func (a *OmpACP) InferenceConfig() *InferenceConfig {
 // "anthropic/claude-sonnet". OMP reads every provider's key from the same
 // environment, so the provider must qualify the credential binding.
 func (a *OmpACP) ModelProvider(model string) string {
-	provider, _, found := strings.Cut(model, "/")
-	if !found {
-		return ""
-	}
-	return strings.ToLower(strings.TrimSpace(provider))
+	return modelProviderFromSelector(model)
 }
 
 func (a *OmpACP) BillingType() usage.BillingType { return defaultBillingType() }

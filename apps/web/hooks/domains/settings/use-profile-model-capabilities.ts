@@ -87,6 +87,8 @@ export function useProfileModelCapabilities(
     capabilities,
     copilotFusionTiers:
       discovery.discoveryState === "ready" ? capability?.copilot_fusion_tiers : undefined,
+    overriddenEnvKey:
+      discovery.discoveryState === "ready" ? capability?.overridden_env_key : undefined,
     discoveryState: discovery.discoveryState,
     configOptions: modelOptions.configOptions,
     configStatus: modelOptions.configStatus,

@@ -5,7 +5,7 @@ requirements:
   - REQ-AGENTS-DYNAMIC-CIRCUIT-HEALTH-001
   - REQ-AGENTS-DYNAMIC-CIRCUIT-HEALTH-002
 created: 2026-10-31
-updated: 2026-12-26
+updated: 2027-01-01
 owners:
   - cfl
 ---
@@ -46,7 +46,15 @@ providers receive different resource keys. Fixed admission, dynamic candidate
 selection, and the captured execution key derive it from the same descriptor.
 The field is omitted when empty, so harnesses without the capability, and
 models without a provider segment, keep their existing keys. Retained
-executions keep the key they captured at launch.
+executions keep the key they captured at launch. OMP and OpenCode declare this
+capability.
+
+A literal profile environment value that can select another credential cannot
+enter the fingerprint. Such a profile uses its own profile-scoped key. This set
+includes `XDG_DATA_HOME` and `OPENCODE_DB`, which relocate the OpenCode
+credential store. Two profiles that set the same literal path therefore do not
+share health. This is the conservative result: a limit can be rediscovered once
+per profile, but it cannot suspend an unrelated account.
 
 A pre-provider circuit refusal preserves queued prompt identity and recorded
 history. Unattempted sessions wait rather than fail. The existing admission sweep

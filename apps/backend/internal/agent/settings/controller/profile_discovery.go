@@ -100,6 +100,7 @@ func (c *Controller) probeProfileModels(
 	resp.Status = string(caps.Status)
 	resp.CheckedAt = caps.LastCheckedAt
 	resp.ContextRevision = result.ContextRevision
+	resp.OverriddenEnvKey = result.OverriddenEnvKey
 	resp.RuntimeInfo = caps.RuntimeInfo
 	resp.ReasonCode = profileProbeReasonCode(agentName, &profileContext, caps.Status, result.ReasonCode)
 	if caps.Error != "" {

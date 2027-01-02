@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"github.com/kandev/kandev/internal/agent/hostcli"
+	"strings"
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/managedruntime"
@@ -133,6 +134,14 @@ type ProviderQualifiedModelAgent interface {
 	// ModelProvider returns the normalized provider segment of model, or ""
 	// when the selector carries no provider segment.
 	ModelProvider(model string) string
+}
+
+func modelProviderFromSelector(model string) string {
+	provider, _, found := strings.Cut(model, "/")
+	if !found {
+		return ""
+	}
+	return strings.ToLower(strings.TrimSpace(provider))
 }
 
 // InferenceAgent is an optional capability marker for agents that support

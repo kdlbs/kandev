@@ -696,6 +696,7 @@ type CommandPreviewResponse struct {
 // Data now comes from the host utility capability cache populated by ACP probes.
 type DynamicModelsResponse struct {
 	CopilotFusionTiers []string            `json:"copilot_fusion_tiers,omitempty"`
+	OverriddenEnvKey   string              `json:"overridden_env_key,omitempty"`
 	AgentName          string              `json:"agent_name"`
 	RuntimeVariant     string              `json:"runtime_variant,omitempty"`
 	Status             string              `json:"status"` // "probing" | "ok" | "auth_required" | "not_installed" | "failed"
