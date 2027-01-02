@@ -392,7 +392,7 @@ The existing late-answer flow, the draft cache, and the clarification browser te
       "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log",
       "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log",
       "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png",
-      "apps/web/.pr-assets/clarification-retained-phone.png",
+      "apps/web/.pr-assets-history/run.yC38Rh7L/assets/clarification-retained-phone.png",
       "docs/plans/open-bug-batch/evidence/final-web-lint-refactor-unit.log"
     ],
     "sha256": {
@@ -401,7 +401,7 @@ The existing late-answer flow, the draft cache, and the clarification browser te
       "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log": "5c8594b053015a4796305df20e6694d43edca8e55b7298844c273392f1088823",
       "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-desktop.png": "483bf2ba357b586a5469fc8910ab02945359c1af9a8216eb67e5b0850a31953e",
       "docs/plans/open-bug-batch/evidence/final-web-lint-refactor-unit.log": "f00f37609a6566a31ed29ab108f44e77550e11fdccf757fa740b25c322c52629",
-      "apps/web/.pr-assets/clarification-retained-phone.png": "0ff695b5c3ba569870f6423d39ba12f22b793c413afefce23b016f0a42b63bc3"
+      "apps/web/.pr-assets-history/run.yC38Rh7L/assets/clarification-retained-phone.png": "0ff695b5c3ba569870f6423d39ba12f22b793c413afefce23b016f0a42b63bc3"
     },
     "verdict": "pass",
     "review": {
@@ -413,7 +413,7 @@ The existing late-answer flow, the draft cache, and the clarification browser te
         "visual_verdict": "pass"
       },
       "phone task chat": {
-        "capture": "apps/web/.pr-assets/clarification-retained-phone.png",
+        "capture": "apps/web/.pr-assets-history/run.yC38Rh7L/assets/clarification-retained-phone.png",
         "simplicity": "The question and retained answers remain grouped in the compact panel.",
         "simplicity_verdict": "pass",
         "visual": "The retained answer and notice fit the phone viewport with the composer available.",
@@ -433,7 +433,7 @@ The existing late-answer flow, the draft cache, and the clarification browser te
       "docs/plans/open-bug-batch/evidence/task-07-retained-question-desktop.log",
       "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log",
       "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-transcript-restored-desktop.png",
-      "apps/web/.pr-assets/clarification-transcript-restored-phone.png",
+      "apps/web/.pr-assets-history/run.yC38Rh7L/assets/clarification-transcript-restored-phone.png",
       "docs/plans/open-bug-batch/evidence/final-web-lint-refactor-unit.log"
     ],
     "sha256": {
@@ -442,7 +442,7 @@ The existing late-answer flow, the draft cache, and the clarification browser te
       "docs/plans/open-bug-batch/evidence/task-07-retained-question-phone.log": "5c8594b053015a4796305df20e6694d43edca8e55b7298844c273392f1088823",
       "apps/web/.pr-assets-history/run.5m2BQYGc/assets/clarification-retained-answer-keeps-a-started-clarification-answer-across-a-newer-turn--retained-answer-transcript-restored-desktop.png": "f2f330f0b2e4f9168e653712d1f6486d6786c10014fc59038988ccda1aa5fafe",
       "docs/plans/open-bug-batch/evidence/final-web-lint-refactor-unit.log": "f00f37609a6566a31ed29ab108f44e77550e11fdccf757fa740b25c322c52629",
-      "apps/web/.pr-assets/clarification-transcript-restored-phone.png": "a17297d57494d0e449e8417c3ef5b1ab579c30318ef61fd803318c519c71a677"
+      "apps/web/.pr-assets-history/run.yC38Rh7L/assets/clarification-transcript-restored-phone.png": "a17297d57494d0e449e8417c3ef5b1ab579c30318ef61fd803318c519c71a677"
     },
     "verdict": "pass",
     "review": {
@@ -454,7 +454,7 @@ The existing late-answer flow, the draft cache, and the clarification browser te
         "visual_verdict": "pass"
       },
       "transcript": {
-        "capture": "apps/web/.pr-assets/clarification-transcript-restored-phone.png",
+        "capture": "apps/web/.pr-assets-history/run.yC38Rh7L/assets/clarification-transcript-restored-phone.png",
         "simplicity": "The transcript and reopened question remain easy to distinguish.",
         "simplicity_verdict": "pass",
         "visual": "The phone transcript exposes the reopened answer without horizontal overflow.",
