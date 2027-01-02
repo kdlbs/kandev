@@ -11,13 +11,22 @@ const mocks = vi.hoisted(() => ({
   sessionPendingInput: { clarification: false, permission: false },
   pluginActions: undefined as unknown,
   taskActions: undefined as unknown,
+  workbenchEnabled: false,
 }));
 
 const MOBILE_TASK_REQUEST_QUESTION_TEST_ID = "mobile-task-request-question";
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (select: (state: unknown) => unknown) =>
-    select({ taskSessions: { items: { "session-1": { state: mocks.sessionState } } } }),
+    select({
+      taskSessions: { items: { "session-1": { state: mocks.sessionState } } },
+      features: { workbench: mocks.workbenchEnabled },
+    }),
+  useOptionalAppStore: (select: (state: unknown) => unknown) =>
+    select({
+      taskSessions: { items: { "session-1": { state: mocks.sessionState } } },
+      features: { workbench: mocks.workbenchEnabled },
+    }),
 }));
 vi.mock("@/hooks/use-task-pending-input", () => ({
   useTaskPendingInput: () => mocks.pendingInput,
@@ -88,6 +97,8 @@ afterEach(() => {
   mocks.compact = false;
   mocks.pluginActions = undefined;
   mocks.taskActions = undefined;
+  mocks.workbenchEnabled = false;
+  window.history.replaceState(null, "", "/");
 });
 
 function overflowTaskActions(): ReactElement | undefined {
@@ -341,5 +352,41 @@ describe("managed phone session actions", () => {
     render(<>{actions(vi.fn())}</>);
     expect(screen.getAllByTestId("conversation-usage-trigger")).toHaveLength(1);
     expect(screen.queryAllByTestId("share-task-button")).toHaveLength(share ? 1 : 0);
+  });
+});
+
+describe("mobile back to Home from card", () => {
+  it("labels the 44px back link Back to Home when workbench is on and from=card", () => {
+    mocks.workbenchEnabled = true;
+    window.history.replaceState(null, "", "/tasks/task-1?sessionId=session-1&from=card");
+    render(
+      <SessionMobileTopBar
+        taskId="task-1"
+        workspaceId="ws-1"
+        sessionId="session-1"
+        taskTitle="Card chat"
+        onTaskPickerClick={vi.fn()}
+        taskPickerOpen={false}
+      />,
+    );
+    const link = screen.getByRole("link", { name: "Back to Home" });
+    expect(link.className).toContain("phone-hit-area");
+  });
+
+  it("keeps the existing overview label when workbench is off", () => {
+    mocks.workbenchEnabled = false;
+    window.history.replaceState(null, "", "/tasks/task-1?sessionId=session-1&from=card");
+    render(
+      <SessionMobileTopBar
+        taskId="task-1"
+        workspaceId="ws-1"
+        sessionId="session-1"
+        taskTitle="Card chat"
+        onTaskPickerClick={vi.fn()}
+        taskPickerOpen={false}
+      />,
+    );
+    expect(screen.queryByRole("link", { name: "Back to Home" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Task overview" })).toBeTruthy();
   });
 });

@@ -195,6 +195,38 @@ describe("ChatCardPanel page menu", () => {
     expect(p.onSetPage).toHaveBeenCalledWith(false);
   });
 
+  it("separates Remove page from Remove with a divider when refresh items are absent", async () => {
+    render(<ChatCardPanel {...props(snap({ page: true }))} />);
+    const menu = await openMenu();
+    const children = Array.from(menu.children);
+    const removePageIndex = children.findIndex((el) => el.textContent === REMOVE_PAGE);
+    const removeIndex = children.findIndex((el) => el.textContent === REMOVE);
+    expect(removePageIndex).toBeGreaterThanOrEqual(0);
+    expect(removeIndex).toBe(removePageIndex + 2);
+    expect(children[removePageIndex + 1].getAttribute("role")).toBe("separator");
+  });
+
+  it("does not double the divider when refresh items already separate Remove page and Remove", async () => {
+    render(
+      <ChatCardPanel
+        {...props(
+          snap({
+            page: true,
+            refresh: {
+              everyMinutes: 15,
+              nextAt: "2027-01-02T12:00:00Z",
+              running: false,
+              paused: false,
+            },
+          }),
+        )}
+      />,
+    );
+    const menu = await openMenu();
+    const separators = menu.querySelectorAll('[role="separator"]');
+    expect(separators).toHaveLength(2);
+  });
+
   it("disables page menu actions while offline", async () => {
     render(<ChatCardPanel {...props(snap({ phase: "offline", page: false }))} />);
     await openMenu();
@@ -294,7 +326,7 @@ describe("ChatCardPanel Open chat", () => {
     render(<ChatCardPanel {...p} />);
     await openMenu();
     const openChat = screen.getByRole("menuitem", { name: "Open chat" });
-    expect(openChat.getAttribute("href")).toBe("/t/task-9?sessionId=sess-3");
+    expect(openChat.getAttribute("href")).toBe("/t/task-9?from=card&sessionId=sess-3");
   });
 
   it("hides Open chat when originTaskId is absent", async () => {
@@ -355,7 +387,7 @@ describe("ChatCardPanel failed fallback Open chat", () => {
     );
     expect(screen.getByRole("button", { name: "Try again" })).not.toBeNull();
     expect(screen.getByRole("link", { name: "Open chat" }).getAttribute("href")).toBe(
-      "/t/task-9?sessionId=sess-3",
+      "/t/task-9?from=card&sessionId=sess-3",
     );
   });
 
