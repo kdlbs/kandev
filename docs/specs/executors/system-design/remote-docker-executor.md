@@ -281,8 +281,20 @@ is not adequate when the daemon is a network hop away.
 
 `remote_docker` already reports `RequiresCloneURL() == true`. Source validation
 rejects arbitrary folders for this executor type. A local Git repository needs a
-cloneable origin. Task creation does not yet reject one without it, so the task
-fails while its prepare script runs
+cloneable origin.
+
+Task creation checks this after repository selection and before inserting the
+task. The check applies when the request names an executor whose runtime reports
+`RequiresCloneURL() == true`. It uses the runner switch's candidate order:
+recorded remote URL, provider-derived URL, then the checkout's `origin`. It
+covers every selected repository. Tasks that reuse a parent or group workspace
+are exempt because they do not clone. `local_docker` is exempt because it can
+clone from a mounted host checkout.
+
+An exhausted candidate list refuses creation. A failed or timed-out lookup does
+not; launch performs the authoritative check. Launch also covers executors chosen
+after creation. Both refusals name the missing remote and the two remedies: add an
+`origin` remote or choose a local executor
 ([kdlbs/kandev#3778](https://github.com/kdlbs/kandev/issues/3778)).
 
 ## Multi-repository tasks

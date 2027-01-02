@@ -264,7 +264,7 @@ var (
 	ErrExecutionNotFound         = errors.New("execution not found")
 	ErrSessionDeletionInProgress = errors.New("session deletion in progress")
 	ErrExecutionAlreadyRunning   = errors.New("execution already running")
-	ErrNoCloneURL                = errors.New("repository has no clone URL: provider owner and name are required")
+	ErrNoCloneURL                = errors.New("repository has no cloneable remote; add an origin remote or choose a local executor")
 	ErrTaskArchived              = errors.New("task is archived")
 	// ErrTaskCleanupActive is the lifecycle admission sentinel for a durable cleanup conflict.
 	ErrTaskCleanupActive   = lifecycle.ErrTaskCleanupActive
