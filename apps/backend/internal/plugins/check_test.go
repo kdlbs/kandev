@@ -186,6 +186,7 @@ func TestRecipeRowPacksActionOnlyRowsFromStart(t *testing.T) {
 const assert = require("node:assert/strict");
 const Button = function Button() {};
 const Action = function Action() {};
+const ConfirmButton = function ConfirmButton() {};
 const Badge = function Badge() {};
 const React = {
   createElement(type, props, ...children) {
@@ -204,13 +205,15 @@ const React = {
 const moduleSrc = %q;
 const rowSrc = moduleSrc.match(/const isActionRow[\s\S]*?const Row = [^\n]+/)?.[0];
 assert.ok(rowSrc, "Row helper not found in generated module");
-const run = new Function("React", "Button", "Action", rowSrc + "\nreturn { Row };");
-const { Row } = run(React, Button, Action);
+const run = new Function("React", "Button", "Action", "ConfirmButton", rowSrc + "\nreturn { Row };");
+const { Row } = run(React, Button, Action, ConfirmButton);
 const b = () => React.createElement(Button, null, "B");
 const a = () => React.createElement(Action, { label: "A" });
+const c = () => React.createElement(ConfirmButton, { label: "Reset", title: "Reset?", onConfirm() {} });
 const badge = () => React.createElement(Badge, null, "1");
 assert.ok(Row({ children: [b(), b(), b()] }).props.className.includes("justify-start"));
 assert.ok(Row({ children: [b(), false, null, a()] }).props.className.includes("justify-start"));
+assert.ok(Row({ children: [c(), b()] }).props.className.includes("justify-start"));
 assert.ok(Row({ children: [a(), a()] }).props.className.includes("justify-start"));
 assert.ok(Row({ children: ["Total", b()] }).props.className.includes("justify-between"));
 assert.ok(Row({ children: [badge(), a()] }).props.className.includes("justify-between"));
@@ -237,7 +240,7 @@ func TestRecipeCheckBindsMarkdown(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("Check = %+v, want OK", result)
 	}
-	if !strings.Contains(string(result.Module), "EmptyState, ListItem, Chart, Table, Tabs, Markdown } = host.ui;") {
+	if !strings.Contains(string(result.Module), "EmptyState, ListItem, Chart, Table, Tabs, Markdown, Switch, ConfirmButton } = host.ui;") {
 		t.Fatalf("module missing Markdown in host.ui destructuring:\n%s", string(result.Module))
 	}
 }
