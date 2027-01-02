@@ -70,7 +70,7 @@ func (e *CardUndoWouldRemoveError) Error() string {
 	return "undo would remove the first Home card"
 }
 
-// CardRemoveRequest asks to take one card off Home. Undo can bring it back once.
+// CardRemoveRequest asks to take one card off Home. Undo can bring it back.
 type CardRemoveRequest struct {
 	RequestID     string
 	ID            string
@@ -404,6 +404,9 @@ func dropEntryApprovals(r *cardRecord, entry cardEntry) {
 	if entry.Previous != nil {
 		ids[entry.Previous.DraftID] = true
 	}
+	for i := range entry.History {
+		ids[entry.History[i].DraftID] = true
+	}
 	if entry.Pending != nil {
 		ids[entry.Pending.Target.DraftID] = true
 	}
@@ -426,6 +429,9 @@ func pruneCardApprovals(r *cardRecord) {
 		}
 		if entry.Previous != nil {
 			ids[entry.Previous.DraftID] = true
+		}
+		for i := range entry.History {
+			ids[entry.History[i].DraftID] = true
 		}
 		if entry.Pending != nil {
 			ids[entry.Pending.Target.DraftID] = true
@@ -548,6 +554,7 @@ func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyReque
 	}
 	if reuseDifferentCard {
 		record.entries[idx].ID = req.ID
+		record.entries[idx].History = nil
 		record.entries[idx].Saved = nil
 		record.entries[idx].SavedRevisions = nil
 		record.entries[idx].DataUndo = nil
@@ -642,9 +649,9 @@ func (r *cardRecord) findRollbackEntry(id string) int {
 	return -1
 }
 
-// Rollback undoes the latest change once. Agent-initiated rollback can ask
-// for confirmation before removing the first card; browser Undo keeps its
-// existing immediate removal behavior.
+// Rollback steps back one version through up to 5 previous versions.
+// Agent-initiated rollback can ask for confirmation before removing the first
+// card; browser Undo keeps its existing immediate removal behavior.
 func (s *CardStore) Rollback(author Author, req CardRollbackRequest) (CardState, error) {
 	if err := validateDraftAuthor(author); err != nil {
 		return CardState{}, err
@@ -821,8 +828,12 @@ func (s *CardStore) Remove(author Author, req CardRemoveRequest) (CardState, err
 	title := entryTitle(entryFromRecord(record))
 	record.PageUndo = nil
 	if target.live {
-		record.Previous, record.CanUndo = record.Current, true
+		record.History = pushCardHistory(record.Previous, record.History, *record.Current)
+		syncCardPrevious(&record.Previous, record.History)
+		record.CanUndo = true
 	} else {
+		record.History = cardHistoryOf(record.Previous, record.History)
+		syncCardPrevious(&record.Previous, record.History)
 		record.CanUndo = record.Previous != nil
 		if target.dropApprove {
 			record.Approvals = dropCardApprovals(record.Approvals, target.draftID)

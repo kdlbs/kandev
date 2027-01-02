@@ -311,7 +311,7 @@ func TestCardRemoveDropsClaimedRollback(t *testing.T) {
 	restored, err := store.Confirm(context.Background(), author, "browser", claim.Operation, claim.Handle)
 	require.NoError(t, err)
 	require.Equal(t, candidateB.Digest, restored.Card.Digest)
-	require.False(t, restored.CanUndo)
+	require.True(t, restored.CanUndo)
 }
 
 func TestCardRemoveDropsClaimedFirstApply(t *testing.T) {

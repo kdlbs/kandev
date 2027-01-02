@@ -18,10 +18,11 @@ import (
 // it carries no backend code, manifest or permission.
 //
 // cards.json holds the journal as version 2. A card has Current (what is live),
-// Previous (what Undo restores), at most one Pending change, its revision and
-// last outcome. A change becomes live only when the author's browser claims it,
-// reads the pinned bytes once, starts them and confirms. Anything else (failed
-// start, expiry, restart) leaves Current untouched.
+// Previous (what Undo restores), History (up to 5 prior versions, newest last,
+// with Previous kept equal to the top entry), at most one Pending change, its
+// revision and last outcome. A change becomes live only when the author's
+// browser claims it, reads the pinned bytes once, starts them and confirms.
+// Anything else (failed start, expiry, restart) leaves Current untouched.
 //
 // Old installs kept one card in card.json and pinned its module as <digest>.js.
 // Those files are a frozen snapshot: they are read to convert an old install
@@ -36,6 +37,7 @@ const (
 	cardModuleExt       = ".mod"
 	legacyCardModuleExt = ".js"
 	cardMaxReceipts     = 50
+	cardMaxHistory      = 5
 	cardPendingTTL      = 2 * time.Minute
 	cardTrialTTL        = 2 * time.Minute
 
@@ -141,6 +143,7 @@ type cardEntry struct {
 	ID             string                     `json:"id"`
 	Current        *CardVersion               `json:"current,omitempty"`
 	Previous       *CardVersion               `json:"previous,omitempty"`
+	History        []CardVersion              `json:"history,omitempty"`
 	CanUndo        bool                       `json:"canUndo"`
 	Revision       uint64                     `json:"revision"`
 	Pending        *cardPending               `json:"pending,omitempty"`
@@ -165,6 +168,7 @@ type cardRecord struct {
 	Revision       uint64                     `json:"revision"`
 	Current        *CardVersion               `json:"current,omitempty"`
 	Previous       *CardVersion               `json:"previous,omitempty"`
+	History        []CardVersion              `json:"history,omitempty"`
 	CanUndo        bool                       `json:"canUndo"`
 	Pending        *cardPending               `json:"pending,omitempty"`
 	Last           *CardOutcome               `json:"last,omitempty"`
@@ -271,6 +275,54 @@ func parseCardJournal(owner draftOwner, data []byte) (*cardRecord, error) {
 	return record, nil
 }
 
+func cloneCardHistory(history []CardVersion) []CardVersion {
+	if len(history) == 0 {
+		return nil
+	}
+	out := make([]CardVersion, len(history))
+	copy(out, history)
+	return out
+}
+
+func cardHistoryOf(previous *CardVersion, history []CardVersion) []CardVersion {
+	if len(history) > 0 {
+		out := cloneCardHistory(history)
+		if len(out) > cardMaxHistory {
+			out = out[len(out)-cardMaxHistory:]
+		}
+		return out
+	}
+	if previous != nil {
+		return []CardVersion{*previous}
+	}
+	return nil
+}
+
+func syncCardPrevious(previous **CardVersion, history []CardVersion) {
+	if len(history) == 0 {
+		*previous = nil
+		return
+	}
+	top := history[len(history)-1]
+	*previous = &top
+}
+
+func pushCardHistory(previous *CardVersion, history []CardVersion, version CardVersion) []CardVersion {
+	out := append(cardHistoryOf(previous, history), version)
+	if len(out) > cardMaxHistory {
+		out = out[len(out)-cardMaxHistory:]
+	}
+	return out
+}
+
+func popCardHistory(previous *CardVersion, history []CardVersion) []CardVersion {
+	out := cardHistoryOf(previous, history)
+	if len(out) <= 1 {
+		return nil
+	}
+	return out[:len(out)-1]
+}
+
 func entryFromRecord(r *cardRecord) cardEntry {
 	id := cardEntryID(r)
 	if r.Current == nil && r.Previous == nil && r.Pending == nil && r.Last != nil &&
@@ -278,7 +330,7 @@ func entryFromRecord(r *cardRecord) cardEntry {
 		id = r.Last.ID
 	}
 	return cardEntry{
-		ID: id, Current: r.Current, Previous: r.Previous, CanUndo: r.CanUndo,
+		ID: id, Current: r.Current, Previous: r.Previous, History: cloneCardHistory(r.History), CanUndo: r.CanUndo,
 		Revision: r.Revision, Pending: r.Pending, Last: r.Last,
 		Session: r.session, Changed: r.changed,
 		Page: r.Page, HomeHidden: r.HomeHidden, PageUndo: copyPageUndo(r.PageUndo), Saved: cloneCardSaved(r.Saved),
@@ -309,6 +361,10 @@ func (r *cardRecord) selectEntry(i int) {
 	r.selected = i
 	entry := r.entries[i]
 	r.Revision, r.Current, r.Previous = entry.Revision, entry.Current, entry.Previous
+	r.History = cloneCardHistory(entry.History)
+	if len(r.History) > 0 {
+		syncCardPrevious(&r.Previous, r.History)
+	}
 	r.CanUndo, r.Pending, r.Last = entry.CanUndo, entry.Pending, entry.Last
 	r.Page, r.HomeHidden, r.PageUndo = entry.Page, entry.HomeHidden, copyPageUndo(entry.PageUndo)
 	r.Saved = cloneCardSaved(entry.Saved)
@@ -324,6 +380,7 @@ func (r *cardRecord) flushSelected() {
 	if r.selected >= 0 && r.selected < len(r.entries) {
 		if r.Current == nil && r.Previous == nil && r.Pending == nil {
 			r.Page, r.HomeHidden, r.PageUndo = false, false, nil
+			r.History = nil
 		}
 		if !r.Page {
 			r.HomeHidden = false
@@ -553,6 +610,9 @@ func referencedCardDigests(record *cardRecord) []string {
 	addEntry := func(entry cardEntry) {
 		add(entry.Current)
 		add(entry.Previous)
+		for i := range entry.History {
+			add(&entry.History[i])
+		}
 		if entry.Pending != nil {
 			add(&entry.Pending.Target)
 		}

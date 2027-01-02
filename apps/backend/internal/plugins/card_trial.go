@@ -154,9 +154,19 @@ func (s *CardStore) Confirm(ctx context.Context, viewer Author, session, operati
 	}
 	outcome := &CardOutcome{Operation: operation, Kind: p.Kind, Status: CardStatusApplied}
 	if p.Kind == CardKindApply {
-		record.Previous, record.CanUndo = record.Current, true
+		if record.Current != nil {
+			record.History = pushCardHistory(record.Previous, record.History, *record.Current)
+			syncCardPrevious(&record.Previous, record.History)
+		} else {
+			record.History = nil
+			record.Previous = nil
+		}
+		record.CanUndo = true
 	} else {
-		record.Previous, record.CanUndo, outcome.Status = nil, false, CardStatusRestored
+		record.History = popCardHistory(record.Previous, record.History)
+		syncCardPrevious(&record.Previous, record.History)
+		record.CanUndo = len(record.History) > 0 || record.Previous != nil
+		outcome.Status = CardStatusRestored
 	}
 	record.Current, record.Pending, record.Last = &target, nil, outcome
 	record.PageUndo = nil
