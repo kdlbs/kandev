@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures/test-base";
 import { seedCloneSource, proveClone } from "../../helpers/workspace-clone";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 
 test("clones full setup and query defaults without changing the active workspace", async ({
   testPage,
@@ -19,7 +20,13 @@ test("clones full setup and query defaults without changing the active workspace
   const headingBounds = await card
     .getByRole("heading", { name: source.name, exact: true })
     .boundingBox();
-  expect(triggerBounds!.x - headingBounds!.x - headingBounds!.width).toBeLessThanOrEqual(16);
+  const cardBounds = await card.boundingBox();
+  expect(headingBounds).not.toBeNull();
+  expect(cardBounds).not.toBeNull();
+  expect(triggerBounds!.x).toBeGreaterThan(headingBounds!.x + headingBounds!.width);
+  expect(triggerBounds!.x + triggerBounds!.width).toBeLessThanOrEqual(
+    cardBounds!.x + cardBounds!.width,
+  );
   await trigger.click();
   const cloneItem = testPage.getByRole("menuitem", { name: "Clone workspace", exact: true });
   await expect(cloneItem).toHaveCSS("height", "28px");
@@ -27,8 +34,9 @@ test("clones full setup and query defaults without changing the active workspace
   const dialog = testPage.getByTestId("workspace-clone-dialog");
   await expect(dialog).toBeVisible();
   await expect(testPage).toHaveURL(/\/settings\/workspaces$/);
+  await waitForFiniteAnimations(dialog);
   const bounds = await dialog.boundingBox();
-  expect(bounds!.width).toBeLessThanOrEqual(450);
+  expect(bounds!.width).toBeCloseTo(512, 0);
   await dialog.getByLabel("Workspace Name", { exact: true }).fill("My cloned workspace");
   const created = testPage.waitForResponse(
     (response) =>

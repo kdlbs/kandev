@@ -80,7 +80,7 @@ export function ConfigChatAgentSection() {
                 : undefined
             }
             testId="utility-profile-picker-config-chat"
-            triggerClassName="w-full max-w-sm font-normal"
+            triggerClassName="w-full max-w-sm font-normal md:max-w-[20rem]"
             includeWorkspaceProfiles
           />
         </div>

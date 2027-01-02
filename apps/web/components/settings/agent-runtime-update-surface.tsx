@@ -39,6 +39,7 @@ export function AgentRuntimeUpdateSurface({
       description={description}
       contentTestId={`agent-update-${isMobile ? "drawer" : "dialog"}-${agentName}`}
       footer={footer(isMobile)}
+      bodyClassName="flex min-h-0 flex-col overflow-hidden p-0"
     >
       {onBack && (
         <div className="pb-3">

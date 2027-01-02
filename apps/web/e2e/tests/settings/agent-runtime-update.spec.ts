@@ -58,7 +58,7 @@ test.describe("managed agent runtime updates", () => {
     const dialog = testPage.getByTestId(`agent-update-dialog-${runtime.agentName}`);
     await expect(dialog).toBeVisible();
     const dialogBox = await settledBoundingBox(dialog);
-    expect(dialogBox!.width).toBe(544);
+    expect(dialogBox!.width).toBe(512);
     await expectControlHeight(dialog.getByTestId(`agent-update-version-${runtime.agentName}`), 28);
     const body = dialog.getByTestId(`agent-update-dialog-body-${runtime.agentName}`);
     await expect

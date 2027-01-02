@@ -49,7 +49,7 @@ export function DesktopSessionTable({ sessions }: { sessions: KubernetesSession[
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
   return (
     <div className="max-w-full overflow-x-auto overscroll-x-contain">
-      <Table className="min-w-[880px]" data-testid="kubernetes-sessions-table">
+      <Table data-testid="kubernetes-sessions-table">
         <TableHeader>
           <TableRow>
             <TableHead>{t("executors:task")}</TableHead>

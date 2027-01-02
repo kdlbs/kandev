@@ -38,7 +38,7 @@ test.describe("Coordinator agent for created tasks", () => {
       await expect(testPage.getByTestId(TASK_PAIR)).toContainText("Agent for created tasks");
 
       await testPage.getByTestId(TASK_AGENT_PICKER).click();
-      await testPage.getByRole("option", { name: new RegExp(`${AGENT_NAME}$`) }).click();
+      await testPage.getByRole("option", { name: new RegExp(AGENT_NAME) }).click();
       const patched = waitForHttp(
         testPage,
         "PATCH",

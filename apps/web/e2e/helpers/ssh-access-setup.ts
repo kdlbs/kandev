@@ -104,14 +104,14 @@ export async function exerciseSSHAccess(page: Page, baseUrl: string, touch: bool
   const passwordLayout = await enrollmentFieldLayout(surface, password);
   expect(operations).toHaveLength(1);
   await password.fill("discarded-ui-password");
-  await activate(page.getByRole("button", { name: "Close setup", exact: true }));
+  await activate(page.getByRole("button", { name: "Close", exact: true }));
   await expect(result).toBeVisible();
   expect(await setupOffset(access, setup)).toEqual(initialOffset);
   await activate(page.getByRole("button", { name: "Install public key", exact: true }));
   await activate(page.getByRole("button", { name: "Use SSH password", exact: true }));
   await expect(password).toHaveValue("");
   await password.fill("discarded-ui-password");
-  if (touch) await activate(surface.getByRole("button", { name: "Close setup", exact: true }));
+  if (touch) await activate(surface.getByRole("button", { name: "Close", exact: true }));
   else await page.keyboard.press("Escape");
   await expect(surface).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Install public key", exact: true })).toBeFocused();
@@ -170,7 +170,7 @@ export async function exerciseSSHAccess(page: Page, baseUrl: string, touch: bool
     path: test.info().outputPath("ssh-access-verified.png"),
     fullPage: true,
   });
-  await activate(page.getByRole("button", { name: "Close setup", exact: true }));
+  await activate(page.getByRole("button", { name: "Close", exact: true }));
   await expect(
     page.getByText("Key installed and remote access verified.", { exact: true }),
   ).toHaveCount(0);
@@ -178,7 +178,7 @@ export async function exerciseSSHAccess(page: Page, baseUrl: string, touch: bool
   await activate(page.getByRole("button", { name: "Install public key", exact: true }));
   await activate(page.getByRole("button", { name: "Use SSH password", exact: true }));
   await expect(password).toHaveValue("");
-  await activate(page.getByRole("button", { name: "Close setup", exact: true }));
+  await activate(page.getByRole("button", { name: "Close", exact: true }));
   await expect(password).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Install public key", exact: true })).toBeFocused();
   await activate(page.getByRole("button", { name: "Install public key", exact: true }));
@@ -200,7 +200,7 @@ export async function exerciseSSHAccess(page: Page, baseUrl: string, touch: bool
   }
 
   expect(installs).toBe(2);
-  await activate(surface.getByRole("button", { name: "Close setup", exact: true }));
+  await activate(surface.getByRole("button", { name: "Close", exact: true }));
   await exerciseRejectedLogin(page, route.destination.id, activate, operations);
   await page.evaluate(() => {
     document.cookie = "kandev_locale=pseudo; path=/; max-age=31536000; SameSite=Lax";

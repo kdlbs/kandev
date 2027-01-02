@@ -29,7 +29,7 @@ async function openFileReview(page: Page) {
   await expect(page.getByTestId("theme-review-content")).toContainText("Monokai study");
 }
 
-async function installTheme(page: Page) {
+async function installTheme(page: Page, phone = page.viewportSize()!.width < 768) {
   watchWs(page);
   await page.goto("/settings/plugins?tab=themes");
   const inventory = async () => (await page.request.get("/api/plugins/themes")).json();
@@ -50,7 +50,11 @@ async function installTheme(page: Page) {
   await openFileReview(page);
   const confirm = page.getByTestId("theme-confirm");
   const bounds = await confirm.boundingBox();
-  expect(bounds?.height).toBeGreaterThanOrEqual(44);
+  if (phone) {
+    expect(bounds?.height).toBeGreaterThanOrEqual(44);
+  } else {
+    expect(bounds?.height).toBeCloseTo(28, 0);
+  }
   const dialog = await page.getByRole("dialog").boundingBox();
   expect(dialog!.height).toBeLessThanOrEqual((await page.evaluate(() => innerHeight)) + 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -131,7 +135,7 @@ async function checkThemeBack(page: Page, phone: boolean) {
 
 // @covers AC-UI-APP-THEMES-003.1 AC-UI-APP-THEMES-003.2 AC-UI-APP-THEMES-003.3 AC-UI-APP-THEMES-003.4
 export async function paletteThemeJourney(page: Page, phone: boolean) {
-  await installTheme(page);
+  await installTheme(page, phone);
   const catalog = await (await page.request.get("/api/plugins/themes")).json();
   const theme = catalog.themes.find(
     (item: { label: string }) => item.label === monokaiFixture.name,

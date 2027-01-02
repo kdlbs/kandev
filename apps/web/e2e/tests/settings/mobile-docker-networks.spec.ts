@@ -74,7 +74,11 @@ test.describe("docker profile editing on mobile", () => {
       await saveButton.tap();
       await dwell(testPage, 150, "negative-assertion", "invalid gateway priority must not save");
       expect(patchRequests).toEqual([]);
-      await expect(testPage.getByText("Gateway priority must be a whole number.")).toBeVisible();
+      await expect(
+        testPage
+          .getByTestId("settings-floating-save")
+          .getByRole("button", { name: "1 field needs attention" }),
+      ).toBeVisible();
       await testPage.locator("#docker-additional-priority-0").fill("10");
 
       await expect(saveButton).toBeEnabled();

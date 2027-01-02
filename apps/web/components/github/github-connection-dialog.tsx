@@ -92,7 +92,7 @@ export function GitHubConnectionDialog({
         title={connected ? t("github:changeGithubConnection") : t("github:connectGithub")}
         description={t("github:thisWorkspaceUsesOneCredentialFor")}
         contentTestId={isMobile ? "github-connection-mobile" : "github-connection-desktop"}
-        bodyClassName="min-h-0 overflow-hidden p-0"
+        bodyClassName="flex min-h-0 flex-col overflow-hidden p-0"
         footer={<GitHubConnectionFooter draft={draft} />}
       >
         {body}

@@ -483,10 +483,17 @@ function dialogWidthClass(size: "confirm" | "form" | "wide"): string {
 function focusFirstDialogField(event: Event) {
   const content = event.currentTarget;
   if (!(content instanceof HTMLElement)) return;
+  const explicit = content.querySelector<HTMLElement>("[data-settings-dialog-autofocus]");
   const field =
-    content.querySelector<HTMLElement>("[data-settings-dialog-autofocus]") ??
-    content.querySelector<HTMLElement>(
-      'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), [role="combobox"]:not([aria-disabled="true"]), button:not([data-settings-dialog-close]):not([disabled])',
+    explicit ??
+    Array.from(
+      content.querySelectorAll<HTMLElement>(
+        'input:not([type="hidden"]):not([disabled]), textarea:not([disabled]), select:not([disabled]), [role="combobox"]:not([aria-disabled="true"]), [role="tab"]:not([disabled]), button:not([data-settings-dialog-close]):not([disabled])',
+      ),
+    ).find(
+      (candidate) =>
+        candidate.getAttribute("role") !== "tab" ||
+        candidate.getAttribute("aria-selected") === "true",
     );
   if (!field) return;
   event.preventDefault();

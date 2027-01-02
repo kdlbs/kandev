@@ -126,7 +126,7 @@ test("orders the profile groups and keeps row drafts while closed", async ({
     await testPage.getByTestId("cli-flag-new-flag-input").fill("--kept-while-closed");
     await testPage.getByTestId("cli-flag-add-button").click();
     const row = testPage.getByTestId("profile-cli-flags-row");
-    await row.locator("> button").click();
+    await row.locator("button[aria-expanded]").first().click();
     await expect(testPage.getByTestId("cli-flag-new-flag-input")).toBeHidden();
     await expect(row).toHaveAttribute("data-settings-dirty", "true");
 

@@ -43,8 +43,10 @@ test.describe("Docker profile storage limits", () => {
         await dwell(testPage, 150, "negative-assertion", "invalid storage values must not save");
         expect(patchRequests).toEqual([]);
         await expect(
-          testPage.getByTestId("settings-floating-save").getByRole("status"),
-        ).toContainText("Fix the container limits to save.");
+          testPage
+            .getByTestId("settings-floating-save")
+            .getByRole("button", { name: "1 field needs attention" }),
+        ).toBeVisible();
         await memoryLimit.fill("10g");
         await expect(memoryLimit).toHaveAttribute("aria-invalid", "false");
         await tmpSize.fill("2g");

@@ -4,7 +4,7 @@ type Gesture = { touch?: boolean };
 
 /** Opens a rarely changed profile setting; its editor is hidden while closed. */
 export async function openProfileRow(page: Page, testId: string, { touch }: Gesture = {}) {
-  const trigger = page.getByTestId(testId).locator("> button[aria-expanded]");
+  const trigger = page.getByTestId(testId).locator("button[aria-expanded]").first();
   await expect(trigger).toBeVisible({ timeout: 15_000 });
   if ((await trigger.getAttribute("aria-expanded")) !== "true") {
     await (touch ? trigger.tap() : trigger.click());

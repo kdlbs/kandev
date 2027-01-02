@@ -34,7 +34,11 @@ test.describe("Prompts settings", () => {
     const form = testPage.getByTestId("prompt-create-form");
     await expect(form).toBeVisible();
     await form.getByTestId("prompt-name-input").fill("dupe-prompt");
-    await replacePromptEditor(testPage, form.getByTestId("prompt-content-input"), "second content");
+    await replacePromptEditor(
+      testPage,
+      form.getByTestId("prompt-create-content"),
+      "second content",
+    );
     await testPage
       .getByTestId("settings-floating-save")
       .getByRole("button", { name: "Save changes" })
@@ -143,7 +147,7 @@ test.describe("Prompts settings", () => {
 
     const form = testPage.getByTestId("prompt-create-form");
     await form.getByTestId("prompt-name-input").fill("e2e-fresh-prompt");
-    await replacePromptEditor(testPage, form.getByTestId("prompt-content-input"), "hello world");
+    await replacePromptEditor(testPage, form.getByTestId("prompt-create-content"), "hello world");
     await testPage
       .getByTestId("settings-floating-save")
       .getByRole("button", { name: "Save changes" })

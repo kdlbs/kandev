@@ -28,7 +28,9 @@ export function RuntimePolicyDirtyFooter({
   return (
     <div
       className={
-        embedded ? "w-full space-y-2 border-b pb-2" : "w-full space-y-2 border-b px-4 pt-3 pb-2"
+        embedded
+          ? "col-span-2 w-full space-y-2 border-b pb-2"
+          : "col-span-2 w-full space-y-2 border-b px-4 pt-3 pb-2"
       }
       role="group"
       aria-label={t("agents:runtimePolicyDirtyLabel")}

@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { useOptionalAppStore } from "@/components/state-provider";
 import type {
   EnvironmentSetupRun,
   StartEnvironmentSetupRunRequest,
@@ -46,8 +47,13 @@ export function StartSetupDialog({
   onCancelRun,
 }: StartSetupDialogProps) {
   const { t } = useTranslation();
+  const activeWorkspaceId = useOptionalAppStore((state) => state.workspaces.activeId, null);
   const workspaces = useEnvironmentSetupWorkspaces(open);
-  const workspace = useSetupDialogWorkspace({ open, workspaces, defaultWorkspaceId });
+  const workspace = useSetupDialogWorkspace({
+    open,
+    workspaces,
+    defaultWorkspaceId: defaultWorkspaceId ?? activeWorkspaceId,
+  });
   const profiles = useAgentProfileOptions();
   const options = useMemo(
     () => buildEnvironmentSetupAgentOptions(profiles, workspace.workflowNames),

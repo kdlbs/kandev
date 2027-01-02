@@ -85,6 +85,26 @@ describe("SettingsDialog", () => {
       expect(document.activeElement).toBe(screen.getByLabelText("Preferred field")),
     );
   });
+
+  it("skips unselected tabs when choosing the initial field", async () => {
+    render(
+      <SettingsDialog open onOpenChange={vi.fn()} title="Edit source">
+        <div role="tablist">
+          <button type="button" role="tab" aria-selected="false">
+            Inactive
+          </button>
+          <button type="button" role="tab" aria-selected="true">
+            Active
+          </button>
+        </div>
+        <input aria-label="Workspace" />
+      </SettingsDialog>,
+    );
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("tab", { name: "Active" })),
+    );
+  });
 });
 
 describe("SettingsConfirmDialog", () => {

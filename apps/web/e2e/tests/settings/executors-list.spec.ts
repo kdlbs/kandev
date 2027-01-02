@@ -59,7 +59,7 @@ test("desktop executor list shows status, separate actions and all creation type
       { predicate: (response) => response.ok() },
     );
     await deleteRow.getByRole("button", { name: "Delete profile" }).click();
-    await testPage.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await testPage.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
     expect((await deleteRequest).ok()).toBe(true);
     await expect(deleteRow).toHaveCount(0);
     await expect(testPage).toHaveURL(/\/settings\/executors$/);

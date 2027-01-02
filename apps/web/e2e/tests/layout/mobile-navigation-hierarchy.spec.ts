@@ -116,7 +116,7 @@ test("phone overview keeps compact creation and refresh targets separate", async
   await expect(testPage).toHaveURL(/\/settings\/workspaces\/[^/]+\/automations\/new$/);
 
   const save = testPage.getByTestId("settings-floating-save-surface");
-  await expect(save.getByRole("status")).toBeVisible();
+  await expect(save.getByRole("button", { name: "1 field needs attention" })).toBeVisible();
   await expect(save.getByText("Unsaved changes")).toBeHidden();
   expect((await save.boundingBox())!.height).toBeLessThan(112);
   const settingsLoaded = ws.waitForResponse("automation.list", {

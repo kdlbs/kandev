@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { openProfileRow } from "../../helpers/agent-profile-page";
 import { createCursorMcpAuthFixture } from "../../helpers/cursor-mcp-auth";
 
 test("phone users can select and save a discovered MCP server without horizontal overflow", async ({
@@ -30,6 +31,7 @@ test("phone users can select and save a discovered MCP server without horizontal
 
   try {
     await testPage.goto(`/settings/agents/${fixture.agentName}/profiles/${fixture.profileId}`);
+    await openProfileRow(testPage, "profile-mcp-row", { touch: true });
     const selector = testPage.getByTestId("cursor-mcp-selection");
     await expect(selector).toBeVisible({ timeout: 15_000 });
     const inherited = testPage.getByRole("checkbox", {

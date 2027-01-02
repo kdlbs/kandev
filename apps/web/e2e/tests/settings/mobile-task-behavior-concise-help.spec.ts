@@ -11,18 +11,15 @@ for (const width of [390, 767, 768, 900]) {
     expect(orderBox.x + orderBox.width).toBeLessThanOrEqual(width);
     expect(orderBox.height).toBeGreaterThanOrEqual(44);
     const description = (await testPage.locator("#mcp-task-profile-description").boundingBox())!;
-    const choices = testPage.locator('label[for^="mcp-task-profile-"]');
-    await expect(choices).toHaveCount(2);
-    const first = (await choices.nth(0).boundingBox())!;
-    const second = (await choices.nth(1).boundingBox())!;
-    expect(first.y).toBeGreaterThanOrEqual(description.y + description.height);
-    expect(Math.abs(first.x - description.x)).toBeLessThanOrEqual(1);
-    expect(first.height).toBeGreaterThanOrEqual(44);
-    expect(second.height).toBeGreaterThanOrEqual(44);
+    const trigger = testPage.locator("#mcp-task-profile-default");
+    await expect(trigger).toBeVisible();
+    const triggerBox = (await trigger.boundingBox())!;
+    expect(triggerBox.height).toBeGreaterThanOrEqual(44);
     if (width < 768) {
-      expect(second.y).toBeGreaterThanOrEqual(first.y + first.height);
+      expect(triggerBox.y).toBeGreaterThanOrEqual(description.y + description.height);
+      expect(Math.abs(triggerBox.x - description.x)).toBeLessThanOrEqual(1);
     } else {
-      expect(Math.abs(first.y - second.y)).toBeLessThanOrEqual(1);
+      expect(triggerBox.x).toBeGreaterThanOrEqual(description.x + description.width);
     }
     const toggle = testPage.locator("#creation-auto-focus");
     await toggle.tap();

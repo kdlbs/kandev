@@ -1,6 +1,7 @@
 import { expect, test } from "../../fixtures/test-base";
 import type { Page } from "@playwright/test";
 import { waitForHttp } from "../../helpers/causal-waits";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { waitForSessionDone } from "../../helpers/session";
 import { resizeColumnViaSplitview } from "../../helpers/dockview-resize";
 import { SessionPage } from "../../pages/session-page";
@@ -681,9 +682,9 @@ test.describe("Plugin-backed canvases in the desktop task workbench", () => {
 
       const dialog = testPage.getByTestId("canvas-releases-dialog");
       await expect(dialog).toBeVisible();
+      await waitForFiniteAnimations(dialog);
       const dialogBox = await dialog.boundingBox();
-      expect(dialogBox?.width).toBeGreaterThanOrEqual(720);
-      expect(dialogBox?.width).toBeLessThanOrEqual(780);
+      expect(dialogBox?.width).toBeCloseTo(896, 0);
 
       const permissions = dialog.getByTestId("canvas-permission-summary");
       await expect(permissions).toBeVisible();

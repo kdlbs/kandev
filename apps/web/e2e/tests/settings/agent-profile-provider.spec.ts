@@ -48,7 +48,10 @@ test.describe("Agent profile — OpenAI-compatible provider", () => {
       await baseUrl.fill("/v1");
       await expect(testPage.getByTestId("provider-base-url-error")).toBeVisible();
       // A blocked save opens the closed row that owns the field.
-      const rowTrigger = testPage.getByTestId("profile-provider-row").locator("> button");
+      const rowTrigger = testPage
+        .getByTestId("profile-provider-row")
+        .locator("button[aria-expanded]")
+        .first();
       await rowTrigger.click();
       await expect(baseUrl).toBeHidden();
       await saveButton.click();

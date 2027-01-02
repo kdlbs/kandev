@@ -391,7 +391,7 @@ export function RuntimeUpdateOverviewSurface(props: RuntimeUpdateOverviewProps) 
   const footer = (
     <>
       {footerBefore}
-      <div className="flex w-full flex-wrap items-center justify-end gap-2">
+      <div className="col-span-2 flex w-full flex-wrap items-center justify-end gap-2">
         <Button
           type="button"
           variant="outline"
@@ -426,6 +426,7 @@ export function RuntimeUpdateOverviewSurface(props: RuntimeUpdateOverviewProps) 
       size="wide"
       contentTestId={isMobile ? "runtime-manager-drawer" : "runtime-manager-dialog"}
       footer={footer}
+      bodyClassName="flex min-h-0 flex-col overflow-hidden p-0"
     >
       {body}
     </SettingsDialog>
