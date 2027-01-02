@@ -64,6 +64,7 @@ UI-01 shows the result toasts (002.1 to 002.7) and the retry message (001.2). Re
     "apps/web/lib/tasks/unarchive-feedback.test.ts",
     "apps/web/lib/api/domains/kanban-api.ts",
     "apps/web/components/task/task-unarchive-button.tsx",
+    "apps/web/components/task/task-unarchive-button.test.tsx",
     "apps/web/app/tasks/tasks-page-desktop-client.tsx",
     "apps/web/e2e/tests/task/unarchive-detail-topbar.spec.ts",
     "apps/web/e2e/tests/task/unarchive-storage-recovery.spec.ts",
@@ -577,6 +578,142 @@ client types against their final responses, and run the browser scenario on them
       "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone-toast.log": "87f553f95c187334abf61ebb9f2b361bfda227ec683daf83f595aaf3d8a6565d",
       "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop-toast.png": "8937894db4287ff9847f9d4a99f80d1a319d84817fc368a3b533f91765dd138b",
       "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone-toast.png": "c4ae1ef7bce456f7a789a618115d5129862284d454d54ee661ad4e4a886d606a"
+    }
+  },
+  {
+    "id": "toast",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "61fd9c32ee8ca33831adac284632d7b0186f17f1c9e9f8b793bc941b7bf089fe",
+    "command": "pnpm --dir apps/web test -- lib/tasks/unarchive-feedback.test.ts hooks/use-unarchive-task.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-storage-recovery.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-detail-toast.spec.ts",
+    "observed": "Result copy kept the title first, warning order, repository names, three-branch limit, and ten-second warning duration.",
+    "evidence": [
+      "apps/web/lib/tasks/unarchive-feedback.test.ts"
+    ],
+    "sha256": {
+      "apps/web/lib/tasks/unarchive-feedback.test.ts": "3f77c6919c36ac94ccf955bd5ea08f9e35e68b759ef8a9dcc21add8a8767c6ed"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
+  },
+  {
+    "id": "hook",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "61fd9c32ee8ca33831adac284632d7b0186f17f1c9e9f8b793bc941b7bf089fe",
+    "command": "pnpm --dir apps/web test -- lib/tasks/unarchive-feedback.test.ts hooks/use-unarchive-task.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-storage-recovery.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-detail-toast.spec.ts",
+    "observed": "The shared hook deduplicated task requests and only signaled active restored tasks to callers.",
+    "evidence": [
+      "apps/web/hooks/use-unarchive-task.test.tsx"
+    ],
+    "sha256": {
+      "apps/web/hooks/use-unarchive-task.test.tsx": "6e5aa54eaf899ce717582ccfb93baa1373c194f5bcae072ff6347783049d846e"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
+  },
+  {
+    "id": "detail-toast",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "61fd9c32ee8ca33831adac284632d7b0186f17f1c9e9f8b793bc941b7bf089fe",
+    "command": "pnpm --dir apps/web test -- lib/tasks/unarchive-feedback.test.ts hooks/use-unarchive-task.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-storage-recovery.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-detail-toast.spec.ts",
+    "observed": "Desktop and phone detail flows showed the stored-file warning without exposing a host path and retained the detail context.",
+    "evidence": [
+      "apps/web/e2e/tests/task/unarchive-storage-recovery.spec.ts",
+      "apps/web/e2e/tests/task/mobile-unarchive-detail-toast.spec.ts"
+    ],
+    "sha256": {
+      "apps/web/e2e/tests/task/unarchive-storage-recovery.spec.ts": "6378f33984f24c1d5f208cabe1b1af0344bdbcaf7be9ed8a2e256f3f61f0123a",
+      "apps/web/e2e/tests/task/mobile-unarchive-detail-toast.spec.ts": "693fa789cc350155ac4a331f031f596098d5aba8cb416122125e0b3dce617810",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-storage-recovery-unarchive-warns-when-a-quarantined-workspace-cannot-be-restored--task-unarchive-storage-warning.png": "8937894db4287ff9847f9d4a99f80d1a319d84817fc368a3b533f91765dd138b",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-detail-toast-phone-unarchive-shows-the-stored-file-warning-without-exposing-its-path--phone-unarchive-storage-warning.png": "c4ae1ef7bce456f7a789a618115d5129862284d454d54ee661ad4e4a886d606a"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence.",
+    "review": {
+      "desktop/detail": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-storage-recovery-unarchive-warns-when-a-quarantined-workspace-cannot-be-restored--task-unarchive-storage-warning.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The warning follows the result title and stays inside the detail surface.",
+        "visual_verdict": "pass",
+        "visual": "The toast text and close control fit the desktop container; the host path stays hidden."
+      },
+      "phone/detail": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-detail-toast-phone-unarchive-shows-the-stored-file-warning-without-exposing-its-path--phone-unarchive-storage-warning.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same warning is visible without adding controls or navigation.",
+        "visual_verdict": "pass",
+        "visual": "The text and close control fit the phone viewport; the host path stays hidden."
+      }
+    }
+  },
+  {
+    "id": "toast",
+    "attempt": 7,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "a69c68f4266a7b643143593fe7469a54c92b62806f590cd8915f44fac696b679",
+    "command": "pnpm --dir apps/web test -- lib/tasks/unarchive-feedback.test.ts hooks/use-unarchive-task.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-storage-recovery.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-detail-toast.spec.ts",
+    "observed": "Result copy kept the title first, warning order, repository names, three-branch limit, and ten-second warning duration.",
+    "evidence": [
+      "apps/web/lib/tasks/unarchive-feedback.test.ts"
+    ],
+    "sha256": {
+      "apps/web/lib/tasks/unarchive-feedback.test.ts": "3f77c6919c36ac94ccf955bd5ea08f9e35e68b759ef8a9dcc21add8a8767c6ed"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed."
+  },
+  {
+    "id": "hook",
+    "attempt": 7,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "a69c68f4266a7b643143593fe7469a54c92b62806f590cd8915f44fac696b679",
+    "command": "pnpm --dir apps/web test -- lib/tasks/unarchive-feedback.test.ts hooks/use-unarchive-task.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-storage-recovery.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-detail-toast.spec.ts",
+    "observed": "The shared hook deduplicated task requests and only signaled active restored tasks to callers.",
+    "evidence": [
+      "apps/web/hooks/use-unarchive-task.test.tsx"
+    ],
+    "sha256": {
+      "apps/web/hooks/use-unarchive-task.test.tsx": "6e5aa54eaf899ce717582ccfb93baa1373c194f5bcae072ff6347783049d846e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed."
+  },
+  {
+    "id": "detail-toast",
+    "attempt": 7,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "a69c68f4266a7b643143593fe7469a54c92b62806f590cd8915f44fac696b679",
+    "command": "pnpm --dir apps/web test -- lib/tasks/unarchive-feedback.test.ts hooks/use-unarchive-task.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-storage-recovery.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-detail-toast.spec.ts",
+    "observed": "Desktop and phone detail flows showed the stored-file warning without exposing a host path and retained the detail context.",
+    "evidence": [
+      "apps/web/e2e/tests/task/unarchive-storage-recovery.spec.ts",
+      "apps/web/e2e/tests/task/mobile-unarchive-detail-toast.spec.ts"
+    ],
+    "sha256": {
+      "apps/web/e2e/tests/task/unarchive-storage-recovery.spec.ts": "6378f33984f24c1d5f208cabe1b1af0344bdbcaf7be9ed8a2e256f3f61f0123a",
+      "apps/web/e2e/tests/task/mobile-unarchive-detail-toast.spec.ts": "693fa789cc350155ac4a331f031f596098d5aba8cb416122125e0b3dce617810",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-storage-recovery-unarchive-warns-when-a-quarantined-workspace-cannot-be-restored--task-unarchive-storage-warning.png": "8937894db4287ff9847f9d4a99f80d1a319d84817fc368a3b533f91765dd138b",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-detail-toast-phone-unarchive-shows-the-stored-file-warning-without-exposing-its-path--phone-unarchive-storage-warning.png": "c4ae1ef7bce456f7a789a618115d5129862284d454d54ee661ad4e4a886d606a"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed.",
+    "review": {
+      "desktop/detail": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-storage-recovery-unarchive-warns-when-a-quarantined-workspace-cannot-be-restored--task-unarchive-storage-warning.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The warning follows the result title and stays inside the detail surface.",
+        "visual_verdict": "pass",
+        "visual": "The toast text and close control fit the desktop container; the host path stays hidden."
+      },
+      "phone/detail": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-detail-toast-phone-unarchive-shows-the-stored-file-warning-without-exposing-its-path--phone-unarchive-storage-warning.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same warning is visible without adding controls or navigation.",
+        "visual_verdict": "pass",
+        "visual": "The text and close control fit the phone viewport; the host path stays hidden."
+      }
     }
   }
 ]

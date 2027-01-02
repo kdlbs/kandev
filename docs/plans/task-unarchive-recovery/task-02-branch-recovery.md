@@ -639,6 +639,121 @@ None.
     },
     "verdict": "pass",
     "resolution": "Re-ran this scenario against the current linked design and work-order contract; all assertions passed."
+  },
+  {
+    "id": "statuses",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "4ef053190cd73d3cdd3854a49a43b5738679eaf020b8d614686ab512b85ca2c5",
+    "command": "go -C apps/backend test -trimpath ./internal/worktree -run 'RecoverBranchStatus|BranchRecovery|Compact|BranchHistory|RecoveredBranch|Recreate|CreateWorktree|RequiredRefresh' -count=1; go -C apps/backend test -trimpath ./internal/task/service -run 'RecoverTaskBranches' -count=1; go -C apps/backend test -trimpath ./internal/orchestrator -run 'BranchRecovery' -count=1",
+    "observed": "Branch checks distinguished local, remote, missing, changed, and unknown, including canceled checks.",
+    "evidence": [
+      "apps/backend/internal/worktree/manager_cleanup_recovery_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/worktree/manager_cleanup_recovery_test.go": "1b43219c4443976e95ae8fc56390f2596bd53188392f9fbff7eefdd09eb4adea"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
+  },
+  {
+    "id": "multi-branch",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "4ef053190cd73d3cdd3854a49a43b5738679eaf020b8d614686ab512b85ca2c5",
+    "command": "go -C apps/backend test -trimpath ./internal/worktree -run 'RecoverBranchStatus|BranchRecovery|Compact|BranchHistory|RecoveredBranch|Recreate|CreateWorktree|RequiredRefresh' -count=1; go -C apps/backend test -trimpath ./internal/task/service -run 'RecoverTaskBranches' -count=1; go -C apps/backend test -trimpath ./internal/orchestrator -run 'BranchRecovery' -count=1",
+    "observed": "Recovery returned one stable result per attached branch identity and ignored detached or unattached history.",
+    "evidence": [
+      "apps/backend/internal/task/service/service_branch_recovery_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/service/service_branch_recovery_test.go": "a9723ff8cc246e3eb027f657bb909cd69d7d5e064b0263de22dba5d79963eac8"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
+  },
+  {
+    "id": "write-back",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "4ef053190cd73d3cdd3854a49a43b5738679eaf020b8d614686ab512b85ca2c5",
+    "command": "go -C apps/backend test -trimpath ./internal/worktree -run 'RecoverBranchStatus|BranchRecovery|Compact|BranchHistory|RecoveredBranch|Recreate|CreateWorktree|RequiredRefresh' -count=1; go -C apps/backend test -trimpath ./internal/task/service -run 'RecoverTaskBranches' -count=1; go -C apps/backend test -trimpath ./internal/orchestrator -run 'BranchRecovery' -count=1",
+    "observed": "Local and remote recovered branches wrote checkout_branch; absent or changed branches did not.",
+    "evidence": [
+      "apps/backend/internal/task/service/service_branch_recovery_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/service/service_branch_recovery_test.go": "a9723ff8cc246e3eb027f657bb909cd69d7d5e064b0263de22dba5d79963eac8"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
+  },
+  {
+    "id": "base-branch",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "4ef053190cd73d3cdd3854a49a43b5738679eaf020b8d614686ab512b85ca2c5",
+    "command": "go -C apps/backend test -trimpath ./internal/worktree -run 'RecoverBranchStatus|BranchRecovery|Compact|BranchHistory|RecoveredBranch|Recreate|CreateWorktree|RequiredRefresh' -count=1; go -C apps/backend test -trimpath ./internal/task/service -run 'RecoverTaskBranches' -count=1; go -C apps/backend test -trimpath ./internal/orchestrator -run 'BranchRecovery' -count=1",
+    "observed": "Recovery errors used the matching attachment base branch, including the empty-checkout fallback, and left unmatched identity empty.",
+    "evidence": [
+      "apps/backend/internal/orchestrator/session_branch_recovery_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/orchestrator/session_branch_recovery_test.go": "2e64a0a670fdd5103658bf60c2c69f5751d1adf24be48b821b9b9f995a926d43"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
+  },
+  {
+    "id": "after-cleanup",
+    "attempt": 4,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "4ef053190cd73d3cdd3854a49a43b5738679eaf020b8d614686ab512b85ca2c5",
+    "command": "go -C apps/backend test -trimpath ./internal/worktree -run 'RecoverBranchStatus|BranchRecovery|Compact|BranchHistory|RecoveredBranch|Recreate|CreateWorktree|RequiredRefresh' -count=1; go -C apps/backend test -trimpath ./internal/task/service -run 'RecoverTaskBranches' -count=1; go -C apps/backend test -trimpath ./internal/orchestrator -run 'BranchRecovery' -count=1",
+    "observed": "Real SQLite history retained deleted worktrees; single attachments selected the newest record, restored a compacted branch, and wrote checkout_branch.",
+    "evidence": [
+      "apps/backend/internal/task/service/service_branch_recovery_test.go",
+      "apps/backend/internal/worktree/store_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/service/service_branch_recovery_test.go": "a9723ff8cc246e3eb027f657bb909cd69d7d5e064b0263de22dba5d79963eac8",
+      "apps/backend/internal/worktree/store_test.go": "0af1c3b1d144208d9a42eb7f7376118ef1ebec493990dadd0f6a0bf576ade0c2"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
+  },
+  {
+    "id": "read-errors",
+    "attempt": 1,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "4ef053190cd73d3cdd3854a49a43b5738679eaf020b8d614686ab512b85ca2c5",
+    "command": "go -C apps/backend test -trimpath ./internal/worktree -run 'RecoverBranchStatus|BranchRecovery|Compact|BranchHistory|RecoveredBranch|Recreate|CreateWorktree|RequiredRefresh' -count=1; go -C apps/backend test -trimpath ./internal/task/service -run 'RecoverTaskBranches' -count=1; go -C apps/backend test -trimpath ./internal/orchestrator -run 'BranchRecovery' -count=1",
+    "observed": "Attachment-list and branch-history failures returned explicit errors with no probe, result, or checkout_branch write.",
+    "evidence": [
+      "apps/backend/internal/task/service/service_branch_recovery_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/service/service_branch_recovery_test.go": "a9723ff8cc246e3eb027f657bb909cd69d7d5e064b0263de22dba5d79963eac8"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "start-recovered",
+    "attempt": 4,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "4ef053190cd73d3cdd3854a49a43b5738679eaf020b8d614686ab512b85ca2c5",
+    "command": "go -C apps/backend test -trimpath ./internal/worktree -run 'RecoverBranchStatus|BranchRecovery|Compact|BranchHistory|RecoveredBranch|Recreate|CreateWorktree|RequiredRefresh' -count=1; go -C apps/backend test -trimpath ./internal/task/service -run 'RecoverTaskBranches' -count=1; go -C apps/backend test -trimpath ./internal/orchestrator -run 'BranchRecovery' -count=1",
+    "observed": "Managed unpushed branches started from the local commit through create, recreate, provider refresh, and a second cycle; strict selected-branch cases stayed strict.",
+    "evidence": [
+      "apps/backend/internal/worktree/recovered_branch_checkout_test.go",
+      "apps/backend/internal/worktree/manager_recreate_refresh_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/worktree/recovered_branch_checkout_test.go": "a85321a9795609d0206a73b9a954175713885d34ef7b5b4b0eeaf94658449b41",
+      "apps/backend/internal/worktree/manager_recreate_refresh_test.go": "96ae35eea278121e37dc7195a3e9e1849aa570c8773dba1b7f80b4c269129bc2"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
   }
 ]
 ```

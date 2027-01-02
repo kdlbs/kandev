@@ -53,6 +53,7 @@ An ordinary unarchive waits for running archive cleanup, with a 20-second limit.
   "version": 1,
   "inputs": [
     "apps/backend/internal/task/service/handoff_cascade.go",
+    "apps/backend/internal/task/service/handoff_service.go",
     "apps/backend/internal/task/service/handoff_cascade_test.go",
     "apps/backend/internal/task/service/handoff_unarchive_test.go",
     "apps/backend/internal/task/service/handoff_unarchive_wait_test.go",
@@ -618,6 +619,205 @@ None.
     },
     "verdict": "pass",
     "resolution": "Re-ran this scenario against the current linked design and work-order contract; all assertions passed."
+  },
+  {
+    "id": "wait",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "baac0ed9a998974e49d8247ea0553d80f33c9c521e7a91d75b11c81f5eeb579a",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'Unarchive|Cleanup' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPUnarchive|ExternalUnarchive' -count=1",
+    "observed": "Ordinary and cascade unarchive waited through the cleanup barrier; tasks stayed archived until cleanup released and then restored.",
+    "evidence": [
+      "apps/backend/internal/task/service/handoff_unarchive_wait_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/service/handoff_unarchive_wait_test.go": "d76769c255a1d57aa81cdda69f111b3760715370838e8d7e0c58865c0ae07ebe"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
+  },
+  {
+    "id": "timeout",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "baac0ed9a998974e49d8247ea0553d80f33c9c521e7a91d75b11c81f5eeb579a",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'Unarchive|Cleanup' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPUnarchive|ExternalUnarchive' -count=1",
+    "observed": "The shared cleanup wait returned archive_cleanup_in_progress without restoring any task and requeued canceled cleanup.",
+    "evidence": [
+      "apps/backend/internal/task/service/handoff_unarchive_wait_test.go",
+      "apps/backend/internal/task/handlers/task_http_unarchive_workspace_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/service/handoff_unarchive_wait_test.go": "d76769c255a1d57aa81cdda69f111b3760715370838e8d7e0c58865c0ae07ebe",
+      "apps/backend/internal/task/handlers/task_http_unarchive_workspace_test.go": "1ddc537bdb73c511169f66fb6792e6eb717dffcd99961d3d2ec9e30ab96b3cc4"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
+  },
+  {
+    "id": "restore-deadline",
+    "attempt": 1,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "baac0ed9a998974e49d8247ea0553d80f33c9c521e7a91d75b11c81f5eeb579a",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'Unarchive|Cleanup' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPUnarchive|ExternalUnarchive' -count=1",
+    "observed": "The 20-second cleanup wait budget did not cancel manual-root or cascade restoration; both completed within the operation deadline.",
+    "evidence": [
+      "apps/backend/internal/task/service/handoff_unarchive_wait_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/service/handoff_unarchive_wait_test.go": "d76769c255a1d57aa81cdda69f111b3760715370838e8d7e0c58865c0ae07ebe"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "follow-up",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "baac0ed9a998974e49d8247ea0553d80f33c9c521e7a91d75b11c81f5eeb579a",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'Unarchive|Cleanup' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPUnarchive|ExternalUnarchive' -count=1",
+    "observed": "Partial cascade recovery processed confirmed-active descendants; branch-history read failure returned follow_up_incomplete and did not block workspace recovery.",
+    "evidence": [
+      "apps/backend/internal/task/handlers/task_http_unarchive_workspace_test.go",
+      "apps/backend/internal/task/service/service_branch_recovery_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/handlers/task_http_unarchive_workspace_test.go": "1ddc537bdb73c511169f66fb6792e6eb717dffcd99961d3d2ec9e30ab96b3cc4",
+      "apps/backend/internal/task/service/service_branch_recovery_test.go": "a9723ff8cc246e3eb027f657bb909cd69d7d5e064b0263de22dba5d79963eac8"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
+  },
+  {
+    "id": "idempotent",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "baac0ed9a998974e49d8247ea0553d80f33c9c521e7a91d75b11c81f5eeb579a",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'Unarchive|Cleanup' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPUnarchive|ExternalUnarchive' -count=1",
+    "observed": "Retries after readback failure recovered the active task, and an ordinary already-active request returned an empty restored-ID list.",
+    "evidence": [
+      "apps/backend/internal/task/handlers/task_http_unarchive_workspace_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/handlers/task_http_unarchive_workspace_test.go": "1ddc537bdb73c511169f66fb6792e6eb717dffcd99961d3d2ec9e30ab96b3cc4"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
+  },
+  {
+    "id": "external",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "baac0ed9a998974e49d8247ea0553d80f33c9c521e7a91d75b11c81f5eeb579a",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'Unarchive|Cleanup' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPUnarchive|ExternalUnarchive' -count=1",
+    "observed": "External unarchive retained its response fields and status contract; its write deadline covers the continuation recovery window.",
+    "evidence": [
+      "apps/backend/internal/task/handlers/external_management_resources_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/handlers/external_management_resources_test.go": "e9160edf38445c7d5f92010325b4e73f317d890141c80f1e321c193b8b713681"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
+  },
+  {
+    "id": "wait",
+    "attempt": 7,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "848d6316f3cc3ac6993a52513782cc710fde06498ed44c9cde630780ddaeb5aa",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'Unarchive|Cleanup' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPUnarchive|ExternalUnarchive' -count=1",
+    "observed": "Ordinary and cascade unarchive waited through the cleanup barrier; tasks stayed archived until cleanup released and then restored.",
+    "evidence": [
+      "apps/backend/internal/task/service/handoff_unarchive_wait_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/service/handoff_unarchive_wait_test.go": "d76769c255a1d57aa81cdda69f111b3760715370838e8d7e0c58865c0ae07ebe"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed."
+  },
+  {
+    "id": "timeout",
+    "attempt": 7,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "848d6316f3cc3ac6993a52513782cc710fde06498ed44c9cde630780ddaeb5aa",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'Unarchive|Cleanup' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPUnarchive|ExternalUnarchive' -count=1",
+    "observed": "The shared cleanup wait returned archive_cleanup_in_progress without restoring any task and requeued canceled cleanup.",
+    "evidence": [
+      "apps/backend/internal/task/service/handoff_unarchive_wait_test.go",
+      "apps/backend/internal/task/handlers/task_http_unarchive_workspace_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/service/handoff_unarchive_wait_test.go": "d76769c255a1d57aa81cdda69f111b3760715370838e8d7e0c58865c0ae07ebe",
+      "apps/backend/internal/task/handlers/task_http_unarchive_workspace_test.go": "1ddc537bdb73c511169f66fb6792e6eb717dffcd99961d3d2ec9e30ab96b3cc4"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed."
+  },
+  {
+    "id": "follow-up",
+    "attempt": 7,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "848d6316f3cc3ac6993a52513782cc710fde06498ed44c9cde630780ddaeb5aa",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'Unarchive|Cleanup' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPUnarchive|ExternalUnarchive' -count=1",
+    "observed": "Partial cascade recovery processed confirmed-active descendants; branch-history read failure returned follow_up_incomplete and did not block workspace recovery.",
+    "evidence": [
+      "apps/backend/internal/task/handlers/task_http_unarchive_workspace_test.go",
+      "apps/backend/internal/task/service/service_branch_recovery_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/handlers/task_http_unarchive_workspace_test.go": "1ddc537bdb73c511169f66fb6792e6eb717dffcd99961d3d2ec9e30ab96b3cc4",
+      "apps/backend/internal/task/service/service_branch_recovery_test.go": "a9723ff8cc246e3eb027f657bb909cd69d7d5e064b0263de22dba5d79963eac8"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed."
+  },
+  {
+    "id": "idempotent",
+    "attempt": 7,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "848d6316f3cc3ac6993a52513782cc710fde06498ed44c9cde630780ddaeb5aa",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'Unarchive|Cleanup' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPUnarchive|ExternalUnarchive' -count=1",
+    "observed": "Retries after readback failure recovered the active task, and an ordinary already-active request returned an empty restored-ID list.",
+    "evidence": [
+      "apps/backend/internal/task/handlers/task_http_unarchive_workspace_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/handlers/task_http_unarchive_workspace_test.go": "1ddc537bdb73c511169f66fb6792e6eb717dffcd99961d3d2ec9e30ab96b3cc4"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed."
+  },
+  {
+    "id": "external",
+    "attempt": 7,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "848d6316f3cc3ac6993a52513782cc710fde06498ed44c9cde630780ddaeb5aa",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'Unarchive|Cleanup' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPUnarchive|ExternalUnarchive' -count=1",
+    "observed": "External unarchive retained its response fields and status contract; its write deadline covers the continuation recovery window.",
+    "evidence": [
+      "apps/backend/internal/task/handlers/external_management_resources_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/handlers/external_management_resources_test.go": "e9160edf38445c7d5f92010325b4e73f317d890141c80f1e321c193b8b713681"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed."
+  },
+  {
+    "id": "restore-deadline",
+    "attempt": 2,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "848d6316f3cc3ac6993a52513782cc710fde06498ed44c9cde630780ddaeb5aa",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'Unarchive|Cleanup' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPUnarchive|ExternalUnarchive' -count=1",
+    "observed": "The 20-second cleanup wait budget did not cancel manual-root or cascade restoration; both completed within the operation deadline.",
+    "evidence": [
+      "apps/backend/internal/task/service/handoff_unarchive_wait_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/service/handoff_unarchive_wait_test.go": "d76769c255a1d57aa81cdda69f111b3760715370838e8d7e0c58865c0ae07ebe"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed."
   }
 ]
 ```

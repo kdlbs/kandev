@@ -53,7 +53,10 @@ One desktop and one phone journey archive a multi-repository task, restore it at
 {
   "version": 1,
   "inputs": [
+    ".github/scripts/pr-docs.cjs",
+    ".github/scripts/pr-docs.test.cjs",
     "apps/backend/internal/task/service/handoff_cascade.go",
+    "apps/backend/internal/task/service/handoff_service.go",
     "apps/backend/internal/task/service/handoff_cascade_test.go",
     "apps/backend/internal/task/service/handoff_unarchive_test.go",
     "apps/backend/internal/task/service/handoff_unarchive_wait_test.go",
@@ -66,6 +69,8 @@ One desktop and one phone journey archive a multi-repository task, restore it at
     "apps/backend/internal/task/handlers/task_http_unarchive_workspace_test.go",
     "apps/backend/internal/task/handlers/external_management_resources_test.go",
     "apps/backend/internal/worktree/manager_git.go",
+    "apps/backend/internal/worktree/manager_cleanup_dirty.go",
+    "apps/backend/internal/worktree/manager_cleanup_dirty_test.go",
     "apps/backend/internal/worktree/manager_cleanup_recovery_test.go",
     "apps/backend/internal/worktree/manager_recreate_recovery_test.go",
     "apps/backend/internal/worktree/branch_cleanup_interruption_test.go",
@@ -82,6 +87,7 @@ One desktop and one phone journey archive a multi-repository task, restore it at
     "apps/web/lib/api/domains/kanban-api.ts",
     "apps/web/lib/api/domains/task-archive-preflight-api.ts",
     "apps/web/components/task/task-unarchive-button.tsx",
+    "apps/web/components/task/task-unarchive-button.test.tsx",
     "apps/web/app/tasks/tasks-page-desktop-client.tsx",
     "apps/web/e2e/tests/task/unarchive-detail-topbar.spec.ts",
     "apps/web/e2e/tests/task/unarchive-storage-recovery.spec.ts",
@@ -112,6 +118,9 @@ One desktop and one phone journey archive a multi-repository task, restore it at
     "apps/web/components/task/task-switcher-context-menu.tsx",
     "apps/web/components/task/task-switcher-context-menu-items.tsx",
     "apps/web/components/task/task-switcher-action-items.tsx",
+    "apps/web/components/task/task-switcher-action-items.test.tsx",
+    "apps/web/components/task/task-top-bar-actions-menu.tsx",
+    "apps/web/components/task/task-top-bar.tsx",
     "apps/web/components/task/task-session-sidebar.tsx",
     "apps/web/components/task/mobile/mobile-task-list.tsx",
     "apps/web/components/task/mobile/session-task-switcher-sheet-props.ts",
@@ -607,6 +616,154 @@ make build-backend build-web-e2e
     "sha256": {
       "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-docs.log": "bca20080dd088379170f271af688ef9ee72aadaf19fc6dd4fa16ce522322e0ae"
     }
+  },
+  {
+    "id": "integrated",
+    "attempt": 5,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "1acc6fdfd9c7cbd7ecbb3ccab8d6cc16a1d2b12d63bc38ae036bf763b800587f",
+    "command": "pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-multi-repo.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-multi-repo.spec.ts; python3 scripts/list-docs.py validate; python3 scripts/lint-spec-files.py --all",
+    "observed": "Desktop waited for cleanup and phone unarchived as soon as the response was available; both restored all tasks, branches, and commits, then resumed each repository.",
+    "evidence": [
+      "apps/web/e2e/helpers/unarchive-multi-repo-scenario.ts",
+      "apps/web/e2e/tests/task/unarchive-multi-repo.spec.ts",
+      "apps/web/e2e/tests/task/mobile-unarchive-multi-repo.spec.ts"
+    ],
+    "sha256": {
+      "apps/web/e2e/helpers/unarchive-multi-repo-scenario.ts": "f956d1390006d23925970b558de3b6c3284aaf8af252080747e561d0b80e8eb6",
+      "apps/web/e2e/tests/task/unarchive-multi-repo.spec.ts": "21437692770938b6c809d9a680e95d7a9fac0740cd8d26904a7ee72f5ce0ca7b",
+      "apps/web/e2e/tests/task/mobile-unarchive-multi-repo.spec.ts": "65753230e9de929889e46a8c57e6a383592f6f12b1f3c31896c0913403f49b65",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-multi-repo-desktop-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-restored-tasks.png": "6f403e6055ff96c652f1a8ce35565fb3b0abf70a3be23834f0be2fd5d689e72e",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-multi-repo-desktop-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-resumed-session.png": "9cc77482edfb0d35b0740d3d4991b5651e97c0040c5d9d33017a69d353717e9b",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-multi-repo-phone-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-restored-tasks.png": "e6318c08e8f3c7b424c11d0d3d4fe3f3bde6e16d49cfb5779c5c9ecaefd1910f",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-multi-repo-phone-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-resumed-session.png": "3a07be8617b650c60cc1ba7268f32a8fd6c25d723b8c970622f977ccb8bec849"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence.",
+    "review": {
+      "desktop/tasks": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-multi-repo-desktop-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-restored-tasks.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The restored parent and children are available without another step.",
+        "visual_verdict": "pass",
+        "visual": "All task rows fit the desktop view."
+      },
+      "desktop/session": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-multi-repo-desktop-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-resumed-session.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The session resumes on the restored branches with their commits.",
+        "visual_verdict": "pass",
+        "visual": "Conversation and controls fit the desktop view."
+      },
+      "phone/tasks": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-multi-repo-phone-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-restored-tasks.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The restored parent and children are available in the phone list.",
+        "visual_verdict": "pass",
+        "visual": "Rows remain legible on the phone viewport."
+      },
+      "phone/session": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-multi-repo-phone-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-resumed-session.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The session resumes on the restored branches with their commits.",
+        "visual_verdict": "pass",
+        "visual": "Conversation and controls fit the phone viewport."
+      }
+    }
+  },
+  {
+    "id": "docs",
+    "attempt": 5,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "1acc6fdfd9c7cbd7ecbb3ccab8d6cc16a1d2b12d63bc38ae036bf763b800587f",
+    "command": "pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-multi-repo.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-multi-repo.spec.ts; python3 scripts/list-docs.py validate; python3 scripts/lint-spec-files.py --all",
+    "observed": "Public task guidance and specification validation passed on the committed package.",
+    "evidence": [
+      "docs/public/tasks-and-workflows.md",
+      "scripts/list-docs.py",
+      "scripts/lint-spec-files.py"
+    ],
+    "sha256": {
+      "docs/public/tasks-and-workflows.md": "66e4e280bbab3e83c0906ed2f22acbc95fb4a6062a8f2b8850f26f8a0610e378",
+      "scripts/list-docs.py": "fb2088c2bac80ada31e2a1445b8304fb59ecb2e547abd2b578ffb05069aa495a",
+      "scripts/lint-spec-files.py": "d5b49236a19f3a5d28c8023d07d4c77bade57fe7e91c438166adc52a6bb0d609"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
+  },
+  {
+    "id": "integrated",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "1cc0b7069d3cf62d858e0d2329176225dd7c9c612667303ea1f310ed3be8cd1d",
+    "command": "pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-multi-repo.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-multi-repo.spec.ts; python3 scripts/list-docs.py validate; python3 scripts/lint-spec-files.py --all",
+    "observed": "Desktop waited for cleanup and phone unarchived as soon as the response was available; both restored all tasks, branches, and commits, then resumed each repository.",
+    "evidence": [
+      "apps/web/e2e/helpers/unarchive-multi-repo-scenario.ts",
+      "apps/web/e2e/tests/task/unarchive-multi-repo.spec.ts",
+      "apps/web/e2e/tests/task/mobile-unarchive-multi-repo.spec.ts"
+    ],
+    "sha256": {
+      "apps/web/e2e/helpers/unarchive-multi-repo-scenario.ts": "f956d1390006d23925970b558de3b6c3284aaf8af252080747e561d0b80e8eb6",
+      "apps/web/e2e/tests/task/unarchive-multi-repo.spec.ts": "21437692770938b6c809d9a680e95d7a9fac0740cd8d26904a7ee72f5ce0ca7b",
+      "apps/web/e2e/tests/task/mobile-unarchive-multi-repo.spec.ts": "65753230e9de929889e46a8c57e6a383592f6f12b1f3c31896c0913403f49b65",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-multi-repo-desktop-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-restored-tasks.png": "6f403e6055ff96c652f1a8ce35565fb3b0abf70a3be23834f0be2fd5d689e72e",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-multi-repo-desktop-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-resumed-session.png": "9cc77482edfb0d35b0740d3d4991b5651e97c0040c5d9d33017a69d353717e9b",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-multi-repo-phone-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-restored-tasks.png": "e6318c08e8f3c7b424c11d0d3d4fe3f3bde6e16d49cfb5779c5c9ecaefd1910f",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-multi-repo-phone-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-resumed-session.png": "3a07be8617b650c60cc1ba7268f32a8fd6c25d723b8c970622f977ccb8bec849"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed.",
+    "review": {
+      "desktop/tasks": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-multi-repo-desktop-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-restored-tasks.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The restored parent and children are available without another step.",
+        "visual_verdict": "pass",
+        "visual": "All task rows fit the desktop view."
+      },
+      "desktop/session": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-multi-repo-desktop-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-resumed-session.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The session resumes on the restored branches with their commits.",
+        "visual_verdict": "pass",
+        "visual": "Conversation and controls fit the desktop view."
+      },
+      "phone/tasks": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-multi-repo-phone-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-restored-tasks.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The restored parent and children are available in the phone list.",
+        "visual_verdict": "pass",
+        "visual": "Rows remain legible on the phone viewport."
+      },
+      "phone/session": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-multi-repo-phone-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-resumed-session.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The session resumes on the restored branches with their commits.",
+        "visual_verdict": "pass",
+        "visual": "Conversation and controls fit the phone viewport."
+      }
+    }
+  },
+  {
+    "id": "docs",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "1cc0b7069d3cf62d858e0d2329176225dd7c9c612667303ea1f310ed3be8cd1d",
+    "command": "pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-multi-repo.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-multi-repo.spec.ts; python3 scripts/list-docs.py validate; python3 scripts/lint-spec-files.py --all",
+    "observed": "Public task guidance and specification validation passed on the committed package.",
+    "evidence": [
+      "docs/public/tasks-and-workflows.md",
+      "scripts/list-docs.py",
+      "scripts/lint-spec-files.py"
+    ],
+    "sha256": {
+      "docs/public/tasks-and-workflows.md": "66e4e280bbab3e83c0906ed2f22acbc95fb4a6062a8f2b8850f26f8a0610e378",
+      "scripts/list-docs.py": "fb2088c2bac80ada31e2a1445b8304fb59ecb2e547abd2b578ffb05069aa495a",
+      "scripts/lint-spec-files.py": "d5b49236a19f3a5d28c8023d07d4c77bade57fe7e91c438166adc52a6bb0d609"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed."
   }
 ]
 ```

@@ -59,6 +59,8 @@ UI-04 shows the desktop dialog and UI-05 the phone sheet (002.1, 002.3, 002.5, 0
     "apps/backend/internal/task/service/archive_preflight_test.go",
     "apps/backend/internal/task/service/handoff_workspace_orphan.go",
     "apps/backend/internal/task/service/service_tasks.go",
+    "apps/backend/internal/worktree/manager_cleanup_dirty.go",
+    "apps/backend/internal/worktree/manager_cleanup_dirty_test.go",
     "apps/backend/internal/task/handlers/task_archive_preflight.go",
     "apps/backend/internal/task/handlers/task_archive_preflight_test.go",
     "apps/backend/internal/task/handlers/task_handlers.go",
@@ -569,6 +571,182 @@ None.
       "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone.log": "d695f9e735d4ada7d43d0ed1d41d77ea6c9b3aa3d0d126d7599113def65b9b8a",
       "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop-impact.png": "41bbcb96bae3dbf5cc66d191f8b38d467fe3a879fee03a04631b639aebd9cb48",
       "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone-impact.png": "e16028bfebea3194bd31844814bc1728de4b059af35057aabaebb0a471abb23e"
+    }
+  },
+  {
+    "id": "service",
+    "attempt": 5,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "f8222d0b6e1141f1553ea684264533dd4139c3fb8111583fb87ff5ee5336b054",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'ArchivePreflight' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPArchivePreflight' -count=1; pnpm --dir apps/web test -- hooks/use-archive-preflight.test.ts components/task/task-archive-impact.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/archive-impact.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-archive-impact.spec.ts",
+    "observed": "Preflight counted dirty files per worktree, included a lone dirty worktree from a multi-branch repository, and reported unreadable entries as unknown.",
+    "evidence": [
+      "apps/backend/internal/task/service/archive_preflight_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/service/archive_preflight_test.go": "d2a688da7065476372d647b085d7200b981b431c13e737e6ce2d9a14499fe51a"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
+  },
+  {
+    "id": "route",
+    "attempt": 5,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "f8222d0b6e1141f1553ea684264533dd4139c3fb8111583fb87ff5ee5336b054",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'ArchivePreflight' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPArchivePreflight' -count=1; pnpm --dir apps/web test -- hooks/use-archive-preflight.test.ts components/task/task-archive-impact.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/archive-impact.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-archive-impact.spec.ts",
+    "observed": "The authorized preflight returned no-store counts without paths; unauthorized or unknown-task requests were hidden.",
+    "evidence": [
+      "apps/backend/internal/task/handlers/task_archive_preflight_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/handlers/task_archive_preflight_test.go": "02766b7e44c60ffa53ad43ba5981988a49ef90353d6a8b1e5944ddd645da0757"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
+  },
+  {
+    "id": "non-blocking",
+    "attempt": 5,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "f8222d0b6e1141f1553ea684264533dd4139c3fb8111583fb87ff5ee5336b054",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'ArchivePreflight' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPArchivePreflight' -count=1; pnpm --dir apps/web test -- hooks/use-archive-preflight.test.ts components/task/task-archive-impact.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/archive-impact.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-archive-impact.spec.ts",
+    "observed": "Pending, failed, empty, late, and task-changed preflight responses did not block Archive or retain stale detail.",
+    "evidence": [
+      "apps/web/hooks/use-archive-preflight.test.ts",
+      "apps/web/components/task/task-archive-impact.test.tsx"
+    ],
+    "sha256": {
+      "apps/web/hooks/use-archive-preflight.test.ts": "0810e1b75c4d69f9bd505fc60424160d00118766e473e359b60d99549a6fa898",
+      "apps/web/components/task/task-archive-impact.test.tsx": "d69b9acfb8baebd850aa94337d0f122697005943819072e2f436d47a34540b3d"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
+  },
+  {
+    "id": "confirmations",
+    "attempt": 5,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "f8222d0b6e1141f1553ea684264533dd4139c3fb8111583fb87ff5ee5336b054",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'ArchivePreflight' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPArchivePreflight' -count=1; pnpm --dir apps/web test -- hooks/use-archive-preflight.test.ts components/task/task-archive-impact.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/archive-impact.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-archive-impact.spec.ts",
+    "observed": "Desktop and phone confirmations placed per-worktree impact and blocked-subtask details above the cascade choice; 568x320 kept both actions visible while details scrolled.",
+    "evidence": [
+      "apps/web/e2e/tests/task/archive-impact.spec.ts",
+      "apps/web/e2e/tests/task/mobile-archive-impact.spec.ts",
+      "apps/web/components/task/task-archive-confirmation.test.tsx"
+    ],
+    "sha256": {
+      "apps/web/e2e/tests/task/archive-impact.spec.ts": "20f38272c90121e12a0a9b782454b6d47a91463a904ddb01341fbb4508f89ed7",
+      "apps/web/e2e/tests/task/mobile-archive-impact.spec.ts": "5dde779ab0de25e278f7beb0c81f807a778b874f69cd0de5c96fa3fd8afc5e10",
+      "apps/web/components/task/task-archive-confirmation.test.tsx": "1127a28742d86572ae7b6b0e7048750dd0e7d0b26bde3216aafa209efb90f9c2",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/archive-impact-desktop-archive-confirmation-shows-repository-impact-and-blocked-subtasks--desktop-archive-impact.png": "41bbcb96bae3dbf5cc66d191f8b38d467fe3a879fee03a04631b639aebd9cb48",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-archive-impact-phone-archive-sheet-shows-repository-impact-and-blocked-subtasks--phone-archive-impact.png": "e16028bfebea3194bd31844814bc1728de4b059af35057aabaebb0a471abb23e"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence.",
+    "review": {
+      "desktop/archive-dialog": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/archive-impact-desktop-archive-confirmation-shows-repository-impact-and-blocked-subtasks--desktop-archive-impact.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Impact details and the blocked-subtask note appear before the cascade choice.",
+        "visual_verdict": "pass",
+        "visual": "The dialog keeps the counts, unknown state, checkbox, and actions readable in UI-04 order."
+      },
+      "phone/archive-sheet": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-archive-impact-phone-archive-sheet-shows-repository-impact-and-blocked-subtasks--phone-archive-impact.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same details appear before the cascade choice and primary action.",
+        "visual_verdict": "pass",
+        "visual": "Portrait matches UI-05; short landscape scrolls the details while keeping Cancel and Archive visible."
+      }
+    }
+  },
+  {
+    "id": "service",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "a57d5ace74133f52a48e2ad89461ca3217a99092f70cdb56d28c27298d4877ca",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'ArchivePreflight' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPArchivePreflight' -count=1; pnpm --dir apps/web test -- hooks/use-archive-preflight.test.ts components/task/task-archive-impact.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/archive-impact.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-archive-impact.spec.ts",
+    "observed": "Preflight counted dirty files per worktree, included a lone dirty worktree from a multi-branch repository, and reported unreadable entries as unknown.",
+    "evidence": [
+      "apps/backend/internal/task/service/archive_preflight_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/service/archive_preflight_test.go": "d2a688da7065476372d647b085d7200b981b431c13e737e6ce2d9a14499fe51a"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed."
+  },
+  {
+    "id": "route",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "a57d5ace74133f52a48e2ad89461ca3217a99092f70cdb56d28c27298d4877ca",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'ArchivePreflight' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPArchivePreflight' -count=1; pnpm --dir apps/web test -- hooks/use-archive-preflight.test.ts components/task/task-archive-impact.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/archive-impact.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-archive-impact.spec.ts",
+    "observed": "The authorized preflight returned no-store counts without paths; unauthorized or unknown-task requests were hidden.",
+    "evidence": [
+      "apps/backend/internal/task/handlers/task_archive_preflight_test.go"
+    ],
+    "sha256": {
+      "apps/backend/internal/task/handlers/task_archive_preflight_test.go": "02766b7e44c60ffa53ad43ba5981988a49ef90353d6a8b1e5944ddd645da0757"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed."
+  },
+  {
+    "id": "non-blocking",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "a57d5ace74133f52a48e2ad89461ca3217a99092f70cdb56d28c27298d4877ca",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'ArchivePreflight' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPArchivePreflight' -count=1; pnpm --dir apps/web test -- hooks/use-archive-preflight.test.ts components/task/task-archive-impact.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/archive-impact.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-archive-impact.spec.ts",
+    "observed": "Pending, failed, empty, late, and task-changed preflight responses did not block Archive or retain stale detail.",
+    "evidence": [
+      "apps/web/hooks/use-archive-preflight.test.ts",
+      "apps/web/components/task/task-archive-impact.test.tsx"
+    ],
+    "sha256": {
+      "apps/web/hooks/use-archive-preflight.test.ts": "0810e1b75c4d69f9bd505fc60424160d00118766e473e359b60d99549a6fa898",
+      "apps/web/components/task/task-archive-impact.test.tsx": "d69b9acfb8baebd850aa94337d0f122697005943819072e2f436d47a34540b3d"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed."
+  },
+  {
+    "id": "confirmations",
+    "attempt": 6,
+    "revision": "aeecae09a57cd25bd480675cc39ab4471882507a",
+    "digest": "a57d5ace74133f52a48e2ad89461ca3217a99092f70cdb56d28c27298d4877ca",
+    "command": "go -C apps/backend test -trimpath ./internal/task/service -run 'ArchivePreflight' -count=1; go -C apps/backend test -trimpath ./internal/task/handlers -run 'HTTPArchivePreflight' -count=1; pnpm --dir apps/web test -- hooks/use-archive-preflight.test.ts components/task/task-archive-impact.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/archive-impact.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-archive-impact.spec.ts",
+    "observed": "Desktop and phone confirmations placed per-worktree impact and blocked-subtask details above the cascade choice; 568x320 kept both actions visible while details scrolled.",
+    "evidence": [
+      "apps/web/e2e/tests/task/archive-impact.spec.ts",
+      "apps/web/e2e/tests/task/mobile-archive-impact.spec.ts",
+      "apps/web/components/task/task-archive-confirmation.test.tsx"
+    ],
+    "sha256": {
+      "apps/web/e2e/tests/task/archive-impact.spec.ts": "20f38272c90121e12a0a9b782454b6d47a91463a904ddb01341fbb4508f89ed7",
+      "apps/web/e2e/tests/task/mobile-archive-impact.spec.ts": "5dde779ab0de25e278f7beb0c81f807a778b874f69cd0de5c96fa3fd8afc5e10",
+      "apps/web/components/task/task-archive-confirmation.test.tsx": "1127a28742d86572ae7b6b0e7048750dd0e7d0b26bde3216aafa209efb90f9c2",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/archive-impact-desktop-archive-confirmation-shows-repository-impact-and-blocked-subtasks--desktop-archive-impact.png": "41bbcb96bae3dbf5cc66d191f8b38d467fe3a879fee03a04631b639aebd9cb48",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-archive-impact-phone-archive-sheet-shows-repository-impact-and-blocked-subtasks--phone-archive-impact.png": "e16028bfebea3194bd31844814bc1728de4b059af35057aabaebb0a471abb23e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed.",
+    "review": {
+      "desktop/archive-dialog": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/archive-impact-desktop-archive-confirmation-shows-repository-impact-and-blocked-subtasks--desktop-archive-impact.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Impact details and the blocked-subtask note appear before the cascade choice.",
+        "visual_verdict": "pass",
+        "visual": "The dialog keeps the counts, unknown state, checkbox, and actions readable in UI-04 order."
+      },
+      "phone/archive-sheet": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-archive-impact-phone-archive-sheet-shows-repository-impact-and-blocked-subtasks--phone-archive-impact.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same details appear before the cascade choice and primary action.",
+        "visual_verdict": "pass",
+        "visual": "Portrait matches UI-05; short landscape scrolls the details while keeping Cancel and Archive visible."
+      }
     }
   }
 ]
