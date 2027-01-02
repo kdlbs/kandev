@@ -2616,6 +2616,11 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 			launchCtx = worktree.WithRecoveryAdmission(ctx, recoveryAdmission)
 		}
 		defer func() { _ = releaseSelectedWorktreeRecovery(ctx, &recoveryAdmission) }()
+		if startAgent {
+			if err := e.refreshFirstStartWorktrees(launchCtx, task, session, existingEnv, allRepos); err != nil {
+				return nil, err
+			}
+		}
 
 		// Check for an existing task environment to reuse worktree, container, or sandbox.
 		e.reuseExistingEnvironment(launchCtx, req, existingEnv)

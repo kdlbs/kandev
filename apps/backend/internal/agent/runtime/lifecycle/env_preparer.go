@@ -66,6 +66,8 @@ const (
 
 const PrepareStepKindRemoteHelperDownload = "remote_helper_download"
 
+const PrepareStepKindWorktreeBaseRefresh = "worktree_base_refresh"
+
 const (
 	PrepareStepKindPrepareScript        = "prepare_script"
 	PrepareStepKindAgentMCPDiscovery    = "agent_mcp_discovery"

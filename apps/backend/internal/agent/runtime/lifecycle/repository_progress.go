@@ -28,6 +28,17 @@ func (m *Manager) BeginRepositoryPreparation(ctx context.Context, taskID, sessio
 	}
 }
 
+// ReportRepositoryPreparationStep updates a named step in the preparation
+// attempt shared by executor and lifecycle launch. Contexts without an active
+// repository preparation recorder are ignored.
+func (m *Manager) ReportRepositoryPreparationStep(ctx context.Context, step PrepareStep) {
+	p, ok := ctx.Value(repositoryPreparationKey{}).(*repositoryPreparation)
+	if !ok || p == nil || step.Name == "" {
+		return
+	}
+	p.reportStep(step)
+}
+
 func (p *repositoryPreparation) handoff() *prepareProgressRecorder {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -103,6 +114,21 @@ func (p *repositoryPreparation) report(event repoclone.Progress) {
 		}
 	}
 	p.recorder.UpdateStep(p.index, p.step)
+}
+
+func (p *repositoryPreparation) reportStep(step PrepareStep) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return
+	}
+	for index, existing := range p.recorder.Steps() {
+		if existing.Name == step.Name {
+			p.recorder.UpdateStep(index, step)
+			return
+		}
+	}
+	p.recorder.AppendStep(step)
 }
 
 func (m *Manager) launchPreparationRecorder(ctx context.Context, req *LaunchRequest) *prepareProgressRecorder {
