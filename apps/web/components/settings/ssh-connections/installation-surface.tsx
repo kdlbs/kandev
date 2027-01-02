@@ -8,6 +8,7 @@ export function InstallationSurface({
   account,
   children,
   onClose,
+  onRestoreFocus,
 }: {
   account: string;
   children: ReactNode;
@@ -24,6 +25,10 @@ export function InstallationSurface({
       title={t("settings:sshManager.ui.installKey")}
       description={account}
       contentTestId="ssh-installation-surface"
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        onRestoreFocus();
+      }}
     >
       {children}
     </SettingsDialog>

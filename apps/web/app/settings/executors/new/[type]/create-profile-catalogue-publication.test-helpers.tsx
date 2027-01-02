@@ -151,7 +151,7 @@ export async function mountCreation(): Promise<Fixture> {
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0);
   });
-  expect(fixture.coordinator.invalidReason).toBe("Enter a profile name.");
+  expect(fixture.coordinator.invalidReason).toBe("1 field needs attention");
   return fixture;
 }
 

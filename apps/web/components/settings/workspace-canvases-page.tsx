@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -29,7 +30,7 @@ import {
 import { canvasErrorMessage } from "@/lib/api/domains/canvas-error-copy";
 import { useCanvasLifecycleRevision } from "@/lib/canvas-lifecycle";
 import { CanvasTaskCreateLauncher } from "@/components/canvas/canvas-task-create-launcher";
-import { SettingsErrorText, SettingsPageHeader } from "./settings-typography";
+import { SettingsPageHeader } from "./settings-typography";
 import { CanvasReleaseDialog } from "./canvas-lifecycle-dialogs";
 import { CanvasShareDialog } from "./canvas-share-dialog";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
@@ -201,7 +202,7 @@ export function WorkspaceCanvasesPage({ workspaceId }: { workspaceId: string }) 
           </div>
         }
       />
-      {error && <SettingsErrorText>{error}</SettingsErrorText>}
+      {error && <SettingsFieldError>{error}</SettingsFieldError>}
       {loading && <p role="status">{t("canvases:loadingCanvases")}</p>}
       {!loading && canvases.length === 0 && (
         <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">

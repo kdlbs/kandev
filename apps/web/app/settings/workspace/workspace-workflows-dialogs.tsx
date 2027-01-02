@@ -162,6 +162,7 @@ export function ImportWorkflowsDialog({
     <SettingsDialog
       open={open}
       onOpenChange={onOpenChange}
+      size="wide"
       title={t("workflows:importWorkflowsTitle")}
       contentTestId="import-workflows-dialog"
       onSubmit={(event) => {

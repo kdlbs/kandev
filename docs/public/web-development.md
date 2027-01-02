@@ -56,7 +56,7 @@ When a wire field changes, update the Go DTO/event, TypeScript type, HTTP client
 
 ## Add or change settings
 
-Settings pages live under `app/settings/` and `components/settings/`. Route matching is in `src/settings-routes.tsx`. Navigation is assembled under `components/app-sidebar/sections/settings/` and, for general settings, `components/settings/general-nav.ts`.
+Settings pages live under `app/settings/` and `components/settings/`. Route matching is in `src/settings-routes.tsx`. Navigation is assembled under `components/app-sidebar/sections/settings/` and `lib/settings-discovery/catalog/`.
 
 A setting normally needs:
 
@@ -104,7 +104,7 @@ pnpm --dir apps/web run i18n:sweep lib/i18n
 
 The parity report counts English keys and accepts extra plural forms used by the target language. When preparing a Russian catalog, run `i18n:check` to verify that each English pair has `_one`, `_few`, `_many` and `_other`.
 
-The JSX lint rule cannot inspect every copy position, including SCREAMING_CASE config tables. The non-JSX check scans the web tree by exclusion and covers those positions; use the pseudo-locale (**Settings > General > Appearance** in development builds) for a visual completeness check too. Shared `@kandev/ui` primitives cannot import the app's i18n runtime, so their accessibility labels are localized at the call site. Full guide: [`docs/i18n.md`](../i18n.md).
+The JSX lint rule cannot inspect every copy position, including SCREAMING_CASE config tables. The non-JSX check scans the web tree by exclusion and covers those positions; use the pseudo-locale (**Settings > Preferences > Appearance** in development builds) for a visual completeness check too. Shared `@kandev/ui` primitives cannot import the app's i18n runtime, so their accessibility labels are localized at the call site. Full guide: [`docs/i18n.md`](../i18n.md).
 
 ## Security, accessibility, and responsiveness
 

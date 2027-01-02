@@ -1,16 +1,13 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SettingsNativeSelect } from "@/components/settings/settings-native-select";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
 import type { SsoDraftPayload } from "@/lib/api/domains/auth-api";
-import {
-  SettingsErrorText,
-  SettingsField,
-  SettingsFieldDescription,
-} from "@/components/settings/settings-typography";
+import { SettingsField, SettingsFieldDescription } from "@/components/settings/settings-typography";
 import { splitGroupList } from "./sso-policy-utils";
 
 type Props = {
@@ -100,14 +97,14 @@ export function SsoCreateDraftForm({ busy, onCreate, onCancel }: Props) {
         onChange={(key, value) => setFields((current) => ({ ...current, [key]: value }))}
       />
       {fieldError && (
-        <SettingsErrorText role="alert" data-testid="sso-draft-error">
+        <SettingsFieldError role="alert" data-testid="sso-draft-error">
           {fieldError}
-        </SettingsErrorText>
+        </SettingsFieldError>
       )}
       {error && (
-        <SettingsErrorText role="alert" data-testid="sso-draft-submit-error">
+        <SettingsFieldError role="alert" data-testid="sso-draft-submit-error">
           {error}
-        </SettingsErrorText>
+        </SettingsFieldError>
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" disabled={busy} data-testid="sso-draft-submit">

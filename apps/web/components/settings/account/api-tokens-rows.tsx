@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@kandev/ui/badge";
@@ -8,7 +9,7 @@ import { Spinner } from "@kandev/ui/spinner";
 import { type ApiToken, type ExternalAgentManagementGrant } from "@/lib/api/domains/auth-api";
 import { formatDateTime } from "@/lib/i18n/formats";
 import { settingsActionClassName } from "@/components/settings/settings-control";
-import { SettingsErrorText } from "@/components/settings/settings-typography";
+
 import Link from "@/components/routing/app-link";
 import { formatTokenExpiration } from "./api-tokens-expiration";
 
@@ -99,7 +100,7 @@ function RevokeTokenAction({
         {t("account:revoke")}
       </Button>
       {status === "failed" && (
-        <SettingsErrorText>{t("account:couldNotRevokeToken")}</SettingsErrorText>
+        <SettingsFieldError>{t("account:couldNotRevokeToken")}</SettingsFieldError>
       )}
     </div>
   );

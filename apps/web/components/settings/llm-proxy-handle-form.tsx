@@ -288,11 +288,7 @@ export function LLMProxyHandleForm({
       title={t("settings:llmProxyHandlesCreateTitle")}
       description={t("settings:llmProxyHandlesCreateDescription")}
       contentTestId="llm-proxy-handle-form"
-      error={
-        error && (
-          <SettingsOperationError title={t("settings:llmProxyHandlesCreateFailed")} cause={error} />
-        )
-      }
+      error={error ? <SettingsOperationError title={error} /> : undefined}
       onSubmit={(event) => void draft.submit(event)}
       footer={
         <>

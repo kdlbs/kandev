@@ -14,6 +14,7 @@ import { SettingsSaveProvider } from "./settings-save-provider";
 vi.mock("@kandev/ui/dialog", () => ({
   Dialog: ({ children, open }: { children?: ReactNode; open?: boolean }) =>
     open ? <>{children}</> : null,
+  DialogClose: ({ children }: { children?: ReactNode }) => <>{children}</>,
   DialogContent: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) => (
     <div {...props}>{children}</div>
   ),
@@ -25,6 +26,7 @@ vi.mock("@kandev/ui/dialog", () => ({
 vi.mock("@kandev/ui/drawer", () => ({
   Drawer: ({ children, open }: { children?: ReactNode; open?: boolean }) =>
     open ? <>{children}</> : null,
+  DrawerClose: ({ children }: { children?: ReactNode }) => <>{children}</>,
   DrawerContent: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) => (
     <div {...props}>{children}</div>
   ),

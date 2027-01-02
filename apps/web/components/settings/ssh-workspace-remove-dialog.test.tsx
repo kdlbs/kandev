@@ -20,7 +20,7 @@ describe("SSHWorkspaceRemoveDialog", () => {
       />,
     );
 
-    const cancel = document.querySelector('[data-slot="alert-dialog-cancel"]');
+    const cancel = document.querySelector('[data-testid="settings-dialog-footer"] button');
     fireEvent.keyDown(cancel!, { key: "Enter" });
 
     expect(onConfirm).not.toHaveBeenCalled();

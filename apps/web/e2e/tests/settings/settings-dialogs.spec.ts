@@ -16,12 +16,12 @@ test.describe("Settings dialogs", () => {
     await add.click();
     const dialog = testPage.getByTestId("settings-dialog-content");
     await expect(dialog).toBeVisible();
-    await expect(testPage.getByLabel("Name")).toBeFocused();
+    await expect(dialog.getByLabel("Name")).toBeFocused();
     await testPage.keyboard.press("Tab");
-    await expect(testPage.getByLabel("Description")).toBeFocused();
+    await expect(dialog.getByLabel("Description")).toBeFocused();
 
     const dialogBounds = await dialog.boundingBox();
-    const nameBounds = await testPage.getByLabel("Name").boundingBox();
+    const nameBounds = await dialog.getByLabel("Name").boundingBox();
     const profileBounds = await dialog.getByTestId("utility-profile-picker-custom").boundingBox();
     expect(dialogBounds).not.toBeNull();
     expect(nameBounds).not.toBeNull();

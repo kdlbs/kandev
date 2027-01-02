@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SettingsNativeSelect } from "@/components/settings/settings-native-select";
@@ -7,7 +8,7 @@ import { Button } from "@kandev/ui/button";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { Input } from "@kandev/ui/input";
-import { SettingsField, SettingsErrorText } from "@/components/settings/settings-typography";
+import { SettingsField } from "@/components/settings/settings-typography";
 import type { OrgUnit } from "@/lib/api/domains/org-units-api";
 import type { SsoRoleRule } from "@/lib/api/domains/auth-api";
 import { SSO_UNIT_ROLES } from "./sso-policy-utils";
@@ -269,9 +270,9 @@ function RuleEditorFields({
         </SettingsNativeSelect>
       </SettingsField>
       {error && (
-        <SettingsErrorText role="alert" aria-live="assertive">
+        <SettingsFieldError role="alert" aria-live="assertive">
           {error}
-        </SettingsErrorText>
+        </SettingsFieldError>
       )}
     </div>
   );

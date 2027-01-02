@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useEffect, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -20,10 +21,7 @@ import { RestoreDialog } from "./restore-dialog";
 import type { SnapshotInfo, SnapshotKind } from "@/lib/types/system";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { SettingsCardHeader } from "@/components/settings/settings-card-header";
-import {
-  SettingsErrorText,
-  SettingsFieldDescription,
-} from "@/components/settings/settings-typography";
+import { SettingsFieldDescription } from "@/components/settings/settings-typography";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { SYSTEM_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/system";
 import { BACKUP_SQL_COMMAND } from "./system-route-shell";
@@ -334,7 +332,9 @@ export function BackupsTable({ backupDirectory }: { backupDirectory?: string } =
             {t("system:backupsAdminOnly")}
           </SettingsFieldDescription>
         )}
-        {error && <SettingsErrorText data-testid="system-backups-error">{error}</SettingsErrorText>}
+        {error && (
+          <SettingsFieldError data-testid="system-backups-error">{error}</SettingsFieldError>
+        )}
         {!loaded && isLoading && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Spinner className="size-4" /> {t("system:backupsLoading")}

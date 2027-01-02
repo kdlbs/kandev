@@ -5,6 +5,7 @@ import { useRouter } from "@/lib/routing/client-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { Button } from "@kandev/ui/button";
 import { Badge } from "@kandev/ui/badge";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import {
   IconActivity,
@@ -84,7 +85,10 @@ function ChecksPopover({ checks }: { checks: HealthCheckSummary[] }) {
         <button
           type="button"
           aria-label={t("system:healthWhatsMonitored")}
-          className="cursor-pointer text-muted-foreground hover:text-foreground transition-colors"
+          className={controlSizingClassName(
+            "icon",
+            "inline-flex items-center justify-center cursor-pointer text-muted-foreground hover:text-foreground transition-colors",
+          )}
           data-testid="system-health-checks-trigger"
         >
           <IconInfoCircle className="h-4 w-4" />

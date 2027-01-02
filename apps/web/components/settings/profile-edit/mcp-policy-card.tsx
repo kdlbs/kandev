@@ -1,16 +1,13 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { CardContent } from "@kandev/ui/card";
 import { Textarea } from "@kandev/ui/textarea";
 import { SettingsGroup } from "@/components/settings/settings-group";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { useTranslation } from "react-i18next";
 import { SettingsCardHeader } from "@/components/settings/settings-card-header";
-import {
-  SETTINGS_TYPOGRAPHY,
-  SettingsErrorText,
-  SettingsFieldLabel,
-} from "@/components/settings/settings-typography";
+import { SETTINGS_TYPOGRAPHY, SettingsFieldLabel } from "@/components/settings/settings-typography";
 
 function parseMcpPolicyJson(currentPolicy: string | undefined): Record<string, unknown> {
   try {
@@ -82,7 +79,7 @@ function McpPolicyFields({
         rows={8}
         data-settings-dirty={isDirty}
       />
-      {mcpPolicyErrorKey && <SettingsErrorText>{t(mcpPolicyErrorKey)}</SettingsErrorText>}
+      {mcpPolicyErrorKey && <SettingsFieldError>{t(mcpPolicyErrorKey)}</SettingsFieldError>}
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-xs font-medium text-muted-foreground">{t("executors:quickPresets")}</p>
         <McpPresetButton

@@ -1,16 +1,13 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
 import { Badge } from "@kandev/ui/badge";
 import type { SsoBinding } from "@/lib/api/domains/auth-api";
-import {
-  SettingsErrorText,
-  SettingsField,
-  SettingsFieldDescription,
-} from "@/components/settings/settings-typography";
+import { SettingsField, SettingsFieldDescription } from "@/components/settings/settings-typography";
 
 type Props = {
   binding: SsoBinding;
@@ -151,9 +148,9 @@ function CoverageApprovalControls({
         />
       </SettingsField>
       {error && (
-        <SettingsErrorText role="alert" data-testid="sso-policy-error">
+        <SettingsFieldError role="alert" data-testid="sso-policy-error">
           {error}
-        </SettingsErrorText>
+        </SettingsFieldError>
       )}
       {status && (
         <p

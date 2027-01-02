@@ -6,17 +6,13 @@ import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
 import { Badge } from "@kandev/ui/badge";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
-import { SettingsOperationError } from "@/components/settings/settings-error";
+import { SettingsFieldError, SettingsOperationError } from "@/components/settings/settings-error";
 import {
   settingsActionClassName,
   settingsControlClassName,
 } from "@/components/settings/settings-control";
 import type { SsoBinding, SsoControlLink } from "@/lib/api/domains/auth-api";
-import {
-  SettingsErrorText,
-  SettingsField,
-  SettingsFieldDescription,
-} from "@/components/settings/settings-typography";
+import { SettingsField, SettingsFieldDescription } from "@/components/settings/settings-typography";
 
 type ConfirmTarget = { kind: "revoke" | "retire" | "clear"; link?: SsoControlLink } | null;
 type ActionResult = { ok: boolean; error?: unknown };
@@ -117,7 +113,7 @@ export function SsoLinksPanel({ binding, busy, loadLinks, ...actions }: Props) {
           onClick={(trigger) => openConfirm({ kind: "retire" }, trigger)}
         />
       </div>
-      {linksError && <SettingsErrorText role="alert">{linksError}</SettingsErrorText>}
+      {linksError && <SettingsFieldError role="alert">{linksError}</SettingsFieldError>}
       {status && (
         <p role="status" className="text-sm text-muted-foreground" data-testid="sso-links-status">
           {status}

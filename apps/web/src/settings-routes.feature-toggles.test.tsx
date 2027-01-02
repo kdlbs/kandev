@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,6 +35,8 @@ vi.mock("@/components/toast-provider", () => ({
 
 vi.mock("@/components/settings/settings-save-provider", () => ({
   useSettingsSaveContributor: () => {},
+  SettingsSaveDirtyScope: ({ children }: { children: (isDirty: boolean) => ReactNode }) =>
+    children(false),
 }));
 
 const PENDING_RESTART_FLAG: RuntimeFlagState = {

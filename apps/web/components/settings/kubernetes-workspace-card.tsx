@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useTranslation } from "react-i18next";
 import { CardContent } from "@kandev/ui/card";
 import { Checkbox } from "@kandev/ui/checkbox";
@@ -7,12 +8,7 @@ import { Input } from "@kandev/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { SettingsCard } from "./settings-card";
 import { SettingsCardHeader } from "./settings-card-header";
-import {
-  SettingsErrorText,
-  SettingsField,
-  SettingsFieldDescription,
-  SettingsFieldLabel,
-} from "./settings-field";
+import { SettingsField, SettingsFieldDescription, SettingsFieldLabel } from "./settings-field";
 import { settingsControlClassName, settingsCredentialClassName } from "./settings-control";
 import {
   isKubernetesProfileDirty,
@@ -192,9 +188,9 @@ function ManagedPvcFields({
           ))}
         </div>
         {accessModeError && (
-          <SettingsErrorText id="kubernetes-access-mode-error">
+          <SettingsFieldError id="kubernetes-access-mode-error">
             {t(PROFILE_ERROR_KEYS[accessModeError])}
-          </SettingsErrorText>
+          </SettingsFieldError>
         )}
       </div>
     </div>

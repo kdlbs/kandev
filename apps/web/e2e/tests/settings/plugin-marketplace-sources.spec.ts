@@ -49,7 +49,7 @@ test.describe("Marketplace source dialog", () => {
     const list = dialog.getByTestId("marketplace-sources-list");
     const addForm = dialog.getByTestId("marketplace-add-source-form");
     const title = dialog.locator('[data-slot="dialog-title"]');
-    const close = dialog.locator('[data-slot="dialog-close"]');
+    const close = dialog.locator('[data-settings-dialog-close="true"]');
     const finalSource = list.getByTestId(`marketplace-source-${FINAL_SOURCE_ID}`);
 
     const scrollable = await list.evaluate((element) => ({

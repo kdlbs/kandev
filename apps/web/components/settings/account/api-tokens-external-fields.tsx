@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useTranslation } from "react-i18next";
 import { Checkbox } from "@kandev/ui/checkbox";
 import { Input } from "@kandev/ui/input";
@@ -10,7 +11,7 @@ import type {
   ExternalAgentWorkspaceScope,
 } from "@/lib/api/domains/auth-api";
 import { formatDateTime } from "@/lib/i18n/formats";
-import { SettingsErrorText, SettingsFieldLabel } from "@/components/settings/settings-typography";
+import { SettingsFieldLabel } from "@/components/settings/settings-typography";
 import {
   canSelectManagementGrant,
   validManagementSelection,
@@ -208,9 +209,9 @@ function ManagementGrantsField({
       )}
       <div className="space-y-1 border-t pt-2">{OPT_IN_GRANTS.map(row)}</div>
       {!hasBaseGrant && (
-        <SettingsErrorText data-testid="api-tokens-management-error">
+        <SettingsFieldError data-testid="api-tokens-management-error">
           {t("account:managementGrantRequired")}
-        </SettingsErrorText>
+        </SettingsFieldError>
       )}
     </fieldset>
   );
@@ -252,9 +253,9 @@ function WorkspaceChoiceList({
         ))}
       </div>
       {workspaceIDs.length === 0 && (
-        <SettingsErrorText data-testid="api-tokens-workspace-error">
+        <SettingsFieldError data-testid="api-tokens-workspace-error">
           {t("account:workspaceSelectionEmpty")}
-        </SettingsErrorText>
+        </SettingsFieldError>
       )}
     </div>
   );
@@ -434,9 +435,9 @@ function ExpirationField({
             onChange={(event) => setCustomDays(event.target.value)}
           />
           {customInvalid ? (
-            <SettingsErrorText id={feedbackId} data-testid="api-tokens-expiration-error">
+            <SettingsFieldError id={feedbackId} data-testid="api-tokens-expiration-error">
               {t("account:expirationDaysInvalid")}
-            </SettingsErrorText>
+            </SettingsFieldError>
           ) : (
             <p id={feedbackId} className="text-xs text-muted-foreground">
               {t("account:expirationDaysHelp")}

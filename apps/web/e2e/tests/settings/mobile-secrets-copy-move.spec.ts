@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { test, expect } from "../../fixtures/test-base";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import {
   assertNoDescendantOverflowsRight,
   assertNoDocumentHorizontalOverflow,
@@ -151,6 +152,7 @@ test.describe("mobile-secrets-copy-move", () => {
     // Trigger an in-dialog error: an overlong target name (101 bytes).
     await dialog.getByLabel("Name").fill("x".repeat(101));
     await expect(dialog.getByText(/at most 100 bytes/)).toBeVisible();
+    await waitForFiniteAnimations(dialog);
 
     // The footer stays within the viewport and the sheet never exceeds it;
     // the middle section scrolls internally instead.

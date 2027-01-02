@@ -1,16 +1,13 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
 import { Textarea } from "@kandev/ui/textarea";
-import {
-  SettingsErrorText,
-  SettingsField,
-  SettingsFieldDescription,
-} from "@/components/settings/settings-typography";
+import { SettingsField, SettingsFieldDescription } from "@/components/settings/settings-typography";
 import type { SsoBinding, SsoRoleRule } from "@/lib/api/domains/auth-api";
 import type { OrgUnit } from "@/lib/api/domains/org-units-api";
 import { SsoRuleEditor } from "./sso-rule-editor";
@@ -143,7 +140,7 @@ export function PolicyFieldsPanel({
         />
       </SettingsField>
       <PolicyRulesSection draft={draft} rules={rules} />
-      {errors.unitRules && <SettingsErrorText>{errors.unitRules}</SettingsErrorText>}
+      {errors.unitRules && <SettingsFieldError>{errors.unitRules}</SettingsFieldError>}
       <label className="flex min-h-7 max-md:[@media(pointer:coarse)]:cursor-pointer items-center gap-2 text-sm">
         <input
           type="checkbox"
@@ -156,7 +153,7 @@ export function PolicyFieldsPanel({
         {t("settings:ssoEnabledLabel")}
       </label>
       <SettingsFieldDescription>{t("settings:ssoEnabledHelp")}</SettingsFieldDescription>
-      {errors.policy && <SettingsErrorText>{errors.policy}</SettingsErrorText>}
+      {errors.policy && <SettingsFieldError>{errors.policy}</SettingsFieldError>}
       {rules.editing.open && (
         <SsoRuleEditor
           initial={rules.editing.rule}
@@ -359,9 +356,9 @@ export function PolicyActionsPanel({
         />
       </SettingsField>
       {error && (
-        <SettingsErrorText role="alert" data-testid="sso-policy-error">
+        <SettingsFieldError role="alert" data-testid="sso-policy-error">
           {error}
-        </SettingsErrorText>
+        </SettingsFieldError>
       )}
       {status && (
         <p role="status" className="text-sm text-muted-foreground" data-testid="sso-policy-saved">

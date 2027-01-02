@@ -41,8 +41,6 @@ export function SettingsFieldDescription({ className, ...props }: SettingsFieldD
   return <p className={cn(SETTINGS_TYPOGRAPHY.fieldDescription, className)} {...props} />;
 }
 
-export const SettingsErrorText = SettingsFieldError;
-
 export type SettingsFieldProps = {
   label: ReactNode;
   helper?: ReactNode;

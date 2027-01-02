@@ -1,14 +1,11 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
-import {
-  SettingsErrorText,
-  SettingsField,
-  SettingsFieldDescription,
-} from "@/components/settings/settings-typography";
+import { SettingsField, SettingsFieldDescription } from "@/components/settings/settings-typography";
 
 type Props = {
   bindingId: string;
@@ -88,9 +85,9 @@ export function SsoRecoveryPanel({ bindingId, busy, onCheck }: Props) {
         </p>
       )}
       {error && (
-        <SettingsErrorText role="alert" data-testid="sso-recovery-error">
+        <SettingsFieldError role="alert" data-testid="sso-recovery-error">
           {error}
-        </SettingsErrorText>
+        </SettingsFieldError>
       )}
     </section>
   );

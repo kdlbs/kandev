@@ -46,7 +46,10 @@ export function MarketplaceSourcesDialog({
       contentProps={{ "data-layout": "contained" }}
       footer={<AddSourceForm onChanged={onChanged} />}
     >
-      <div data-testid="marketplace-sources-list" className="min-h-0 min-w-0 space-y-2">
+      <div
+        data-testid="marketplace-sources-list"
+        className="min-h-0 min-w-0 space-y-2 overflow-x-hidden overflow-y-auto overscroll-contain max-h-[min(50dvh,28rem)]"
+      >
         {sources.map((source) => (
           <SourceItem key={source.id} source={source} onChanged={onChanged} />
         ))}
