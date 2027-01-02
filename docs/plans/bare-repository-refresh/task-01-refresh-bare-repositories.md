@@ -1,0 +1,110 @@
+---
+id: "01-refresh-bare-repositories"
+specification_version: 1
+title: "Refresh bare source repositories"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-WORKSPACES-WORKTREE-BASE-REFRESH-001
+acceptance_criteria:
+  - AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.36
+  - AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.37
+  - AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.5
+  - AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.10
+  - AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.14
+  - AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.35
+system_design:
+  - ../../specs/workspaces/system-design/worktree-base-refresh.md
+  - ../../specs/workspaces/system-design/worktree-base-refresh-recovery.md
+---
+
+# Task 01: Refresh bare source repositories
+
+## Summary
+
+Skip the base pull when Git reports the source repository as bare. Select the
+base from the fetched refs, so pull-request and ordinary tasks both start.
+
+## In scope
+
+- The bounded bare-repository probe and its use before the pull.
+- The skip log entry and the `work_tree_required` diagnostic.
+- Real Git regression tests in temporary repositories.
+
+## Out of scope
+
+- Writing `core.bare` or any other repository configuration.
+- Changing required-refresh policy for other failures.
+- User-facing warnings, recovery actions and UI.
+
+## Acceptance
+
+1. With `core.bare=true` and a base behind its origin, pull-request and ordinary
+   creation both produce a worktree at the fetched commit without a refresh
+   warning. The setting stays `true`.
+2. Divergence keeps its existing result for each task type. A failed probe keeps
+   the pull route, and cancellation creates no worktree.
+3. Git's missing-work-tree refusal is logged as `work_tree_required`, without
+   raw output.
+
+## Scenarios
+
+```json
+{"version":1,"inputs":["apps/backend/internal/worktree/manager_git.go","apps/backend/internal/worktree/manager_lifecycle.go","apps/backend/internal/worktree/first_start_refresh.go","apps/backend/internal/worktree/refresh_diagnostics.go","apps/backend/internal/worktree/refresh_diagnostics_test.go","apps/backend/internal/worktree/manager_bare_repository_test.go","apps/backend/internal/worktree/first_start_refresh_test.go"],"scenarios":[{"id":"bare-base-selected","ac":["AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.36","AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.37"],"owner":"01-refresh-bare-repositories","setup":"real repository on main, behind origin, with core.bare=true","action":"create a pull-request worktree and an ordinary worktree","expected":"both worktrees start at the fetched commit without a warning, the skip is logged and core.bare stays true","check":"go test TestBareRepositoryRefreshUsesFetchedBase","surfaces":[]},{"id":"bare-first-start","ac":["AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.36"],"owner":"01-refresh-bare-repositories","setup":"unused host worktree with a bare source repository and origin/main ahead","action":"run the first-start refresh","expected":"the task worktree fast-forwards to the fetched base without a warning, and core.bare remains true","check":"go test TestBareRepositoryFirstStartRefreshUsesFetchedBase","surfaces":[]},{"id":"bare-divergence","ac":["AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.5","AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.35","AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.36"],"owner":"01-refresh-bare-repositories","setup":"bare repository whose local and remote main diverged","action":"refresh the base for each task type","expected":"the pull-request task uses origin/main, the ordinary task uses local main, and both show the existing warning","check":"go test TestBareRepositoryRefreshKeepsDivergencePolicy","surfaces":[]},{"id":"probe-failure","ac":["AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.10","AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.36"],"owner":"01-refresh-bare-repositories","setup":"scripted probe failure, and separately a canceled caller","action":"refresh the base","expected":"the failed probe still runs the pull, and cancellation returns the context error without a worktree","check":"go test -run 'TestBareRepository(ProbeFailureKeepsPullPolicy|RefreshCancellationDoesNotCreateWorktree)'","surfaces":[]},{"id":"known-diagnostic","ac":["AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.14","AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.37"],"owner":"01-refresh-bare-repositories","setup":"Git output that refuses an operation outside a work tree","action":"classify the failure","expected":"the code is work_tree_required with a fixed explanation","check":"go test TestRefreshDiagnosticClassification","surfaces":[]}]}
+```
+
+## Verification
+
+Run from the repository root. Write the tests first. Before the correction,
+the pull-request case must fail with exit status 128.
+
+```bash
+(cd apps/backend && go test -trimpath ./internal/worktree -run 'Test(BareRepository|RefreshDiagnostic|BaseRefreshDiagnosticEmission|PullBaseBranch|CreateWorktree_|RefreshWorktreeForFirstStart)' -count=1)
+bash scripts/lint-go-changed apps/backend/internal/worktree/manager_git.go apps/backend/internal/worktree/refresh_diagnostics.go apps/backend/internal/worktree/refresh_diagnostics_test.go apps/backend/internal/worktree/manager_bare_repository_test.go
+python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.py --all
+git diff --check
+```
+
+The highest-risk journey is a pull-request launch, because its refresh is
+required. Assert the worktree commit, not only the returned ref name.
+
+## Files likely touched
+
+- `apps/backend/internal/worktree/manager_git.go`
+- `apps/backend/internal/worktree/refresh_diagnostics.go`
+- `apps/backend/internal/worktree/refresh_diagnostics_test.go`
+- `apps/backend/internal/worktree/manager_bare_repository_test.go` (new)
+- This work order and `plan.md`, for results.
+
+## Dependencies
+
+None.
+
+## Risks
+
+- Tests must use `t.TempDir` and the package Git helpers. Inherited `GIT_DIR`
+  could otherwise change a real shared repository.
+- The probe adds one short local Git command when the base is checked out.
+
+## Parallelism
+
+`sequential`
+
+## Inputs
+
+- [Requirement](../../specs/workspaces/requirements/worktree-base-refresh.md#repositories-without-a-checkout), criteria .36 and .37.
+- [Design](../../specs/workspaces/system-design/worktree-base-refresh-recovery.md#bare-source-repositories).
+- `manager_git.go`: `resolveLocalBaseRefWithOutcome` owns the decision, `currentBranch` shows the bounded inspection pattern, and `selectContainingRef` is reused.
+- `manager_lifecycle.go`: the `PullBeforeWorktree` cases call `pullPRBaseBranchWithFallback` and `pullBaseBranch`.
+- `first_start_refresh.go`: `refreshFirstStartBase` inherits the decision.
+- `manager_pull_fallback_test.go`: `initGitRepoWithDivergedOrigin`, `captureSyncProgress` and `TestPullBaseBranch_SuccessfulPullStillAdoptsRemoteCommits` are the patterns to reuse.
+
+## Results
+
+```json
+[{"id":"bare-base-selected","attempt":1,"revision":"e9e3e3f946218c6a92d8bcfc3d28f8679d714d5a+dirty","digest":"0d9916d23462145d9a11daaf4c5fbb1b6702fec56ab1d0b4b704a5cd674190c4","observed":"ordinary and PR worktrees reached the fetched commit without warnings; core.bare remained true and source main remained unchanged; one informational skip entry contained repository_path, branch, and reason. The initial red run reproduced the ordinary fallback warning and PR exit 128.","evidence":["/home/worker/.kandev/tasks/https-kandev2-cfl-to_vgkk75u0/.kandev-artifacts/runs/bare-repository-refresh-20270102-implement/bare-repository-verification-summary.json"],"sha256":{"/home/worker/.kandev/tasks/https-kandev2-cfl-to_vgkk75u0/.kandev-artifacts/runs/bare-repository-refresh-20270102-implement/bare-repository-verification-summary.json":"eb00636224f7e90cf46c0a704ed42f511db05caab606af4c507acf917d12e845"},"verdict":"pass"},{"id":"bare-first-start","attempt":1,"revision":"e9e3e3f946218c6a92d8bcfc3d28f8679d714d5a+dirty","digest":"0d9916d23462145d9a11daaf4c5fbb1b6702fec56ab1d0b4b704a5cd674190c4","observed":"the unused first-start worktree fast-forwarded to the fetched commit without a warning; core.bare remained true and source main remained unchanged. With the production patch reverted, the regression returned the previous git_command_failed warning.","evidence":["/home/worker/.kandev/tasks/https-kandev2-cfl-to_vgkk75u0/.kandev-artifacts/runs/bare-repository-refresh-20270102-implement/bare-repository-verification-summary.json"],"sha256":{"/home/worker/.kandev/tasks/https-kandev2-cfl-to_vgkk75u0/.kandev-artifacts/runs/bare-repository-refresh-20270102-implement/bare-repository-verification-summary.json":"eb00636224f7e90cf46c0a704ed42f511db05caab606af4c507acf917d12e845"},"verdict":"pass"},{"id":"bare-divergence","attempt":1,"revision":"e9e3e3f946218c6a92d8bcfc3d28f8679d714d5a+dirty","digest":"0d9916d23462145d9a11daaf4c5fbb1b6702fec56ab1d0b4b704a5cd674190c4","observed":"ordinary task kept local main and PR task used origin/main; both retained the existing divergence warning and neither ref changed. The initial red run reproduced the PR exit 128.","evidence":["/home/worker/.kandev/tasks/https-kandev2-cfl-to_vgkk75u0/.kandev-artifacts/runs/bare-repository-refresh-20270102-implement/bare-repository-verification-summary.json"],"sha256":{"/home/worker/.kandev/tasks/https-kandev2-cfl-to_vgkk75u0/.kandev-artifacts/runs/bare-repository-refresh-20270102-implement/bare-repository-verification-summary.json":"eb00636224f7e90cf46c0a704ed42f511db05caab606af4c507acf917d12e845"},"verdict":"pass"},{"id":"probe-failure","attempt":1,"revision":"e9e3e3f946218c6a92d8bcfc3d28f8679d714d5a+dirty","digest":"0d9916d23462145d9a11daaf4c5fbb1b6702fec56ab1d0b4b704a5cd674190c4","observed":"a scripted probe failure still ran the pull and advanced local main; a canceled caller returned context.Canceled and added no worktree. An intermediate implementation failed to pull after the probe error; that fallback was corrected and the final check passed.","evidence":["/home/worker/.kandev/tasks/https-kandev2-cfl-to_vgkk75u0/.kandev-artifacts/runs/bare-repository-refresh-20270102-implement/bare-repository-verification-summary.json"],"sha256":{"/home/worker/.kandev/tasks/https-kandev2-cfl-to_vgkk75u0/.kandev-artifacts/runs/bare-repository-refresh-20270102-implement/bare-repository-verification-summary.json":"eb00636224f7e90cf46c0a704ed42f511db05caab606af4c507acf917d12e845"},"verdict":"pass"},{"id":"known-diagnostic","attempt":1,"revision":"e9e3e3f946218c6a92d8bcfc3d28f8679d714d5a+dirty","digest":"0d9916d23462145d9a11daaf4c5fbb1b6702fec56ab1d0b4b704a5cd674190c4","observed":"missing-work-tree output classified as work_tree_required with fixed detail that excludes raw Git output. The initial red run classified it as unknown.","evidence":["/home/worker/.kandev/tasks/https-kandev2-cfl-to_vgkk75u0/.kandev-artifacts/runs/bare-repository-refresh-20270102-implement/bare-repository-verification-summary.json"],"sha256":{"/home/worker/.kandev/tasks/https-kandev2-cfl-to_vgkk75u0/.kandev-artifacts/runs/bare-repository-refresh-20270102-implement/bare-repository-verification-summary.json":"eb00636224f7e90cf46c0a704ed42f511db05caab606af4c507acf917d12e845"},"verdict":"pass"}]
+```
