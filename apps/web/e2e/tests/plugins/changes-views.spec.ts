@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures/test-base";
 import { installFixturePlugin } from "../../helpers/plugin-fixture";
+import { useWorkbenchMode } from "../../helpers/workbench-mode";
 import { fileDiffTab } from "../git/diff-update-helpers";
 import {
   openMobileChangesPanel,
@@ -15,6 +16,7 @@ import {
   DOC_FILE,
 } from "./changes-views-helpers";
 
+useWorkbenchMode(test);
 test.afterEach(cleanupReview);
 
 // @covers AC-PLUGINS-CHANGES-VIEWS-001.2 AC-PLUGINS-CHANGES-VIEWS-001.3 AC-PLUGINS-CHANGES-VIEWS-001.4 AC-PLUGINS-CHANGES-VIEWS-001.5 AC-PLUGINS-CHANGES-VIEWS-001.6
