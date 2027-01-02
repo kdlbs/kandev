@@ -31,6 +31,8 @@ result on desktop and phone but does not decide whether a bundle was accepted.
   accepted outcome and can be attempted again without duplicate delivery.
 - **Ambiguous transport result:** A client-side timeout or connection failure
   where the client did not receive the server's authoritative result.
+- **Restart restore:** The background work that reloads an interrupted agent
+  conversation after a backend restart, without sending a prompt.
 
 ## Requirements
 
@@ -48,7 +50,7 @@ response reached the agent.
 
 - **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-001.1:** When a user submits or
   skips an active clarification, the client shall leave the submitting state
-  within 40 seconds. It shall show the accepted outcome, the expired outcome,
+  within 60 seconds. It shall show the accepted outcome, the expired outcome,
   or a retryable error.
 - **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-001.2:** When pre-claim work
   cannot complete within five seconds, the endpoint shall return HTTP 503 with
@@ -67,6 +69,24 @@ response reached the agent.
   pending-ID-leading index after fresh initialization or an existing-database
   startup. Unrelated message history shall not require a full message-table
   scan.
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-001.6:** When a user answers a
+  question while the restart restore of its session is queued or running, the
+  response shall wait up to 20 seconds for that restore. When the restore
+  succeeds within that time, the agent shall receive the answer exactly once
+  from that one submission. While a response waits, no request shall report the
+  question as answered.
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-001.7:** When the restore is
+  still unfinished after that wait, the endpoint shall return HTTP 503 with
+  machine code `session_resuming`. When the restore has ended and the session
+  still needs recovery, the endpoint shall return HTTP 503 with machine code
+  `session_recovery_required`. In both cases the question shall stay answerable
+  and no answer shall be sent to the agent.
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-001.8:** On desktop and phone,
+  the interface shall explain each code from `.7` in the user's language and
+  keep the behavior in `.4`. For `session_resuming` it shall say that the
+  session is still resuming and the answer is kept. For
+  `session_recovery_required` it shall tell the user to open the task and
+  recover the session before they retry.
 
 ### REQ-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002: Unsubmitted answer continuity
 

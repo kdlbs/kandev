@@ -2,6 +2,8 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -209,6 +211,80 @@ func TestRestartSynthesizedBlockRunsSilentRestoreLaunchWithoutPrompt(t *testing.
 	manager.mu.Unlock()
 	require.Len(t, prompts, 1)
 	require.Contains(t, prompts[0], "PostgreSQL")
+}
+
+func TestWaitForDetachedResumeJoinsRestartRestore(t *testing.T) {
+	ctx := context.Background()
+	f := newRestartSynthesizedClarificationFixture(t, "wait-joins-restore")
+	f.service.recoveryLifecycleCtx = ctx
+	queue := f.service.restartRestoreScheduler(ctx)
+	defer queue.stop()
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseRestore := func() { releaseOnce.Do(func() { close(release) }) }
+	defer releaseRestore()
+	var restoreCalls int
+	candidate := models.SilentRestoreCandidate{
+		TaskID: f.session.TaskID, SessionID: f.session.ID, WorkspaceID: "ws1",
+	}
+	job := queue.submit(candidate, func(jobCtx context.Context, _ models.SilentRestoreCandidate) error {
+		restoreCalls++
+		close(started)
+		select {
+		case <-release:
+		case <-jobCtx.Done():
+			return jobCtx.Err()
+		}
+		resolved, err := f.repo.ResolveSessionRecoveryBlock(jobCtx, f.block.ID, "silent_restore", time.Now().UTC())
+		if err != nil {
+			return err
+		}
+		if !resolved {
+			return errors.New("test restore did not resolve the recovery block")
+		}
+		return nil
+	})
+	<-started
+
+	waitDone := make(chan error, 1)
+	go func() {
+		waitDone <- f.service.WaitForDetachedClarification(ctx, f.session.TaskID, f.session.ID)
+	}()
+	select {
+	case err := <-waitDone:
+		t.Fatalf("restore wait returned before the shared job completed: %v", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+	releaseRestore()
+	require.NoError(t, <-waitDone)
+	require.Equal(t, 1, restoreCalls, "answer wait must join the already queued restore")
+	select {
+	case <-job.done:
+	default:
+		t.Fatal("shared restore job did not finish")
+	}
+
+	require.NoError(t, f.service.ResumeDetachedClarification(ctx, f.answer))
+	manager := f.service.agentManager.(*mockAgentManager)
+	manager.mu.Lock()
+	prompts := append([]string(nil), manager.capturedPrompts...)
+	manager.mu.Unlock()
+	require.Len(t, prompts, 1)
+	require.Contains(t, prompts[0], "PostgreSQL")
+}
+
+func TestWaitForDetachedResumeWithoutBlock(t *testing.T) {
+	ctx := context.Background()
+	f := newRestartSynthesizedClarificationFixture(t, "wait-without-block")
+	resolved, err := f.repo.ResolveSessionRecoveryBlock(ctx, f.block.ID, "test", time.Now().UTC())
+	require.NoError(t, err)
+	require.True(t, resolved)
+	f.service.recoveryLifecycleCtx = ctx
+
+	require.NoError(t, f.service.WaitForDetachedClarification(ctx, f.session.TaskID, f.session.ID))
+	require.Nil(t, f.service.silentRestoreQueue, "a session without a block must not schedule restoration")
 }
 
 func TestRestartSynthesizedBlockMatchingRejectsBoundOrIncompleteRecovery(t *testing.T) {

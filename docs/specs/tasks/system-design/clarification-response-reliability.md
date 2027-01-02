@@ -26,7 +26,7 @@ clarification hook owns the client deadline and desktop/phone recovery state.
 
 | Requirement | Design section |
 | --- | --- |
-| `REQ-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-001` | [Pending-ID access path](#pending-id-access-path), [Bounded response flow](#bounded-response-flow), [Client recovery](#client-recovery), and [Failure and recovery](#failure-and-recovery) |
+| `REQ-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-001` | [Pending-ID access path](#pending-id-access-path), [Bounded response flow](#bounded-response-flow), [Restart restore wait](#restart-restore-wait), [Client recovery](#client-recovery), and [Failure and recovery](#failure-and-recovery) |
 | `REQ-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002` | [Unsubmitted drafts across navigation](#unsubmitted-drafts-across-navigation) |
 | `REQ-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-003` | [Answer keys](#answer-keys) |
 
@@ -42,7 +42,9 @@ clarification hook owns the client deadline and desktop/phone recovery state.
   delivery and durable recovery continue after a successful claim.
 - `internal/clarification.Handlers` maps an exhausted internal pre-claim budget
   to a stable retryable REST result.
-- `useClarificationGroup` applies a 40-second client deadline, preserves the
+- The orchestrator owns the restart restore queue and decides whether a session
+  can accept a detached answer. The resolver waits for that decision.
+- `useClarificationGroup` applies a 60-second client deadline, preserves the
   submit-time bundle and answers, and reuses the existing idempotent response
   contract for Retry.
 - `ClarificationStatusBanner` and the existing overlay actions render one
@@ -95,39 +97,101 @@ SQLite `EXPLAIN` output.
 
 ## Bounded response flow
 
-The response lifecycle has two budgets:
+The response lifecycle has three budgets:
 
 1. **Pre-claim budget, five seconds.** `ResolveBundle` derives a fresh bounded
    context. It uses this context for identity resolution, authorization inputs,
    validation reads, and `CompleteActiveClarificationBundle`. Exhaustion before
-   a durable claim becomes a typed retryable error.
-2. **Post-claim delivery budget, existing 30 seconds.** Live delivery
+   a durable claim becomes a typed retryable error. The restore wait does not
+   consume this budget; the claim gets the part that validation left unused.
+2. **Restart restore wait, 20 seconds.** It runs between validation and the
+   claim, and only when the [conditions below](#restart-restore-wait) apply.
+3. **Post-claim delivery budget, existing 30 seconds.** Live delivery
    confirmation, detached resume acknowledgement, compensation, and durable
    outcome reconstruction keep their existing ownership and timeout rules.
 
-The client deadline is 40 seconds. It bounds the interface even if the backend
-or an intermediary does not return. The durable recovery contract makes this
+The server phases total at most 55 seconds. The client deadline is 60 seconds,
+so a claimed delivery settles before the client gives up. It bounds the
+interface even if the backend or an intermediary does not return. The respond
+handler sets its own connection write deadline to cover the same total, because
+the default server write timeout of 30 seconds is shorter. The durable recovery contract makes this
 possible because a later Retry can reconstruct a committed winner.
 
-`POST /api/v1/clarification/:pendingId/respond` adds one error outcome:
+`POST /api/v1/clarification/:pendingId/respond` has these retryable outcomes:
 
 - HTTP 503, `{ "error": "clarification response is temporarily unavailable",
   "code": "temporarily_unavailable" }`, when the internal pre-claim budget
   expires.
+- HTTP 503 with code `session_resuming`, when the restore wait expires.
+- HTTP 503 with code `session_recovery_required`, when the restore has ended
+  and the session still has an open recovery block.
 
 Existing 200, 400, 404, 409, and unexpected 500 semantics remain unchanged.
 The handler must distinguish the internal budget from caller cancellation. A
 disconnected caller does not require a best-effort response write.
 
+### Restart restore wait
+
+After a restart, an interrupted turn can leave an open `agent_delivery`
+recovery block. `promptTask` rejects every prompt while that block is open. The
+restore queue clears the block once the agent conversation is reloaded, as
+defined by `REQ-PLATFORM-STARTUP-HOUSEKEEPING-004`. HTTP is ready before this
+work ends, so a user can answer first.
+
+`DetachedClarificationResumer` therefore has a second method that waits until
+the session can accept a detached answer. The resolver calls it after identity,
+authorization and validation, and before the claim. It skips the call for a
+rejection, which sends no prompt, and for a question with a live waiter.
+
+The orchestrator implementation works as follows:
+
+1. It asks `checkSessionRecoveryBlock`, the same check that `promptTask` uses. That check can close a
+   block from loaded native evidence, so a raw block read would refuse answers that a prompt accepts.
+   When the session is ready it returns at once. Sessions that were
+   idle or parked at the restart keep their existing cold resume.
+2. With an open block and an eligible session it joins the same deduplicated
+   restore job that opening the task joins, and gives it priority. It never
+   starts a second launch beside an active one.
+3. When the job ends it repeats that check. A ready session permits the
+   claim. A refusal returns the recovery-required result.
+4. With an open block and a session that the queue cannot restore, it repeats the
+   check once, because a restore can end between the two reads. If the block is
+   still open, it returns the recovery-required result without waiting.
+5. Any other lookup error is returned unchanged and keeps the generic retryable error.
+
+The wait uses the caller's context and the 20-second limit. Ending the wait does
+not cancel the restore job, which runs on the service lifecycle context.
+
+The wait must precede the claim. A claimed bundle already reads as answered, so
+a concurrent request would report success before any delivery. A failed restore
+can also end the session, and a claim cannot be reopened after that.
+
+`ResumeDetachedClarification` keeps its block check. If a block opens after the
+wait, delivery fails, the claim is restored, and the existing generic retryable
+error is returned. The next attempt then waits for the restore.
+
+MCP and plugin callers share the resolver and gain the wait. Their error
+mapping is unchanged.
+
 ## Client recovery
 
-`postClarification` owns an `AbortController` timer for the 40-second client
+`postClarification` owns an `AbortController` timer for the 60-second client
 deadline and clears it on every completion path. A timeout, network error, HTTP
 503, unexpected 5xx, or malformed 200 response body produces the existing
 `error` submission state. The hook retains the selected answers and last
 action. It releases its in-flight guard and restores normal overlay
 interaction. A malformed response is never treated as an authoritative
 success or used for an optimistic update.
+
+The hook keeps the two restore codes with the error result. One helper selects
+the message for a code. Every other failure keeps the generic message of its
+surface. Retry and all other actions stay the same.
+
+Task chat, Quick Chat and an expanded Inbox row show the message in the shared
+banner. A collapsed Inbox row with one-tap answers has no banner, so it shows the
+message on its own error line with Retry. An expanded row hides that line, because
+the banner reports the same error. On a phone the text wraps and Retry keeps a
+44-pixel target on both surfaces.
 
 Retry sends the same action through the response endpoint. The existing
 resolver loser path is the authoritative reconciliation: it returns a prior
@@ -358,6 +422,8 @@ focus, and scroll behavior.
   pending-ID-only response path without its required access path.
 - A pre-claim timeout performs no delivery. Transaction cancellation or
   rollback leaves a current bundle pending and safe to retry.
+- A restore that is unfinished or failed performs no claim and no delivery. The
+  bundle stays pending and safe to retry.
 - A failure after claim follows the active lifecycle's durable delivery intent,
   restore, winner reconstruction, and at-most-once rules. The client deadline
   does not weaken those boundaries.
@@ -390,7 +456,7 @@ metrics must not use it as a label.
 ## Observability
 
 Emit a structured `clarification.response.phase` record for `identity`,
-`claim`, and `delivery` completion or failure with `duration_ms`, outcome, and
+`restore_wait`, `claim`, and `delivery` completion or failure with `duration_ms`, outcome, and
 database driver where available. Preserve pending ID in structured logs for
 correlation.
 
@@ -403,4 +469,5 @@ regression. Production does not run `EXPLAIN` per request.
 
 - [Current-turn clarification ownership](../../../decisions/2026-08-14-current-turn-clarification-ownership.md)
 - [Bound clarification responses with indexed lookup](../../../decisions/2026-09-05-bounded-clarification-response-path.md)
+- [Wait for the restart restore before claiming an answer](../../../decisions/2027-01-01-clarification-restore-wait.md)
 - [Clarification answer draft ownership](../../../decisions/2026-11-03-clarification-answer-draft-ownership.md)
