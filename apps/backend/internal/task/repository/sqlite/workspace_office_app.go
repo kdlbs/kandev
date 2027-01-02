@@ -11,11 +11,20 @@ import (
 
 var errUnreadableAppPreferences = errors.New("stored workspace app preferences are unreadable")
 
-// SetWorkspaceAppsEnabled is configured before serving requests. While
-// disabled, every workspace reads as having no saved app switches. The saved
-// values stay in the database and apply again once enabled.
-func (r *Repository) SetWorkspaceAppsEnabled(enabled bool) {
+// ConfigureWorkspaceApps applies the workspace app schema before serving
+// requests when Workbench is enabled. Disabling it preserves saved switches.
+func (r *Repository) ConfigureWorkspaceApps(ctx context.Context, enabled bool) error {
+	if enabled {
+		if err := r.migrateWorkspaceAppPreferences(ctx); err != nil {
+			return err
+		}
+	}
 	r.workspaceAppsIgnored = !enabled
+	return nil
+}
+
+func (r *Repository) migrateWorkspaceAppPreferences(ctx context.Context) error {
+	return r.migrate.ApplyContext(ctx, "workspaces.app_preferences", `ALTER TABLE workspaces ADD COLUMN app_preferences TEXT`)
 }
 
 // OfficeApp reads one workspace's saved Office switch. A workspace without a
