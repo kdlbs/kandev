@@ -310,7 +310,8 @@ const (
 	AgentFailed            = "agent.failed"
 	AgentStalled           = "agent.stalled"
 	AgentStopped           = "agent.stopped"
-	AgentContextReset      = "agent.context_reset" // Agent subprocess restarted with fresh ACP session
+	AgentProcessReplaced   = "agent.process_replaced" // Old agent subprocess stopped during a restart
+	AgentContextReset      = "agent.context_reset"    // Agent subprocess restarted with fresh ACP session
 	AgentACPSessionCreated = "agent.acp_session_created"
 	AgentctlStarting       = "agentctl.starting"
 	AgentctlReady          = "agentctl.ready"

@@ -180,6 +180,7 @@ func TestFormatKandevContext_UserQuestionIsHardInputBarrier(t *testing.T) {
 	assert.Contains(t, context, "On validation error before question creation, correct and retry")
 	assert.Contains(t, context, "If an accepted call returns incomplete")
 	assert.Contains(t, context, "end the turn without inferring an answer or continuing work")
+	assert.Contains(t, context, "A new user message ends the wait.")
 }
 
 func TestFormatKandevContext_ConciseQuestionContext(t *testing.T) {

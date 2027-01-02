@@ -21,6 +21,7 @@ func TestFormatKandevContext_PostMessageGuidanceOnlyWhenOffered(t *testing.T) {
 		"post anything longer first, wait for its result, then ask with no prose between",
 		"routine progress",
 		"Hard user-input barrier",
+		"A new user message ends the wait.",
 		"each question and its options self-contained",
 	} {
 		assert.Contains(t, claude, expected)

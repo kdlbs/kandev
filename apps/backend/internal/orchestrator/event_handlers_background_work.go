@@ -15,6 +15,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -665,6 +666,41 @@ func (s *Service) stopBackgroundWorkSettleWorkers() {
 	}
 }
 
+type replacedProcessSettler interface {
+	SettleBackgroundWorkloadsCreatedBefore(context.Context, string, time.Time) ([]streams.WorkloadRunObservation, error)
+}
+
+// handleAgentProcessReplaced ends the work of a stopped process. The successor
+// is already live, so the event time replaces the liveness probe and the
+// session lifecycle lock, which the restart's caller can hold.
+func (s *Service) handleAgentProcessReplaced(ctx context.Context, data watcher.AgentEventData) {
+	settler, ok := s.backgroundWorkObserver.(replacedProcessSettler)
+	if !ok || data.SessionID == "" || data.EventTime.IsZero() {
+		return
+	}
+	settleCtx, cancel := backgroundWorkCleanupContext(ctx)
+	defer cancel()
+	settled, err := settler.SettleBackgroundWorkloadsCreatedBefore(settleCtx, data.SessionID, data.EventTime)
+	if err != nil {
+		s.logger.Warn("failed to settle background work of a replaced agent process",
+			zap.String("session_id", data.SessionID), zap.Error(err))
+		return
+	}
+	s.refreshCommands(settleCtx, data.SessionID, "lost")
+	s.publishSettledBackgroundWork(settleCtx, data.SessionID, settled)
+}
+
+func (s *Service) publishSettledBackgroundWork(ctx context.Context, sessionID string, settled []streams.WorkloadRunObservation) {
+	if s.eventBus == nil {
+		return
+	}
+	subject := events.BuildBackgroundWorkUpdatedSubject(sessionID)
+	for i := range settled {
+		obs := settled[i]
+		_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &obs))
+	}
+}
+
 func (s *Service) settleBackgroundWorkLocked(ctx context.Context, sessionID string, stoppedExecutionID string) bool {
 	settler := s.backgroundWorkSettler()
 	if settler == nil || sessionID == "" {
@@ -679,14 +715,7 @@ func (s *Service) settleBackgroundWorkLocked(ctx context.Context, sessionID stri
 		s.logger.Warn("failed to settle open background work",
 			zap.String("session_id", sessionID), zap.Error(err))
 	}
-	if s.eventBus == nil {
-		return err == nil
-	}
-	subject := events.BuildBackgroundWorkUpdatedSubject(sessionID)
-	for i := range settled {
-		obs := settled[i]
-		_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &obs))
-	}
+	s.publishSettledBackgroundWork(ctx, sessionID, settled)
 	return err == nil
 }
 

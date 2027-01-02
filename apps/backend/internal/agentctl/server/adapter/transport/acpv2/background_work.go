@@ -271,9 +271,11 @@ func subagentRunState(state wire.StateUpdate) streams.RunState {
 	case wire.StateRequiresAction:
 		return streams.RunStateWaiting
 	case wire.StateIdle:
-		background, present := state.Background.Get()
-		if present && len(background) != 0 {
+		if hasBackgroundWork(state) {
 			return streams.RunStateRunning
+		}
+		if cancelledWithoutBackground(state) {
+			return streams.RunStateInterrupted
 		}
 		return streams.RunStateUnknown
 	default:

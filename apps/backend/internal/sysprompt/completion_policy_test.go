@@ -21,6 +21,25 @@ func TestCompletionPolicyContext(t *testing.T) {
 	}
 }
 
+// @covers AC-TASKS-USER-QUESTION-TURN-BOUNDARY-001.3, AC-TASKS-USER-QUESTION-TURN-BOUNDARY-001.4
+func TestCompletionPolicyContextEndsQuestionWait(t *testing.T) {
+	for _, mode := range []string{"manual", "automatic", "event", "final", "signal", ""} {
+		for _, restriction := range []string{"", "Another session owns this step."} {
+			block := CompletionContext(CompletionPolicy{Mode: mode, Restriction: restriction})
+			for _, expected := range []string{
+				"A new user message ends any wait for an unanswered question",
+				"act on it, or ask again if you still need the answer, and reply in this turn",
+				"It is not an answer or approval.",
+				"Messages from other agents do not end the wait.",
+			} {
+				if !strings.Contains(block, expected) {
+					t.Errorf("mode %q restriction %q lacks %q: %s", mode, restriction, expected, block)
+				}
+			}
+		}
+	}
+}
+
 func TestCompletionPolicyContextDiscovery(t *testing.T) {
 	const discovery = "use the client's tool search/discovery with the canonical name"
 	owner := CompletionContext(CompletionPolicy{Mode: "signal", Step: "Review"})

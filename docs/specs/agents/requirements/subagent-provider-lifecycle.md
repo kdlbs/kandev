@@ -134,6 +134,19 @@ Users can follow delegated work even when OpenCode returns control before the wo
 - **AC-AGENTS-SUBAGENT-LIFECYCLE-006.3:** Completion, failure or interruption shall settle only the corresponding child and move its job to History with the reported outcome. At least one running descendant keeps background activity visible even if its parent has finished. No active job remains after all have settled.
 - **AC-AGENTS-SUBAGENT-LIFECYCLE-006.4:** Duplicate or unrelated reports shall neither create extra jobs nor revive finished work. Losing the provider connection shall preserve recorded activity without claiming successful completion. Older OpenCode sessions without child reports retain their existing task handling.
 
+### REQ-AGENTS-SUBAGENT-LIFECYCLE-007: Native ACP child cancellation
+
+**Intent:** A cancelled child is never presented as successful.
+
+#### Acceptance criteria
+
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-007.1:** When a native ACP child reports that it stopped
+  because it was cancelled, and its state report lists no background work of its own, its card and its
+  background job shall show it as stopped, not completed.
+- **AC-AGENTS-SUBAGENT-LIFECYCLE-007.2:** A cancelled report from a child that still lists
+  background work shall keep the child running. Reports with any other stop reason shall keep
+  their existing outcome.
+
 ## Out of scope
 
 - General ACP native child-session support and Claude's non-schema `subagent_spawned` frames. Enabling them

@@ -31,6 +31,7 @@ this design consumes that outcome and does not define recovery behavior.
 | AC-UI-EMPTY-TURN-NOTICE-001.12, .13 | Configuration-command result |
 | AC-UI-EMPTY-TURN-NOTICE-001.14, .17 | Provider evidence |
 | AC-UI-EMPTY-TURN-NOTICE-001.15, .16 | Durable completion and replay |
+| AC-UI-EMPTY-TURN-NOTICE-001.18 through .20 | Unanswered question link |
 
 ## Provider evidence
 
@@ -136,6 +137,30 @@ The notice renders through the shared `StatusMessage` component
 no layout change. `filterVisibleMessages`
 (`apps/web/hooks/processed-message-filtering.ts`) hides the notice if later output
 arrives for the same turn.
+
+## Unanswered question link
+
+After `projectTurnReplyOutcomes` places the notices, a pure projection in the
+same memoized step finds the notice whose turn owns the newest loaded user
+message. If its outcome is `empty` and an unanswered question exists in an
+earlier turn, the projection adds `unanswered_question_message_id` to that row's
+client-side metadata. Nothing is persisted and no backend field is added.
+
+A question qualifies under the same rule that offers answer-as-new-message:
+`clarification_request`, no response, and status `expired` or a pending status
+outside the current turn. One shared predicate serves both surfaces. Rows with
+`closed_reason` or `merged_into` are excluded, and so is a bundle that already
+has a user message whose ID starts with `late:<pending_id>:`, the identity that
+`useLateClarificationMessage` assigns. The newest qualifying bundle wins and its
+first question is the target.
+
+`StatusMessage` renders the extra line and a button. The button calls the
+`onScrollToMessage` callback that `MessageRenderer` already receives, so desktop
+and phone share one path. The [clarification lifecycle](../../tasks/system-design/clarification-active-lifecycle.md)
+keeps ownership of question state and late answers.
+
+The lookup reads loaded messages only. A question outside the loaded window
+leaves the ordinary notice, which avoids a request on every empty reply.
 
 ## Configuration-command result
 

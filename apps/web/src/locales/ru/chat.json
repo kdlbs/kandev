@@ -70,6 +70,8 @@
   "emptyTurnContentFiltered": "Фильтр содержимого заблокировал ответ.",
   "emptyTurnKnownCommand": "Команда `/{{command}}` выполнена без вывода. {{hint}}",
   "emptyTurnNoOutput": "Агент завершил работу без ответа.",
+  "emptyTurnShowQuestion": "Показать вопрос",
+  "emptyTurnUnansweredQuestion": "Более ранний вопрос всё ещё без ответа.",
   "emptyTurnResendHint": "Отправьте запрос ещё раз как обычное сообщение без косой черты в начале.",
   "emptyTurnUnknownCommand": "Агент не распознаёт команду `/{{command}}`, поэтому ничего не вывел. {{hint}}",
   "expandClarification": "Развернуть уточнение",

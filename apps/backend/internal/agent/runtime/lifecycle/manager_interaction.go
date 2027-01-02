@@ -2263,8 +2263,8 @@ func (m *Manager) restartAgentProcess(
 
 	// 2. Stop the agent subprocess for a fresh restart. Native-interrupt
 	// recovery already stopped it and only reopens the same provider process.
-	if !preserveNative {
-		m.stopAgentProcessForRestart(ctx, execution)
+	if preserveNative || m.stopAgentProcessForRestart(ctx, execution) {
+		m.eventPublisher.publishAgentProcessReplaced(ctx, execution)
 	}
 
 	// 3. Reset execution state after the replacement command has been validated.
@@ -2369,18 +2369,21 @@ func (m *Manager) restartAgentProcess(
 	return nil
 }
 
-func (m *Manager) stopAgentProcessForRestart(ctx context.Context, execution *AgentExecution) {
+// stopAgentProcessForRestart reports whether the old process is confirmed stopped.
+func (m *Manager) stopAgentProcessForRestart(ctx context.Context, execution *AgentExecution) bool {
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()
 	if client == nil {
-		return
+		return false
 	}
 	if err := client.Stop(ctx); err != nil {
 		m.logger.Warn("failed to stop agent subprocess during restart",
 			zap.String("execution_id", execution.ID),
 			zap.Error(err))
 		// Continue — the process may already be stopped
+		return false
 	}
+	return true
 }
 
 type agentRestartPreparation struct {

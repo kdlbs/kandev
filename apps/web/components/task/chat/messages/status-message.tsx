@@ -24,6 +24,8 @@ import { SimpleStatusMessage } from "./simple-status-message";
 import { safeProviderLabel, safeProviderModelId } from "./safe-provider-label";
 import { LaunchSettingsNotice } from "./launch-settings-notice";
 import { SendNowFailedWarning } from "./send-now-failed-warning";
+import { UnansweredQuestionLink } from "./unanswered-question-link";
+import { BranchRecreatedWarning } from "./branch-recreated-warning";
 
 const UNKNOWN_TASK_KEY = "task:unknown";
 
@@ -49,6 +51,7 @@ interface ErrorMetadata extends StatusMetadata {
   configuration_picker_feedback?: boolean;
   feedback_status?: "applied" | "clamped" | "unconfirmed";
   dismissible?: boolean;
+  unanswered_question_message_id?: string;
   original_branch?: string;
   new_branch?: string;
   base_branch?: string;
@@ -317,41 +320,6 @@ function ModelSelectionWarningDetails({ metadata }: { metadata: ErrorMetadata })
   );
 }
 
-function BranchRecreatedWarning({ metadata }: { metadata: ErrorMetadata }) {
-  const { t } = useTranslation();
-  const unknown = t(UNKNOWN_TASK_KEY);
-  const originalBranch = metadata.original_branch || unknown;
-  const newBranch = metadata.new_branch || unknown;
-  const baseBranch = metadata.base_branch || unknown;
-
-  return (
-    <div
-      className="flex items-start gap-3 rounded border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs"
-      data-testid="branch-recreated-warning"
-    >
-      <IconAlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-      <div className="min-w-0 space-y-2 text-muted-foreground">
-        <p className="font-medium text-amber-600 dark:text-amber-400">
-          {t("task:branchRecreatedWarning")}
-        </p>
-        <div className="grid gap-1">
-          <p>
-            {t("task:branchRecreatedOriginal")}: <code>{originalBranch}</code>
-          </p>
-          <p>
-            {t("task:branchRecreatedNew")}: <code>{newBranch}</code>
-          </p>
-          <p>
-            {t("task:branchRecreatedBase")}: <code>{baseBranch}</code>
-          </p>
-        </div>
-        <p>{t("task:branchRecreatedConversation")}</p>
-        <p>{t("task:branchRecreatedCodeNotRecovered")}</p>
-      </div>
-    </div>
-  );
-}
-
 function computeExpandableContent(isError: boolean, metadata: ErrorMetadata | undefined) {
   if (!isError)
     return { hasExpandableContent: false, errorDetails: [] as { label: string; value: string }[] };
@@ -554,6 +522,8 @@ type StatusMessageBodyProps = {
   progress: number | null;
   statusLine: string | undefined;
   modelSelectionWarning?: ErrorMetadata;
+  unansweredQuestionId?: string;
+  onScrollToMessage?: (messageId: string) => void;
 };
 
 function StatusMessageBody({
@@ -565,6 +535,8 @@ function StatusMessageBody({
   progress,
   statusLine,
   modelSelectionWarning,
+  unansweredQuestionId,
+  onScrollToMessage,
 }: StatusMessageBodyProps) {
   const { t } = useTranslation();
   return (
@@ -577,11 +549,23 @@ function StatusMessageBody({
       {isExpanded && hasExpandableContent && <ExpandableErrorDetails errorDetails={errorDetails} />}
       {modelSelectionWarning && <ModelSelectionWarningDetails metadata={modelSelectionWarning} />}
       {progress !== null && <StatusProgressBar progress={progress} statusLine={statusLine} />}
+      {unansweredQuestionId && onScrollToMessage && (
+        <UnansweredQuestionLink
+          messageId={unansweredQuestionId}
+          onScrollToMessage={onScrollToMessage}
+        />
+      )}
     </div>
   );
 }
 
-export const StatusMessage = memo(function StatusMessage({ comment }: { comment: Message }) {
+export const StatusMessage = memo(function StatusMessage({
+  comment,
+  onScrollToMessage,
+}: {
+  comment: Message;
+  onScrollToMessage?: (messageId: string) => void;
+}) {
   const [isExpanded, setIsExpanded] = useState(false);
   const { metadata, progress, statusLine, message, isError, isWarning } =
     parseStatusMetadata(comment);
@@ -625,6 +609,8 @@ export const StatusMessage = memo(function StatusMessage({ comment }: { comment:
           modelSelectionWarning={
             metadata?.kind === "model_selection_warning" ? metadata : undefined
           }
+          unansweredQuestionId={metadata?.unanswered_question_message_id}
+          onScrollToMessage={onScrollToMessage}
         />
       </div>
     </div>

@@ -269,7 +269,7 @@ func TestWSBackgroundWorkHandlers(t *testing.T) {
 	})
 }
 
-func (r *bgWorkMockRepo) SettleBackgroundWorkloads(context.Context, string, time.Time) ([]*models.BackgroundWorkload, error) {
+func (r *bgWorkMockRepo) SettleBackgroundWorkloads(context.Context, string, time.Time, time.Time) ([]*models.BackgroundWorkload, error) {
 	return nil, nil
 }
 

@@ -358,7 +358,7 @@ func KandevContext() string {
 	}, nil)
 }
 
-const userQuestionSection = `- ask_user_question_kandev: Ask the user 1-4 related questions and wait for all answers. Keep shared context to 1-3 short sentences or brief bullets (about 100 words or fewer); put full reports, logs, and repeated conversation outside this call, before it. Keep each question and its options self-contained. Treat this as a hard user-input barrier: do no more work, make no tool calls, or send a final response until completed answers or structured rejection. On validation error before question creation, correct and retry. If an accepted call returns incomplete (including timeout, disconnect, or pending wait), end the turn without inferring an answer or continuing work.
+const userQuestionSection = `- ask_user_question_kandev: Ask 1-4 related questions and wait for all answers. Keep shared context to 1-3 short sentences or brief bullets (about 100 words or fewer); put full reports, logs, and repeated conversation outside this call, before it. Keep each question and its options self-contained. This is a hard user-input barrier: do no more work, make no tool calls, or send a final response until completed answers or structured rejection. On validation error before question creation, correct and retry. If an accepted call returns incomplete (including timeout, disconnect, or pending wait), end the turn without inferring an answer or continuing work. A new user message ends the wait.
 `
 
 // postMessageQuestionSection replaces userQuestionSection for sessions that
@@ -366,7 +366,7 @@ const userQuestionSection = `- ask_user_question_kandev: Ask the user 1-4 relate
 // just before a tool call. It must not be longer than userQuestionSection, so
 // the rendered prompt stays within its recorded budget.
 const postMessageQuestionSection = `- post_message_kandev(content): Post Markdown the user must read verbatim; prose just before a tool call may be summarized away. Not for routine progress.
-- ask_user_question_kandev: Ask 1-4 related questions; wait for all answers. Keep context to about 100 words; post anything longer first, wait for its result, then ask with no prose between. Keep each question and its options self-contained. Hard user-input barrier: no more work, tool calls or final response until answers or structured rejection. On validation error before question creation, fix and retry. If an accepted call returns incomplete (timeout, disconnect, pending), end the turn without guessing answers.
+- ask_user_question_kandev: Ask 1-4 related questions; wait for all answers. Keep context to about 100 words; post anything longer first, wait for its result, then ask with no prose between. Keep each question and its options self-contained. Hard user-input barrier: no more work, tool calls or final response until answers or structured rejection. Fix and retry validation errors. If an accepted call returns incomplete (timeout, disconnect, pending), end the turn without guessing answers. A new user message ends the wait.
 `
 
 const parentQuestionSection = `- ask_parent_question_kandev: Ask the direct parent task one or more critical questions. Use this only when you cannot continue safely without a parent decision. The question is sent to the parent task, and this call MUST end your turn; do not use an operator-question tool.

@@ -161,6 +161,15 @@ and resume through the database commit. Teardown callbacks wait for that fence;
 state-change hooks that may already hold it attempt settlement without waiting.
 An execution identity change during the process probe invalidates the observation.
 
+An agent process restart keeps the execution identity and leaves a live process, so the
+probe cannot see that the old process ended. The lifecycle manager therefore publishes
+`agent.process_replaced` after it stops the old process and before it starts the new one.
+The orchestrator settles, without a liveness probe, the session's non-terminal workloads
+created before that event. The event time is the cutoff, so a late handler cannot end work
+that the new process started, so this path does not take the session lifecycle lock,
+which the caller of the restart can hold. An in-place session reset keeps the process and publishes no
+such event.
+
 Workload and run settlement commits in one database transaction, with PostgreSQL
 session-scoped transaction advisory locking shared by run observations. Only
 committed workload observations are returned for publication. Startup discovery

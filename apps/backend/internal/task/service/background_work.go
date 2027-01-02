@@ -585,10 +585,19 @@ func committedWorkloadObservation(work *models.BackgroundWorkload) streams.Workl
 // SettleOpenBackgroundWorkloads atomically ends open workloads and runs after
 // the owning agent process is gone, returning committed observations to publish.
 func (s *Service) SettleOpenBackgroundWorkloads(ctx context.Context, sessionID string) ([]streams.WorkloadRunObservation, error) {
+	return s.SettleBackgroundWorkloadsCreatedBefore(ctx, sessionID, time.Time{})
+}
+
+// SettleBackgroundWorkloadsCreatedBefore ends the open workloads recorded before
+// cutoff, for a replaced process whose successor can already own newer ones.
+// A zero cutoff ends all of them.
+func (s *Service) SettleBackgroundWorkloadsCreatedBefore(
+	ctx context.Context, sessionID string, cutoff time.Time,
+) ([]streams.WorkloadRunObservation, error) {
 	if s.backgroundWork == nil || strings.TrimSpace(sessionID) == "" {
 		return nil, nil
 	}
-	workloads, err := s.backgroundWork.SettleBackgroundWorkloads(ctx, sessionID, time.Now().UTC())
+	workloads, err := s.backgroundWork.SettleBackgroundWorkloads(ctx, sessionID, time.Now().UTC(), cutoff)
 	if err != nil {
 		return nil, err
 	}

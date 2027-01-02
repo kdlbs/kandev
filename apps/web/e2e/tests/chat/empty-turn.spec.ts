@@ -3,8 +3,10 @@ import { SessionPage } from "../../pages/session-page";
 import {
   expectOutcomeUnderPrompt,
   expectOutcomesInSnapshot,
+  expectQuestionLinkScrolls,
   installReconnectableWebSocket,
   primaryTaskSessionId,
+  seedUnansweredQuestion,
   waitForSessionTurnCompletion,
   watchTurnCompletion,
 } from "./empty-turn-helpers";
@@ -116,5 +118,54 @@ test.describe("Empty-turn notice", () => {
     await expect(session.chat.getByText(NEUTRAL, { exact: true })).toHaveCount(1);
     await expect(session.chat.getByText(FILTERED, { exact: true })).toHaveCount(1);
     await expect(session.chat.getByText(FOLLOW_UP_REPLY, { exact: true })).toHaveCount(1);
+  });
+
+  // @covers AC-UI-EMPTY-TURN-NOTICE-001.18, .19, .20
+  test("links an empty reply to the unanswered question", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const ws = watchTurnCompletion(testPage);
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      "Empty Turn Question Link",
+      seedData.agentProfileId,
+      {
+        description: "/e2e:simple-message",
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+      },
+    );
+    const sessionId = await primaryTaskSessionId(apiClient, task.id);
+    await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    await expect(session.chat).toContainText(MOCK_OUTPUT, { timeout: 30_000 });
+    await session.waitForChatIdle();
+    await seedUnansweredQuestion(apiClient, sessionId);
+    await testPage.reload();
+    await session.waitForLoad();
+    await session.waitForChatIdle();
+
+    const emptyCompleted = waitForSessionTurnCompletion(ws, sessionId);
+    await session.sendMessage("e2e:empty-turn");
+    await emptyCompleted;
+    await session.waitForChatIdle();
+    await expectQuestionLinkScrolls(apiClient, session, sessionId);
+
+    await testPage.reload();
+    await session.waitForLoad();
+    await expect(session.chat.getByRole("button", { name: "Show question" })).toBeVisible({
+      timeout: 30_000,
+    });
+
+    const followUpCompleted = waitForSessionTurnCompletion(ws, sessionId);
+    await session.sendMessage(FOLLOW_UP_PROMPT);
+    await followUpCompleted;
+    await session.waitForChatIdle();
+    await expect(session.chat.getByText(FOLLOW_UP_REPLY, { exact: true })).toHaveCount(1);
+    await expect(session.chat.getByRole("button", { name: "Show question" })).toHaveCount(0);
   });
 });
