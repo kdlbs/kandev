@@ -761,7 +761,7 @@
   "thisPageHasUnsavedChangesSave": "На странице есть несохранённые изменения. Сохраните их, отмените или продолжите редактирование.",
   "thisProfileWillBeRemovedWhen": "Профиль будет удалён при сохранении.",
   "thisSecret": "этот секрет",
-  "thisWillPermanentlyRemoveSecret": "Промпт <2>{{name}}</2> будет удалён навсегда. Это действие нельзя отменить.",
+  "thisWillPermanentlyRemoveSecret": "Секрет <2>{{name}}</2> будет удалён навсегда. Это действие нельзя отменить.",
   "todoListPanel": "Панель списка дел",
   "tokens": "Токены",
   "transcriptNavigation": "Навигация по переписке",

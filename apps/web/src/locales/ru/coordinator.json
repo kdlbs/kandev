@@ -252,7 +252,7 @@
   "activityLoadMoreFailed": "Не удалось загрузить остальные данные. Повторите попытку.",
   "activityLastRepeat": "Последний повтор: {{time}}",
   "sectionsRowLabel": "Разделы координатора",
-  "sectionIdentity": "Учётные данные",
+  "sectionIdentity": "Сведения о координаторе",
   "sectionIdentityHelp": "Имя, описание и контекст.",
   "sectionStandingOrders": "Постоянные инструкции",
   "sectionStandingOrdersHelp": "Правила, которым координатор следует в каждом диалоге.",

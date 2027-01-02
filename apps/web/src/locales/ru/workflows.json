@@ -574,7 +574,7 @@
   "stepOptionContinueAfterEarlyStopDescription": "Если агент останавливается до завершения этапа, он получает повторный запрос.",
   "stepOptionEarlyStopMaxContinues": "Максимальное число повторных запросов",
   "stepOptionEarlyStopThen": "Кого спросить после исчерпания попыток",
-  "stepOptionEarlyStopUpTo": "Лимит повторных запросов",
+  "stepOptionEarlyStopUpTo": "До",
   "stepOptionEarlyStopThenAsk": "затем спросить",
   "stepOptionEarlyStopUser": "Меня",
   "stepOptionEarlyStopInitialAgent": "Первого агента задачи",

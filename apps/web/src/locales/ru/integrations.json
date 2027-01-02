@@ -197,7 +197,7 @@
   "retryShortName": "Повторить: {{shortName}}",
   "saveCurrentQuery": "Сохранить текущий запрос",
   "saving": "Сохранение",
-  "savedQueries": "Сохранено",
+  "savedQueries": "Сохранённые запросы",
   "savedQueryDefaultUpdateInProgress": "Обновление вида по умолчанию… {{action}}",
   "setSavedQueryAsDefaultView": "Сделать «{{label}}» видом по умолчанию",
   "clearSavedQueryAsDefaultView": "Больше не использовать «{{label}}» по умолчанию",
