@@ -467,4 +467,38 @@ describe("ChatCardPage unavailable states", () => {
     expect(screen.getByText("This page is not available.")).not.toBeNull();
     expect(screen.queryByText(TITLE)).toBeNull();
   });
+
+  it("links Open chat in the page menu to the originating task and session", async () => {
+    const base = pageSnapshot();
+    const card = {
+      ...base.card!,
+      originTaskId: "task-7",
+      originSessionId: "sess-4",
+    };
+    const entry = { ...base.cards![0]!, card };
+    state.snapshot = { ...base, card, cards: [entry] };
+    renderPageInWorkspace("ws-1");
+    fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
+    const openChat = await screen.findByRole("menuitem", { name: "Open chat" });
+    expect(openChat.getAttribute("href")).toBe("/t/task-7?sessionId=sess-4");
+  });
+
+  it("disables Open chat in the page menu when the origin chat is gone", async () => {
+    const base = pageSnapshot();
+    const card = { ...base.card!, originTaskId: "task-7" };
+    const refresh = {
+      everyMinutes: 60,
+      nextAt: "2027-01-02T00:00:00Z",
+      running: false,
+      paused: true,
+      pauseReason: "chat_gone" as const,
+    };
+    const entry = { ...base.cards![0]!, card, refresh };
+    state.snapshot = { ...base, card, refresh, cards: [entry] };
+    renderPageInWorkspace("ws-1");
+    fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
+    const openChat = await screen.findByRole("menuitem", { name: "Open chat" });
+    expect(openChat.getAttribute("aria-disabled")).toBe("true");
+    expect(openChat.getAttribute("href")).toBeNull();
+  });
 });

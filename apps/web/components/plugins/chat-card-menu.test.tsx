@@ -276,3 +276,116 @@ describe("ChatCardPanel move menu", () => {
     expect(screen.queryByRole("menuitem", { name: "Hide from Home" })).toBeNull();
   });
 });
+
+describe("ChatCardPanel Open chat", () => {
+  it("links Open chat to the originating task and session when available", async () => {
+    const p = props(
+      snap({
+        card: {
+          id: "chat-1",
+          draft: 1,
+          title: "My agent",
+          digest: "digest-1",
+          originTaskId: "task-9",
+          originSessionId: "sess-3",
+        },
+      }),
+    );
+    render(<ChatCardPanel {...p} />);
+    await openMenu();
+    const openChat = screen.getByRole("menuitem", { name: "Open chat" });
+    expect(openChat.getAttribute("href")).toBe("/t/task-9?sessionId=sess-3");
+  });
+
+  it("hides Open chat when originTaskId is absent", async () => {
+    render(<ChatCardPanel {...props(snap())} />);
+    await openMenu();
+    expect(screen.queryByRole("menuitem", { name: "Open chat" })).toBeNull();
+  });
+
+  it("disables Open chat in the menu when the origin chat is gone", async () => {
+    render(
+      <ChatCardPanel
+        {...props(
+          snap({
+            card: {
+              id: "chat-1",
+              draft: 1,
+              title: "My agent",
+              digest: "digest-1",
+              originTaskId: "task-9",
+            },
+            refresh: {
+              everyMinutes: 60,
+              nextAt: "2027-01-02T00:00:00Z",
+              running: false,
+              paused: true,
+              pauseReason: "chat_gone",
+            },
+          }),
+        )}
+      />,
+    );
+    await openMenu();
+    const openChat = screen.getByRole("menuitem", { name: "Open chat" });
+    expect(isDisabled(openChat)).toBe(true);
+    expect(openChat.getAttribute("href")).toBeNull();
+  });
+});
+
+describe("ChatCardPanel failed fallback Open chat", () => {
+  it("shows Open chat beside Try again in the failed fallback", () => {
+    render(
+      <ChatCardPanel
+        {...props(
+          snap({
+            phase: "failed",
+            component: null,
+            card: {
+              id: "chat-1",
+              draft: 1,
+              title: "My agent",
+              digest: "digest-1",
+              originTaskId: "task-9",
+              originSessionId: "sess-3",
+            },
+          }),
+        )}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Try again" })).not.toBeNull();
+    expect(screen.getByRole("link", { name: "Open chat" }).getAttribute("href")).toBe(
+      "/t/task-9?sessionId=sess-3",
+    );
+  });
+
+  it("explains plainly in the failed fallback when the origin chat is gone", () => {
+    render(
+      <ChatCardPanel
+        {...props(
+          snap({
+            phase: "failed",
+            component: null,
+            card: {
+              id: "chat-1",
+              draft: 1,
+              title: "My agent",
+              digest: "digest-1",
+              originTaskId: "task-9",
+            },
+            refresh: {
+              everyMinutes: 60,
+              nextAt: "2027-01-02T00:00:00Z",
+              running: false,
+              paused: true,
+              pauseReason: "chat_gone",
+            },
+          }),
+        )}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Try again" })).not.toBeNull();
+    expect(screen.queryByRole("link", { name: "Open chat" })).toBeNull();
+    expect(screen.getByText("The chat that made this card is no longer available.")).not.toBeNull();
+  });
+});

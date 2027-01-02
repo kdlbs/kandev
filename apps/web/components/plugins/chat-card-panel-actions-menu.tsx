@@ -12,6 +12,8 @@ import {
 import { useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
 import type { ChatCardSnapshot } from "@/lib/plugins/chat-card";
+import { getCardOriginChat } from "@/lib/plugins/chat-card-origin";
+import { OpenChatMenuItem } from "./chat-card-open-chat-menu-item";
 import { ChatCardRefreshMenuItems } from "./chat-card-refresh-menu-items";
 
 export function canShowMenu(snapshot: ChatCardSnapshot): boolean {
@@ -122,9 +124,11 @@ function CardMenuItems({
   const { t } = useTranslation("plugins");
   const itemClass = touch ? "min-h-11" : "min-h-8";
   const disabled = cardActionsDisabled(snapshot);
+  const originChat = getCardOriginChat(snapshot);
   const showMove = Boolean(onMoveUp || onMoveDown);
   return (
     <>
+      <OpenChatMenuItem originChat={originChat} disabled={disabled} className={itemClass} />
       {snapshot.canUndo ? (
         <DropdownMenuItem
           className={itemClass}

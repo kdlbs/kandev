@@ -5,6 +5,8 @@ export type ChatCardVersion = {
   draft: number;
   title: string;
   digest: string;
+  originTaskId?: string;
+  originSessionId?: string;
   data?: string;
 };
 export type ChatCardPending = {

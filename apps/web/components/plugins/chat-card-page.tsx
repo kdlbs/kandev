@@ -30,8 +30,10 @@ import {
   useChatCard,
 } from "@/lib/plugins/chat-card";
 import { resolveChatCardPageStart } from "@/lib/plugins/chat-card-page-nav";
+import { getCardOriginChat, type CardOriginChat } from "@/lib/plugins/chat-card-origin";
 import { normalizeCardEntries } from "@/lib/plugins/chat-card-types";
 import { PanelBody } from "./chat-card-panel";
+import { OpenChatMenuItem } from "./chat-card-open-chat-menu-item";
 import { ChatCardRefreshMenuItems } from "./chat-card-refresh-menu-items";
 import { PluginActionSurfaceProvider } from "./plugin-action-surface";
 
@@ -42,6 +44,7 @@ function PageActions({
   canUndo,
   disabled,
   refresh,
+  originChat,
   touch,
   isStartPage,
   homeHidden,
@@ -50,6 +53,7 @@ function PageActions({
   canUndo: boolean;
   disabled: boolean;
   refresh?: ChatCardSnapshot["refresh"];
+  originChat: CardOriginChat | null;
   touch: boolean;
   isStartPage: boolean;
   homeHidden: boolean;
@@ -77,6 +81,11 @@ function PageActions({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-40">
+        <OpenChatMenuItem
+          originChat={originChat}
+          disabled={disabled}
+          className="min-h-11 md:min-h-8"
+        />
         {canUndo ? (
           <DropdownMenuItem
             className="min-h-11 md:min-h-8"
@@ -397,6 +406,7 @@ function PageFrameActions({
       canUndo={entry.canUndo}
       disabled={entry.phase === "offline" || entry.removing || entry.undoing || entry.answering}
       refresh={entry.refresh}
+      originChat={getCardOriginChat(entry)}
       touch={touch}
       isStartPage={isStartPage}
       homeHidden={Boolean(entry.homeHidden)}
