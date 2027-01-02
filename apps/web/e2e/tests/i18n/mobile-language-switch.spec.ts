@@ -1,8 +1,10 @@
 import { test, expect } from "../../fixtures/test-base";
-
-const APPEARANCE_URL = "/settings/preferences/appearance";
+import { APPEARANCE_URL, testRussianBoot, testRussianSwitcher } from "../../helpers/russian-locale";
 
 test.describe("mobile i18n language switcher", () => {
+  testRussianSwitcher("phone");
+  testRussianBoot("phone");
+
   test("switches to Chinese, persists through reload, and restores English", async ({
     testPage,
   }) => {

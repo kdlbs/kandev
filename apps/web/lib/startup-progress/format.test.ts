@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 import i18next from "i18next";
 import { afterEach, describe, expect, it } from "vitest";
+import { preloadLocale } from "@/lib/i18n";
 import {
   formatDuration,
   formatTimingDuration,
@@ -79,6 +80,23 @@ describe("formatStepLabel", () => {
 });
 
 describe("formatStepProgress", () => {
+  // @covers AC-PLATFORM-I18N-001.13 AC-PLATFORM-I18N-001.15
+  it("uses Russian cardinals for progress, total and elapsed time while preserving byte units", async () => {
+    await preloadLocale("ru");
+    const counting = (done: number) => step({ measure: "counting", unit: "messages", done });
+    expect(formatStepProgress(t, counting(21))).toBe("21 сообщение");
+    expect(formatStepProgress(t, counting(22))).toBe("22 сообщения");
+    expect(formatStepProgress(t, step({ unit: "messages", done: 22, total: 25 }))).toBe(
+      "22 / 25 сообщений",
+    );
+    expect(formatStepProgress(t, step({ measure: "counting", unit: "bytes", done: 1 }))).toBe(
+      "1 B",
+    );
+    expect(formatElapsed(t, 21000)).toBe("Прошло: 21 секунда");
+    expect(formatDuration(t, 22000)).toBe("22 секунды");
+    expect(formatTimingDuration(t, 25)).toBe("25 миллисекунд");
+  });
+
   it("renders the progress-unavailable statement for an opaque step", () => {
     expect(formatStepProgress(t, step({ measure: "opaque" }))).toBe(
       "Progress cannot be measured for this step.",

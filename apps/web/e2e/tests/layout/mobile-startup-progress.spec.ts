@@ -9,6 +9,58 @@ import {
   stubAgentRuntimeRestart,
 } from "../../helpers/agent-runtime-availability";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
+import {
+  RUSSIAN_STARTUP,
+  setLocaleViewport,
+  testRussianStartup,
+} from "../../helpers/russian-locale";
+
+test.describe("Russian browser locale", () => {
+  test.use({ locale: "ru-RU" });
+  testRussianStartup("phone");
+
+  // @covers AC-PLATFORM-I18N-001.13 AC-PLATFORM-I18N-001.15
+  test("inflects live Russian progress in the phone restart dialog", async ({
+    testPage,
+    prCapture,
+  }) => {
+    await setLocaleViewport(testPage, "phone");
+    await stubAgentRuntimeRestart(testPage);
+    let snapshot: Record<string, unknown> = RUSSIAN_STARTUP;
+    await testPage.route("**/ready", (route) =>
+      route.fulfill({
+        status: 503,
+        json: { status: "starting", startup: snapshot },
+      }),
+    );
+    await testPage.goto("/stats");
+    await expect(testPage.getByTestId("app-shell")).toBeVisible();
+    await setAgentRuntimeAvailability(testPage, {
+      status: "unavailable",
+      reason: "agentctl_exited",
+      occurred_at: "2026-09-18T00:00:00Z",
+    });
+    const alert = testPage.getByTestId("agent-runtime-alert");
+    await alert.getByRole("button", { name: "Перезапустить Kandev" }).tap();
+    const dialog = testPage.getByTestId("restart-progress-dialog");
+    await expect(dialog).toContainText("21 сообщение");
+    const counted = { ...RUSSIAN_STARTUP.step, measure: "counted", done: 22, total: 25 };
+    snapshot = { ...snapshot, seq: 2, step: counted };
+    await expect(dialog).toContainText("22 / 25 сообщений");
+    await expect(dialog.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "88");
+    const timings = dialog.getByTestId("startup-timings");
+    await expect(timings).toContainText("82 миллисекунды");
+    await expect(timings).toContainText("Замер не завершён");
+    await waitForFiniteAnimations(dialog);
+    await expect(dialog).toBeInViewport({ ratio: 1 });
+    await assertNoDocumentHorizontalOverflow(testPage, "Russian restart progress");
+    await prCapture.screenshot("ru-dialog", {
+      caption: "Russian restart dialog with a known message total",
+    });
+    await timings.getByText("113 миллисекунд", { exact: true }).scrollIntoViewIfNeeded();
+    await expect(timings.getByText("113 миллисекунд", { exact: true })).toBeInViewport();
+  });
+});
 
 const PROGRESS_BODY = {
   status: "starting",

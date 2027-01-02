@@ -53,6 +53,7 @@ var supportedLocales = map[string]bool{
 	"ja":     true,
 	"ko":     true,
 	"fr":     true,
+	"ru":     true,
 	"pseudo": true,
 }
 
@@ -241,9 +242,8 @@ func T(locale, key string) string {
 // the argument order in English, and a translator cannot move a placeholder that
 // is not in the catalog.
 //
-// When vars carries a "count", the i18next plural suffixes are resolved first —
-// `key_one` for exactly 1, `key_other` for anything else — falling back to the
-// unsuffixed key when the catalog defines no plural forms. That keeps the
+// When vars carries a "count", the locale's i18next plural category is resolved
+// first, followed by _other and then the unsuffixed key. That keeps the
 // contract identical to the frontend's `t("key", { count })` and is why no call
 // site ever appends an English "s" itself.
 //
@@ -279,7 +279,10 @@ func pluralKey(locale, key string, vars map[string]any) string {
 // is grammatical) and whole millions to _many, which falls back to _other when
 // the catalog does not define it.
 func pluralCategory(locale string, count float64) string {
-	if Normalize(locale) == "fr" {
+	switch Normalize(locale) {
+	case "ru":
+		return russianPluralCategory(count)
+	case "fr":
 		integer := math.Trunc(count)
 		if integer == 0 || integer == 1 {
 			return "one"
@@ -294,6 +297,26 @@ func pluralCategory(locale string, count float64) string {
 		return "one"
 	}
 	return "other"
+}
+
+// Russian cardinals depend on the final digit, except for 11 through 14.
+// Only the category uses the magnitude. Interpolation keeps the signed count.
+func russianPluralCategory(count float64) string {
+	lastTwo := math.Mod(math.Abs(count), 100)
+	switch {
+	case math.Trunc(lastTwo) != lastTwo:
+		return "other"
+	case lastTwo >= 11 && lastTwo <= 14:
+		return "many"
+	}
+	switch math.Mod(lastTwo, 10) {
+	case 1:
+		return "one"
+	case 2, 3, 4:
+		return "few"
+	default:
+		return "many"
+	}
 }
 
 // countVar reads the plural selector out of vars as a float64, which is wide

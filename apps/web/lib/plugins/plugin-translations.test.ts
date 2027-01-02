@@ -11,6 +11,16 @@ const PLUGIN_ID = "translation-test";
 afterEach(() => unregisterPluginTranslations(PLUGIN_ID));
 
 describe("plugin translations", () => {
+  it("falls back to the plugin's own English text for Russian until translated", () => {
+    const namespace = pluginTranslationNamespace(PLUGIN_ID);
+    const en = { greeting: "Hello {{name}}" };
+    const greet = () => i18n.t(`${namespace}:greeting`, { lng: "ru", name: "Ada" });
+    registerPluginTranslations(PLUGIN_ID, { en });
+    expect(greet()).toBe("Hello Ada");
+    registerPluginTranslations(PLUGIN_ID, { en, ru: { greeting: "Привет, {{name}}" } });
+    expect(greet()).toBe("Привет, Ada");
+  });
+
   it("isolates catalogs by plugin and removes them on revocation", () => {
     const namespace = pluginTranslationNamespace(PLUGIN_ID);
     registerPluginTranslations(PLUGIN_ID, { en: { greeting: "Hello {{name}}" } });

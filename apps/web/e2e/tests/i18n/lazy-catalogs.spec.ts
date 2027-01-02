@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { test, expect } from "../../fixtures/test-base";
+import { APPEARANCE_URL, testRussianBoot } from "../../helpers/russian-locale";
 
 /**
  * Locale catalogs are fetched on demand, not shipped in the initial download.
@@ -20,8 +21,6 @@ import { test, expect } from "../../fixtures/test-base";
  * It runs against the same production bundle the e2e harness always serves, so
  * the chunk names are the real ones.
  */
-
-const APPEARANCE_URL = "/settings/general/appearance";
 
 /**
  * The locales this spec must account for, read from the same directory listing
@@ -62,6 +61,8 @@ const LAZY_LOCALE_CHUNK = new RegExp(`/assets/i18n-(?:${LOCALE_ALTERNATION})-[^/
 const EAGER_EN_CHUNK = new RegExp(`/assets/i18n-(?!(?:${LOCALE_ALTERNATION})-)[^/]+\\.js$`);
 
 test.describe("i18n lazy catalogs", () => {
+  testRussianBoot("desktop");
+
   test("ships only en up front and fetches a locale when it is activated", async ({ testPage }) => {
     const scripts: string[] = [];
     testPage.on("request", (request) => {

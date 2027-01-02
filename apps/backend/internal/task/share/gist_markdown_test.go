@@ -120,7 +120,7 @@ func TestBuildGistREADME_LocalizesCopy(t *testing.T) {
 	t.Parallel()
 	for _, tc := range localizationCases(markdownFullKeys, markdownEmptyKeys) {
 		tc := tc
-		for _, locale := range []string{"en", "pseudo"} {
+		for _, locale := range []string{"en", "pseudo", "ru"} {
 			locale := locale
 			t.Run(tc.name+"/"+locale, func(t *testing.T) {
 				t.Parallel()

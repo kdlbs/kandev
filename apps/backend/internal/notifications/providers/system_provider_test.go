@@ -297,6 +297,21 @@ func TestEscapePowerShell_NeutralizesSubExpression(t *testing.T) {
 	}
 }
 
+// @covers AC-PLATFORM-I18N-001.15
+func TestRussianSystemNoticesPreserveSingleUpdates(t *testing.T) {
+	t.Parallel()
+	cfg := systemConfig{Locale: "ru-RU"}
+	message := Message{Title: "Agent A", Body: "v1.2.3", RuntimeUpdates: make([]models.RuntimeUpdateMember, 1)}
+	if title, body := localizedSystemMessage(cfg, message); title != message.Title || body != message.Body {
+		t.Fatalf("single update changed: %q, %q", title, body)
+	}
+	message.RuntimeUpdates = make([]models.RuntimeUpdateMember, 21)
+	title, body := localizedSystemMessage(cfg, message)
+	if title != "Обновления сред выполнения агентов (21)" || body != "Посмотрите новые версии в разделе «Настройки → Агенты»." {
+		t.Fatalf("grouped update: %q, %q", title, body)
+	}
+}
+
 func TestLocalizedSystemRuntimeSummaryUsesSystemLocale(t *testing.T) {
 	message := Message{
 		Title: "2 agent runtime updates available",
@@ -319,6 +334,8 @@ func TestLocalizedSystemRuntimeSummaryUsesSystemLocale(t *testing.T) {
 		{locale: "ja_JP.UTF-8", title: "エージェントランタイムの更新が2件あります", body: "設定 > エージェントでランタイムのバージョンを確認してください。"},
 		{locale: "ko_KR.UTF-8", title: "에이전트 런타임 업데이트 2개를 사용할 수 있습니다", body: "설정 > 에이전트에서 런타임 버전을 확인하세요."},
 		{locale: "fr_FR.UTF-8", title: "2 mises à jour de l'environnement d'exécution des agents disponibles", body: "Consultez les versions dans Paramètres > Agents."},
+		{locale: "ru_RU.UTF-8", title: "Обновления сред выполнения агентов (2)", body: "Посмотрите новые версии в разделе «Настройки → Агенты»."},
+		{locale: "rue", title: message.Title, body: message.Body},
 		{locale: "de_DE.UTF-8", title: "2 agent runtime updates available", body: "Review runtime versions in Settings > Agents."},
 	}
 	for _, tc := range cases {

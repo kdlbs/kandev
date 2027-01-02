@@ -25,7 +25,7 @@ import { DEFAULT_LOCALE, i18n, normalizeLocale, type SupportedLocale } from "./i
  *
  * `en` and `pseudo` resolve to `enUS` statically, which costs no bundle bytes:
  * date-fns ships `enUS` as its own `defaultLocale`, so it is already present in
- * any chunk that calls a formatter. The other two are loaded on demand — they
+ * any chunk that calls a formatter. The others are loaded on demand — they
  * are not tiny, and eagerly importing them would undo the initial-bundle work
  * happening in parallel on the catalog loader.
  *
@@ -43,6 +43,7 @@ const LAZY_LOCALES: Partial<Record<SupportedLocale, () => Promise<Locale>>> = {
   ja: () => import("date-fns/locale/ja").then((m) => m.ja),
   ko: () => import("date-fns/locale/ko").then((m) => m.ko),
   fr: () => import("date-fns/locale/fr").then((m) => m.fr),
+  ru: () => import("date-fns/locale/ru").then((m) => m.ru),
 };
 
 const loaded = new Map<SupportedLocale, Locale>([
