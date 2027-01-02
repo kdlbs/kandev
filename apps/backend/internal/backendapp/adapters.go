@@ -1859,6 +1859,12 @@ func (w *orchestratorWrapper) TaskSessionHomeCardGuidanceEnabled(ctx context.Con
 	return w.svc.TaskSessionHomeCardGuidanceEnabled(ctx, taskID, sessionID)
 }
 
+// TaskSessionPromptGuidanceEnabled forwards combined Canvas and Home card
+// capability resolution using a single authorization check and profile read.
+func (w *orchestratorWrapper) TaskSessionPromptGuidanceEnabled(ctx context.Context, taskID, sessionID string) (bool, bool, error) {
+	return w.svc.TaskSessionPromptGuidanceEnabled(ctx, taskID, sessionID)
+}
+
 // WorktreeAdoptionGuidance forwards the executor capability that controls the
 // worktree adoption section in a first-turn prompt.
 func (w *orchestratorWrapper) WorktreeAdoptionGuidance(ctx context.Context, taskID, sessionID string) (bool, error) {

@@ -60,8 +60,20 @@ func TestTaskSessionHomeCardGuidanceEnabledRejectsMismatchedPair(t *testing.T) {
 	seedTaskAndSession(t, repo, "task-a", "session-a", models.TaskSessionStateCreated)
 	seedTaskAndSession(t, repo, "task-b", "session-b", models.TaskSessionStateCreated)
 
-	_, err := (&Service{repo: repo}).TaskSessionHomeCardGuidanceEnabled(context.Background(), "task-a", "session-b")
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+	svc.SetPluginAuthoring(func(context.Context, string, string) bool { return true })
+	_, err := svc.TaskSessionHomeCardGuidanceEnabled(context.Background(), "task-a", "session-b")
 	require.ErrorIs(t, err, ErrTaskSessionPairMismatch)
+}
+
+func TestTaskSessionHomeCardGuidanceEnabledSkipsIOWhenAdmissionAbsent(t *testing.T) {
+	repo := setupTestRepo(t)
+	// Do not seed task-a/session-b so any authorizeTaskSessionPair / GetTaskSession
+	// / ResolveTaskSessionMCPProfile IO would return an error.
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})
+	enabled, err := svc.TaskSessionHomeCardGuidanceEnabled(context.Background(), "task-a", "session-b")
+	require.NoError(t, err)
+	assert.False(t, enabled)
 }
 
 func TestStartCreatedSession_UsesResolvedHomeCardCapabilityForRecordedPrompt(t *testing.T) {

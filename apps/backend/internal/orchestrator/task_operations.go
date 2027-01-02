@@ -1228,15 +1228,15 @@ func (s *Service) startCreatedSession(
 	if (effectivePrompt != "" || len(attachments) > 0) && !isOfficeTask && !session.IsPassthrough && !configMode {
 		if options.canvasGuidanceResolved {
 			includeCanvasGuidance = options.includeCanvasGuidance
-		} else {
-			includeCanvasGuidance, err = s.taskSessionCanvasGuidanceEnabled(ctx, taskID, session, true)
+			includeHomeCardGuidance, err = s.taskSessionHomeCardGuidanceEnabled(ctx, taskID, session, true)
 			if err != nil {
-				return nil, fmt.Errorf("failed to resolve canvas prompt capability: %w", err)
+				return nil, fmt.Errorf("failed to resolve Home card prompt capability: %w", err)
 			}
-		}
-		includeHomeCardGuidance, err = s.taskSessionHomeCardGuidanceEnabled(ctx, taskID, session, true)
-		if err != nil {
-			return nil, fmt.Errorf("failed to resolve Home card prompt capability: %w", err)
+		} else {
+			includeCanvasGuidance, includeHomeCardGuidance, err = s.taskSessionPromptGuidance(ctx, taskID, session, true)
+			if err != nil {
+				return nil, fmt.Errorf("failed to resolve prompt capabilities: %w", err)
+			}
 		}
 	}
 	if effectivePrompt != "" || len(attachments) > 0 {
@@ -2572,13 +2572,9 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 		includeCanvasGuidance := false
 		includeHomeCardGuidance := false
 		if !isOfficeTask && !skipKandevMCPWrap && !configMode {
-			includeCanvasGuidance, err = s.taskSessionCanvasGuidanceEnabled(ctx, task.ID, launchSession, true)
+			includeCanvasGuidance, includeHomeCardGuidance, err = s.taskSessionPromptGuidance(ctx, task.ID, launchSession, true)
 			if err != nil {
-				return nil, failPreparedLaunch(fmt.Errorf("failed to resolve canvas prompt capability: %w", err))
-			}
-			includeHomeCardGuidance, err = s.taskSessionHomeCardGuidanceEnabled(ctx, task.ID, launchSession, true)
-			if err != nil {
-				return nil, failPreparedLaunch(fmt.Errorf("failed to resolve Home card prompt capability: %w", err))
+				return nil, failPreparedLaunch(fmt.Errorf("failed to resolve prompt capabilities: %w", err))
 			}
 		}
 		effectivePrompt = s.applyLaunchPromptContext(ctx, launchPromptContext{

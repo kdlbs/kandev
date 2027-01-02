@@ -106,6 +106,10 @@ type messageCapacityWaitRegistrar interface {
 	RegisterMessageCapacityWait(ctx context.Context, taskID, sessionID, entryID string)
 }
 
+type taskPromptGuidanceResolver interface {
+	TaskSessionPromptGuidanceEnabled(ctx context.Context, taskID, sessionID string) (bool, bool, error)
+}
+
 type taskCanvasGuidanceResolver interface {
 	TaskSessionCanvasGuidanceEnabled(ctx context.Context, taskID, sessionID string) (bool, error)
 }
@@ -1093,27 +1097,42 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 		if task != nil && !task.IsFromOffice && !sessionResp.Session.IsPassthrough && !configMode {
 			canvasGuidanceResolved = true
 			var resolveErr error
-			includeCanvasGuidance, resolveErr = h.resolveCanvasGuidance(ctx, req.TaskID, req.TaskSessionID)
-			if resolveErr != nil {
-				if errors.Is(resolveErr, orchestrator.ErrTaskSessionPairMismatch) {
-					return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "Task and session do not match", nil)
+			if resolver, ok := h.orchestrator.(taskPromptGuidanceResolver); ok {
+				includeCanvasGuidance, includeHomeCardGuidance, resolveErr = resolver.TaskSessionPromptGuidanceEnabled(ctx, req.TaskID, req.TaskSessionID)
+				if resolveErr != nil {
+					if errors.Is(resolveErr, orchestrator.ErrTaskSessionPairMismatch) {
+						return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "Task and session do not match", nil)
+					}
+					h.logger.Warn("failed to resolve prompt capabilities; omitting optional guidance",
+						zap.String("task_id", req.TaskID),
+						zap.String("session_id", req.TaskSessionID),
+						zap.Error(resolveErr))
+					includeCanvasGuidance = false
+					includeHomeCardGuidance = false
 				}
-				h.logger.Warn("failed to resolve canvas prompt capability; omitting optional guidance",
-					zap.String("task_id", req.TaskID),
-					zap.String("session_id", req.TaskSessionID),
-					zap.Error(resolveErr))
-				includeCanvasGuidance = false
-			}
-			includeHomeCardGuidance, resolveErr = h.resolveHomeCardGuidance(ctx, req.TaskID, req.TaskSessionID)
-			if resolveErr != nil {
-				if errors.Is(resolveErr, orchestrator.ErrTaskSessionPairMismatch) {
-					return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "Task and session do not match", nil)
+			} else {
+				includeCanvasGuidance, resolveErr = h.resolveCanvasGuidance(ctx, req.TaskID, req.TaskSessionID)
+				if resolveErr != nil {
+					if errors.Is(resolveErr, orchestrator.ErrTaskSessionPairMismatch) {
+						return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "Task and session do not match", nil)
+					}
+					h.logger.Warn("failed to resolve canvas prompt capability; omitting optional guidance",
+						zap.String("task_id", req.TaskID),
+						zap.String("session_id", req.TaskSessionID),
+						zap.Error(resolveErr))
+					includeCanvasGuidance = false
 				}
-				h.logger.Warn("failed to resolve Home card prompt capability; omitting optional guidance",
-					zap.String("task_id", req.TaskID),
-					zap.String("session_id", req.TaskSessionID),
-					zap.Error(resolveErr))
-				includeHomeCardGuidance = false
+				includeHomeCardGuidance, resolveErr = h.resolveHomeCardGuidance(ctx, req.TaskID, req.TaskSessionID)
+				if resolveErr != nil {
+					if errors.Is(resolveErr, orchestrator.ErrTaskSessionPairMismatch) {
+						return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "Task and session do not match", nil)
+					}
+					h.logger.Warn("failed to resolve Home card prompt capability; omitting optional guidance",
+						zap.String("task_id", req.TaskID),
+						zap.String("session_id", req.TaskSessionID),
+						zap.Error(resolveErr))
+					includeHomeCardGuidance = false
+				}
 			}
 		}
 		storedContent = h.injectMessageContext(

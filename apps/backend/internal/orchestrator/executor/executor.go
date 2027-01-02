@@ -1672,6 +1672,11 @@ func (e *Executor) SetPluginAuthoring(allowed func(ctx context.Context, taskID, 
 	e.pluginAuthoring = allowed
 }
 
+// HasPluginAuthoring reports whether plugin draft tool admission is wired.
+func (e *Executor) HasPluginAuthoring() bool {
+	return e.pluginAuthoring != nil
+}
+
 // SetWorkspaceCollaborationEnabled controls whether task MCP profiles expose
 // the report-only delivery mode. Applied before any new session launch.
 func (e *Executor) SetWorkspaceCollaborationEnabled(enabled bool) {
