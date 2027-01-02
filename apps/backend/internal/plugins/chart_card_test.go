@@ -71,5 +71,5 @@ export default function TaskChartCard() {
 	res, err := checker.Check(ctx, "task-chart-card", draftRecipeTasks, source)
 	require.NoError(t, err)
 	require.True(t, res.OK, "diagnostics: %+v", res.Diagnostics)
-	require.Contains(t, string(res.Module), "ListItem, Chart, Table, Tabs } = host.ui;")
+	require.Contains(t, string(res.Module), "ListItem, Chart, Table, Tabs, Markdown } = host.ui;")
 }
