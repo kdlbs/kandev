@@ -521,5 +521,9 @@
   "chatCardImportTooLarge": "Ce fichier est trop volumineux pour être importé (max 256 Ko).",
   "chatCardImportReadError": "Impossible de lire ce fichier. Essayez un autre fichier texte.",
   "chatCardMoveUp": "Monter",
-  "chatCardMoveDown": "Descendre"
+  "chatCardMoveDown": "Descendre",
+  "chatCardHideFromHome": "Masquer de l’accueil",
+  "chatCardShowOnHome": "Afficher sur l’accueil",
+  "chatCardHomeFull": "L’accueil compte déjà 6 cartes. Masquez-en ou supprimez-en une d’abord.",
+  "chatCardHomeHiddenActionFailed": "Impossible de mettre à jour l’affichage sur l’accueil. Réessayez."
 }

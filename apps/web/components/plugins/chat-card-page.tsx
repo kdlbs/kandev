@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@kandev/ui/dropdown-menu";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import { PageShell } from "@/components/page-shell";
 import Link from "@/components/routing/app-link";
 import { useAppStore } from "@/components/state-provider";
@@ -22,6 +23,7 @@ import {
   allowChatCard,
   declineChatCard,
   retryChatCard,
+  setChatCardHomeHidden,
   setChatCardPage,
   type ChatCardSnapshot,
   undoChatCard,
@@ -42,6 +44,7 @@ function PageActions({
   refresh,
   touch,
   isStartPage,
+  homeHidden,
 }: {
   id: string;
   canUndo: boolean;
@@ -49,10 +52,17 @@ function PageActions({
   refresh?: ChatCardSnapshot["refresh"];
   touch: boolean;
   isStartPage: boolean;
+  homeHidden: boolean;
 }) {
   const { t } = useTranslation("plugins");
   const { mutate, status, enabled } = useSidebarCustomization();
   const startPageDisabled = disabled || !enabled || status === "saving";
+  const toggleHomeHidden = () => {
+    void setChatCardHomeHidden(id, !homeHidden).then((result) => {
+      if (result === "home_full") toast.error(t("chatCardHomeFull"));
+      else if (result === "error") toast.error(t("chatCardHomeHiddenActionFailed"));
+    });
+  };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -76,6 +86,13 @@ function PageActions({
             {t("chatCardUndo")}
           </DropdownMenuItem>
         ) : null}
+        <DropdownMenuItem
+          className="min-h-11 md:min-h-8"
+          disabled={disabled}
+          onSelect={toggleHomeHidden}
+        >
+          {t(homeHidden ? "chatCardShowOnHome" : "chatCardHideFromHome")}
+        </DropdownMenuItem>
         <DropdownMenuItem
           className="min-h-11 md:min-h-8"
           disabled={startPageDisabled}
@@ -382,6 +399,7 @@ function PageFrameActions({
       refresh={entry.refresh}
       touch={touch}
       isStartPage={isStartPage}
+      homeHidden={Boolean(entry.homeHidden)}
     />
   );
 }

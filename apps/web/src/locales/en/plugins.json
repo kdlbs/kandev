@@ -513,5 +513,9 @@
   "chatCardImportTooLarge": "This file is too large to import (max 256 KB).",
   "chatCardImportReadError": "Could not read this file. Try another text file.",
   "chatCardMoveUp": "Move up",
-  "chatCardMoveDown": "Move down"
+  "chatCardMoveDown": "Move down",
+  "chatCardHideFromHome": "Hide from Home",
+  "chatCardShowOnHome": "Show on Home",
+  "chatCardHomeFull": "Home already has 6 cards. Hide or remove one first.",
+  "chatCardHomeHiddenActionFailed": "Could not update Home visibility. Try again."
 }

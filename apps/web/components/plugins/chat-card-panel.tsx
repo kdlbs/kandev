@@ -23,6 +23,7 @@ export type ChatCardPanelProps = {
   onUndo: () => void;
   onRemove: () => void;
   onSetPage: (page: boolean) => void;
+  onSetHomeHidden?: (hidden: boolean) => void;
   canMoveUp?: boolean;
   canMoveDown?: boolean;
   onMoveUp?: () => void;
@@ -228,6 +229,7 @@ function PanelHeaderActions({
   onUndo,
   onRemove,
   onSetPage,
+  onSetHomeHidden,
   canMoveUp,
   canMoveDown,
   onMoveUp,
@@ -239,6 +241,7 @@ function PanelHeaderActions({
   onUndo: () => void;
   onRemove: () => void;
   onSetPage: (page: boolean) => void;
+  onSetHomeHidden?: (hidden: boolean) => void;
   canMoveUp?: boolean;
   canMoveDown?: boolean;
   onMoveUp?: () => void;
@@ -254,6 +257,7 @@ function PanelHeaderActions({
         onUndo={onUndo}
         onRemove={onRemove}
         onSetPage={onSetPage}
+        onSetHomeHidden={onSetHomeHidden}
         canMoveUp={canMoveUp}
         canMoveDown={canMoveDown}
         onMoveUp={onMoveUp}
@@ -321,6 +325,7 @@ function PhoneFullPanel({
   onUndo,
   onRemove,
   onSetPage,
+  onSetHomeHidden,
   canMoveUp,
   canMoveDown,
   onMoveUp,
@@ -363,6 +368,7 @@ function PhoneFullPanel({
           onUndo={onUndo}
           onRemove={onRemove}
           onSetPage={onSetPage}
+          onSetHomeHidden={onSetHomeHidden}
           canMoveUp={canMoveUp}
           canMoveDown={canMoveDown}
           onMoveUp={onMoveUp}
@@ -415,16 +421,13 @@ export function ChatCardPanel({
   onUndo,
   onRemove,
   onSetPage,
-  canMoveUp,
-  canMoveDown,
-  onMoveUp,
-  onMoveDown,
   onRetry,
   onAllow,
   onDecline,
   onBackToChat,
   onBack,
   variant = "desktop",
+  ...organiseProps
 }: ChatCardPanelProps) {
   const { t } = useTranslation("plugins");
   const { panelRef, onRemovedRowFocusChange } = useRemovedRowFocus(snapshot);
@@ -449,14 +452,11 @@ export function ChatCardPanel({
         onUndo={onUndo}
         onRemove={onRemove}
         onSetPage={onSetPage}
-        canMoveUp={canMoveUp}
-        canMoveDown={canMoveDown}
-        onMoveUp={onMoveUp}
-        onMoveDown={onMoveDown}
         onRetry={onRetry}
         onAllow={onAllow}
         onDecline={onDecline}
         onBack={onBack}
+        {...organiseProps}
       />
     );
   }
@@ -485,11 +485,8 @@ export function ChatCardPanel({
             onUndo={onUndo}
             onRemove={onRemove}
             onSetPage={onSetPage}
-            canMoveUp={canMoveUp}
-            canMoveDown={canMoveDown}
-            onMoveUp={onMoveUp}
-            onMoveDown={onMoveDown}
             onRetry={onRetry}
+            {...organiseProps}
           />
         </CardHeader>
       ) : null}

@@ -47,6 +47,7 @@ export type ChatCardEntry = {
   refresh?: ChatCardRefresh;
   removed?: boolean;
   page?: boolean;
+  homeHidden?: boolean;
 };
 export type ChatCardState = {
   revision: number;
@@ -84,6 +85,7 @@ export type ChatCardSnapshot = {
   answering: boolean;
   removed?: boolean;
   page?: boolean;
+  homeHidden?: boolean;
   pageRemoved?: boolean;
   loadFailed: boolean;
   accessRefused: boolean;

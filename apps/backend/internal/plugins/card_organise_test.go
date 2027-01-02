@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -102,6 +103,96 @@ func TestCardReorderHandler(t *testing.T) {
 
 	rec = cardHandlerRequest(t, router, http.MethodPost, "reorder", map[string]any{
 		"workspaceId": "ws-1", "id": "card-2", "direction": "left", "requestId": "req-reorder-bad",
+	})
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+func TestCardHomeHiddenFreesHomeSlotAndEnforcesPageCap(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-a", "ws-1", false)
+
+	// Fill all 6 Home slots.
+	for i := 1; i <= cardMaxLive; i++ {
+		publishCard(t, store, drafts, author, fmt.Sprintf("card-%d", i), fmt.Sprintf("Card %d", i), []byte("const note = useSaved('note');"), 0)
+	}
+
+	// Non-page card cannot be hidden from Home.
+	_, err := store.SetHomeHidden(author, CardHomeHiddenRequest{
+		RequestID: "hide-non-page", ID: "card-1", BaseSelection: 1, HomeHidden: true,
+	})
+	require.Error(t, err)
+
+	// Promote card-1 to a page and hide it from Home.
+	state, err := store.Page(author, CardPageRequest{
+		RequestID: "page-1", ID: "card-1", BaseSelection: 1, Page: true,
+	})
+	require.NoError(t, err)
+	c1, _ := cardByID(state, "card-1")
+	state, err = store.SetHomeHidden(author, CardHomeHiddenRequest{
+		RequestID: "hide-1", ID: "card-1", BaseSelection: c1.Revision, HomeHidden: true,
+	})
+	require.NoError(t, err)
+	c1, _ = cardByID(state, "card-1")
+	require.True(t, c1.HomeHidden)
+	require.True(t, c1.Page)
+
+	// Hidden page card stays eligible for refresh.
+	_, err = store.SetRefresh(author, CardRefreshRequest{
+		ID: "card-1", DailyAt: "09:00", Timezone: "UTC", Instruction: "Refresh hidden page",
+	})
+	require.NoError(t, err)
+
+	// Now a 7th card can go live on Home!
+	publishCard(t, store, drafts, author, "card-7", "Card 7", []byte("mod-7"), 0)
+
+	// Bringing card-1 back to Home is refused because Home has 6 cards again.
+	_, err = store.SetHomeHidden(author, CardHomeHiddenRequest{
+		RequestID: "show-1-full", ID: "card-1", BaseSelection: c1.Revision, HomeHidden: false,
+	})
+	require.Error(t, err)
+	require.Equal(t, cardLimitMessage, err.Error())
+
+	// Removing card-1's page while Home is full is also refused so it isn't stranded.
+	_, err = store.Page(author, CardPageRequest{
+		RequestID: "unpage-1-full", ID: "card-1", BaseSelection: c1.Revision, Page: false,
+	})
+	require.Error(t, err)
+	require.Equal(t, cardLimitMessage, err.Error())
+}
+
+func TestCardHomeHiddenHandlerAndReorderSkipsHidden(t *testing.T) {
+	synthetic := dataSyntheticUser()
+	router, _, cards, drafts := newCardHandlerEnv(t, true, &synthetic)
+	author := Author{UserID: synthetic.UserID, Synthetic: true, WorkspaceID: "ws-1", TaskID: "task-1", SessionID: "session-1"}
+	publishCard(t, cards, drafts, author, "card-a", "A", []byte("mod-a"), 0)
+	_, b, _ := publishCard(t, cards, drafts, author, "card-b", "B", []byte("mod-b"), 0)
+	publishCard(t, cards, drafts, author, "card-c", "C", []byte("mod-c"), 0)
+
+	state, err := cards.Page(author, CardPageRequest{
+		RequestID: "page-b", ID: b.ID, BaseSelection: 1, Page: true,
+	})
+	require.NoError(t, err)
+	cb, _ := cardByID(state, b.ID)
+
+	rec := cardHandlerRequest(t, router, http.MethodPost, "home-hidden", map[string]any{
+		"workspaceId": "ws-1", "id": b.ID, "revision": cb.Revision, "homeHidden": true, "requestId": "req-hide-b",
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	state = decodeCardValue[CardState](t, rec)
+	cb, _ = cardByID(state, b.ID)
+	require.True(t, cb.HomeHidden)
+
+	// Reordering card-c up skips hidden card-b and swaps with card-a.
+	state, err = cards.Reorder(author, CardReorderRequest{
+		RequestID: "move-c-up", ID: "card-c", Direction: CardDirectionUp,
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{"card-c", "card-b", "card-a"}, cardIDsInOrder(state))
+
+	// Missing homeHidden returns 400.
+	rec = cardHandlerRequest(t, router, http.MethodPost, "home-hidden", map[string]any{
+		"workspaceId": "ws-1", "id": b.ID, "revision": cb.Revision, "requestId": "req-hide-missing",
 	})
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 }

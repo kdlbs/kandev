@@ -14,12 +14,14 @@ import (
 )
 
 const (
-	cardMaxLive        = 6
-	cardMaxRemoved     = 6
-	cardMaxLeftovers   = 3
-	cardLimitMessage   = "Home already has 6 cards, the most it can hold. Ask the person which one to remove, or change an existing card with its id."
-	cardChatChangeCard = "card"
-	cardChatChangeData = "saved-data"
+	cardMaxLive          = 6
+	cardMaxPages         = 20
+	cardMaxRemoved       = 6
+	cardMaxLeftovers     = 3
+	cardLimitMessage     = "Home already has 6 cards, the most it can hold. Ask the person which one to remove, or change an existing card with its id."
+	cardPageLimitMessage = "This workspace already has 20 cards and pages, the most it can hold. Ask the person which one to remove."
+	cardChatChangeCard   = "card"
+	cardChatChangeData   = "saved-data"
 )
 
 // CardStore owns every chat card journal.
@@ -94,6 +96,7 @@ type CardView struct {
 	Last           *CardOutcome               `json:"last,omitempty"`
 	Removed        bool                       `json:"removed,omitempty"`
 	Page           bool                       `json:"page,omitempty"`
+	HomeHidden     bool                       `json:"homeHidden,omitempty"`
 	Session        string                     `json:"session,omitempty"`
 	Changed        uint64                     `json:"changed,omitempty"`
 	Saved          map[string]json.RawMessage `json:"saved,omitempty"`
@@ -205,10 +208,24 @@ func liveOrWaiting(entry cardEntry) bool {
 	return entry.Current != nil || (entry.Pending != nil && entry.Pending.Kind == CardKindApply)
 }
 
+func homeLiveOrWaiting(entry cardEntry) bool {
+	return liveOrWaiting(entry) && !(entry.HomeHidden && entry.Page)
+}
+
 func countLiveOrWaiting(entries []cardEntry) int {
 	count := 0
 	for _, entry := range entries {
 		if liveOrWaiting(entry) {
+			count++
+		}
+	}
+	return count
+}
+
+func countHomeLiveOrWaiting(entries []cardEntry) int {
+	count := 0
+	for _, entry := range entries {
+		if homeLiveOrWaiting(entry) {
 			count++
 		}
 	}
@@ -235,7 +252,7 @@ func (r *cardRecord) entryView(entry cardEntry) CardView {
 	view := CardView{
 		ID: entryID(entry), Title: entryTitle(entry), Revision: entry.Revision, Card: entry.Current,
 		CanUndo: entry.CanUndo, Last: entry.Last, Removed: entryRemoved(entry) || entryRemovedTombstone(entry),
-		Page: entry.Page, Session: entry.Session, Changed: entry.Changed, Saved: cloneCardSaved(entry.Saved),
+		Page: entry.Page, HomeHidden: entry.HomeHidden && entry.Page, Session: entry.Session, Changed: entry.Changed, Saved: cloneCardSaved(entry.Saved),
 		SavedRevisions: cloneSavedRevisions(entry.SavedRevisions),
 	}
 	if schedule, ok := r.refreshes[view.ID]; ok {
@@ -302,6 +319,10 @@ func cardBusyEntry(entry cardEntry, reason string) error {
 
 func cardLimitError() error {
 	return &DraftConflictError{Reason: cardLimitMessage}
+}
+
+func cardPageLimitError() error {
+	return &DraftConflictError{Reason: cardPageLimitMessage}
 }
 
 func (s *CardStore) notify() {
@@ -682,8 +703,13 @@ func (s *CardStore) applyCardRollback(record *cardRecord, author Author, req Car
 	if req.RequireRemovalConfirmation && record.Previous == nil {
 		return &CardUndoWouldRemoveError{Title: entryTitle(entry)}
 	}
-	if entry.Current == nil && entry.Previous != nil && countLiveOrWaiting(record.entries) >= cardMaxLive {
-		return cardLimitError()
+	if entry.Current == nil && entry.Previous != nil {
+		if countLiveOrWaiting(record.entries) >= cardMaxPages {
+			return cardPageLimitError()
+		}
+		if !(entry.HomeHidden && entry.Page) && countHomeLiveOrWaiting(record.entries) >= cardMaxLive {
+			return cardLimitError()
+		}
 	}
 	if record.Previous == nil {
 		record.Approvals = dropCardApprovals(record.Approvals, entryID(entry))

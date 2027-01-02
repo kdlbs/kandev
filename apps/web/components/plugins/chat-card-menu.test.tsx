@@ -258,4 +258,21 @@ describe("ChatCardPanel move menu", () => {
     expect(screen.getByRole("menuitem", { name: "Move up" }).className).toContain("min-h-11");
     expect(screen.getByRole("menuitem", { name: "Move down" }).className).toContain("min-h-11");
   });
+
+  it("offers Hide from Home on a card with a page", async () => {
+    const p = { ...props(snap({ page: true })), onSetHomeHidden: vi.fn() };
+    render(<ChatCardPanel {...p} />);
+    await openMenu();
+    const hideItem = screen.getByRole("menuitem", { name: "Hide from Home" });
+    expect(isDisabled(hideItem)).toBe(false);
+    fireEvent.click(hideItem);
+    expect(p.onSetHomeHidden).toHaveBeenCalledWith(true);
+  });
+
+  it("hides Hide from Home when card does not have a page", async () => {
+    const p = { ...props(snap({ page: false })), onSetHomeHidden: vi.fn() };
+    render(<ChatCardPanel {...p} />);
+    await openMenu();
+    expect(screen.queryByRole("menuitem", { name: "Hide from Home" })).toBeNull();
+  });
 });

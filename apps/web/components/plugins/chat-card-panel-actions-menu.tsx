@@ -28,10 +28,12 @@ function CardPageMenuItems({
   snapshot,
   touch,
   onSetPage,
+  onSetHomeHidden,
 }: {
   snapshot: ChatCardSnapshot;
   touch: boolean;
   onSetPage: (page: boolean) => void;
+  onSetHomeHidden?: (hidden: boolean) => void;
 }) {
   const { t } = useTranslation("plugins");
   const itemClass = touch ? "min-h-11" : "min-h-8";
@@ -66,6 +68,18 @@ function CardPageMenuItems({
       </DropdownMenuItem>,
     );
   }
+  if (snapshot.page && snapshot.card && onSetHomeHidden) {
+    items.push(
+      <DropdownMenuItem
+        key="hide-from-home"
+        className={itemClass}
+        disabled={disabled}
+        onSelect={() => onSetHomeHidden(true)}
+      >
+        {t("chatCardHideFromHome")}
+      </DropdownMenuItem>,
+    );
+  }
   if (snapshot.page) {
     items.push(
       <DropdownMenuItem
@@ -88,6 +102,7 @@ function CardMenuItems({
   onUndo,
   onRemove,
   onSetPage,
+  onSetHomeHidden,
   canMoveUp,
   canMoveDown,
   onMoveUp,
@@ -98,6 +113,7 @@ function CardMenuItems({
   onUndo: () => void;
   onRemove: () => void;
   onSetPage: (page: boolean) => void;
+  onSetHomeHidden?: (hidden: boolean) => void;
   canMoveUp?: boolean;
   canMoveDown?: boolean;
   onMoveUp?: () => void;
@@ -136,7 +152,12 @@ function CardMenuItems({
           {t("chatCardMoveDown")}
         </DropdownMenuItem>
       ) : null}
-      <CardPageMenuItems snapshot={snapshot} touch={touch} onSetPage={onSetPage} />
+      <CardPageMenuItems
+        snapshot={snapshot}
+        touch={touch}
+        onSetPage={onSetPage}
+        onSetHomeHidden={onSetHomeHidden}
+      />
       <ChatCardRefreshMenuItems
         id={snapshot.id}
         refresh={snapshot.refresh}
@@ -161,6 +182,7 @@ export function CardActionsMenu({
   onUndo,
   onRemove,
   onSetPage,
+  onSetHomeHidden,
   canMoveUp,
   canMoveDown,
   onMoveUp,
@@ -171,6 +193,7 @@ export function CardActionsMenu({
   onUndo: () => void;
   onRemove: () => void;
   onSetPage: (page: boolean) => void;
+  onSetHomeHidden?: (hidden: boolean) => void;
   canMoveUp?: boolean;
   canMoveDown?: boolean;
   onMoveUp?: () => void;
@@ -238,6 +261,7 @@ export function CardActionsMenu({
           onUndo={onUndo}
           onRemove={onRemove}
           onSetPage={onSetPage}
+          onSetHomeHidden={onSetHomeHidden}
           canMoveUp={canMoveUp}
           canMoveDown={canMoveDown}
           onMoveUp={onMoveUp}

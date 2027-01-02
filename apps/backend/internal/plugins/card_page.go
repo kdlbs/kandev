@@ -48,8 +48,14 @@ func (s *CardStore) Page(author Author, req CardPageRequest) (CardState, error) 
 	if entry.Page == req.Page {
 		return record.state(), nil
 	}
+	if !req.Page && entry.HomeHidden && countHomeLiveOrWaiting(record.entries) >= cardMaxLive {
+		return CardState{}, cardLimitError()
+	}
 	record.selectEntry(idx)
 	record.Page = req.Page
+	if !req.Page {
+		record.HomeHidden = false
+	}
 	if record.Current != nil {
 		record.PageUndo = &cardPageUndo{Page: entry.Page, CanUndo: entry.CanUndo}
 		record.CanUndo = true

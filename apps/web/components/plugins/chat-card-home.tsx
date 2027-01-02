@@ -19,6 +19,7 @@ import {
   removeChatCard,
   reorderChatCard,
   retryChatCard,
+  setChatCardHomeHidden,
   setChatCardPage,
   undoChatCard,
   useChatCard,
@@ -82,6 +83,7 @@ type CardActions = {
   onUndo: () => void;
   onRemove: () => void;
   onSetPage: (page: boolean) => void;
+  onSetHomeHidden: (hidden: boolean) => void;
   onRetry: () => void;
   onAllow: () => void;
   onDecline: () => void;
@@ -95,6 +97,7 @@ function actionsFor(cardId: string | undefined, setPage: SetPage): CardActions {
     onUndo: () => void undoChatCard(cardId),
     onRemove: () => void removeChatCard(cardId),
     onSetPage: (page) => cardId && setPage(cardId, page),
+    onSetHomeHidden: (hidden) => cardId && void setChatCardHomeHidden(cardId, hidden),
     onRetry: () => retryChatCard(cardId),
     onAllow: () => void allowChatCard(cardId),
     onDecline: () => void declineChatCard(cardId),
@@ -264,7 +267,7 @@ export function ChatCardHomeColumn({
   const pathname = usePathname();
   const { isMobile } = useResponsiveBreakpoint();
   const cards = (snapshot.cards ?? (snapshot.phase === "empty" ? [] : [snapshot])).filter(
-    (card) => card.phase !== "empty",
+    (card) => card.phase !== "empty" && !(card.homeHidden && card.page),
   );
   const owned = snapshot.workspaceId === null || snapshot.workspaceId === workspaceId;
   const active = owned && cards.length > 0;

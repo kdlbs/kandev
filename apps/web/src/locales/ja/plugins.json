@@ -513,5 +513,9 @@
   "chatCardImportTooLarge": "ファイルが大きすぎてインポートできません（最大 256 KB）。",
   "chatCardImportReadError": "このファイルを読み取れませんでした。別のテキストファイルをお試しください。",
   "chatCardMoveUp": "上に移動",
-  "chatCardMoveDown": "下に移動"
+  "chatCardMoveDown": "下に移動",
+  "chatCardHideFromHome": "ホームから非表示",
+  "chatCardShowOnHome": "ホームに表示",
+  "chatCardHomeFull": "ホームにはすでに6枚のカードがあります。先に非表示または削除してください。",
+  "chatCardHomeHiddenActionFailed": "ホームの表示設定を更新できませんでした。もう一度お試しください。"
 }

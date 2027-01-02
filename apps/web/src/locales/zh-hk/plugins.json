@@ -513,5 +513,9 @@
   "chatCardImportTooLarge": "此檔案太大，無法匯入（上限 256 KB）。",
   "chatCardImportReadError": "無法讀取此檔案，請嘗試其他文字檔案。",
   "chatCardMoveUp": "上移",
-  "chatCardMoveDown": "下移"
+  "chatCardMoveDown": "下移",
+  "chatCardHideFromHome": "從首頁隱藏",
+  "chatCardShowOnHome": "在首頁顯示",
+  "chatCardHomeFull": "首頁已有 6 張卡片。請先隱藏或移除一張。",
+  "chatCardHomeHiddenActionFailed": "無法更新首頁顯示設定。請重試。"
 }
