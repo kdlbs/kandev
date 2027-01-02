@@ -28,18 +28,31 @@ func (m *Manager) AcknowledgeNativeResumeDelivery(ctx context.Context, sessionID
 		return m.checkNativeResumeLegacyHistory(ctx, sessionID)
 	}
 	client, release := execution.AcquireAgentCtlClient()
-	defer release()
 	if client == nil {
+		release()
 		return fmt.Errorf("native resume agentctl is unavailable")
 	}
-	strictErr := m.acknowledgeNativeResumeDeliveryStrict(ctx, execution, client)
-	if strictErr == nil {
-		return nil
+	owner := captureNativeResumeProofOwner(execution, client)
+	release()
+	return retryNativeResumeProjection(ctx, func(ctx context.Context) error {
+		return m.acknowledgeNativeResumeOnOwner(ctx, owner)
+	})
+}
+
+func (m *Manager) acknowledgeNativeResumeOnOwner(ctx context.Context, owner nativeResumeProofOwner) error {
+	client, release := owner.execution.AcquireAgentCtlClient()
+	defer release()
+	if client != owner.client || !m.ownsNativeResumeProof(owner) {
+		return ErrDurableAdoptionIdentityMismatch
 	}
-	if !acpFirstFallbackEligible(strictErr) {
+	strictErr := m.acknowledgeNativeResumeDeliveryStrict(ctx, owner.execution, client)
+	if strictErr == nil || !acpFirstFallbackEligible(strictErr) {
 		return strictErr
 	}
-	return m.acknowledgeACPFirstNativeResume(ctx, execution, client)
+	if !m.ownsNativeResumeProof(owner) {
+		return ErrDurableAdoptionIdentityMismatch
+	}
+	return m.acknowledgeACPFirstNativeResume(ctx, owner.execution, client)
 }
 
 //nolint:cyclop // The strict settlement keeps journal and SQL validation in one ordered decision.
