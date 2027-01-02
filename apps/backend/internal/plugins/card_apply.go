@@ -20,7 +20,10 @@ func cardApplySelection(
 		if req.BaseSelection != 0 {
 			return -1, false, false, cardBusy(record, "the card has changed; list and retry")
 		}
-		if countLiveOrWaiting(record.entries) >= cardMaxLive {
+		if countLiveOrWaiting(record.entries) >= cardMaxPages {
+			return -1, false, false, cardPageLimitError()
+		}
+		if countHomeLiveOrWaiting(record.entries) >= cardMaxLive {
 			return -1, false, false, cardLimitError()
 		}
 		return -1, false, true, nil
@@ -36,8 +39,13 @@ func cardApplySelection(
 	} else if entry.Revision != req.BaseSelection {
 		return -1, false, false, cardBusyEntry(entry, "the card has changed; list and retry")
 	}
-	if entry.Current == nil && countLiveOrWaiting(record.entries) >= cardMaxLive {
-		return -1, false, false, cardLimitError()
+	if entry.Current == nil {
+		if countLiveOrWaiting(record.entries) >= cardMaxPages {
+			return -1, false, false, cardPageLimitError()
+		}
+		if !(entry.HomeHidden && entry.Page) && countHomeLiveOrWaiting(record.entries) >= cardMaxLive {
+			return -1, false, false, cardLimitError()
+		}
 	}
 	return index, reuseDifferentCard, false, nil
 }

@@ -148,6 +148,7 @@ type cardEntry struct {
 	Session        string                     `json:"session"`
 	Changed        uint64                     `json:"changed"`
 	Page           bool                       `json:"page,omitempty"`
+	HomeHidden     bool                       `json:"homeHidden,omitempty"`
 	PageUndo       *cardPageUndo              `json:"pageUndo,omitempty"`
 	Saved          map[string]json.RawMessage `json:"saved,omitempty"`
 	SavedRevisions map[string]uint64          `json:"savedRevisions,omitempty"`
@@ -168,6 +169,7 @@ type cardRecord struct {
 	Pending        *cardPending               `json:"pending,omitempty"`
 	Last           *CardOutcome               `json:"last,omitempty"`
 	Page           bool                       `json:"page,omitempty"`
+	HomeHidden     bool                       `json:"homeHidden,omitempty"`
 	PageUndo       *cardPageUndo              `json:"pageUndo,omitempty"`
 	Saved          map[string]json.RawMessage `json:"saved,omitempty"`
 	SavedRevisions map[string]uint64          `json:"savedRevisions,omitempty"`
@@ -279,7 +281,7 @@ func entryFromRecord(r *cardRecord) cardEntry {
 		ID: id, Current: r.Current, Previous: r.Previous, CanUndo: r.CanUndo,
 		Revision: r.Revision, Pending: r.Pending, Last: r.Last,
 		Session: r.session, Changed: r.changed,
-		Page: r.Page, PageUndo: copyPageUndo(r.PageUndo), Saved: cloneCardSaved(r.Saved),
+		Page: r.Page, HomeHidden: r.HomeHidden, PageUndo: copyPageUndo(r.PageUndo), Saved: cloneCardSaved(r.Saved),
 		SavedRevisions: cloneSavedRevisions(r.SavedRevisions), DataUndo: cloneCardDataUndo(r.DataUndo), LastChatChange: r.LastChatChange,
 		DataReceipts:  cloneCardDataReceipts(r.DataReceipts),
 		RuntimeErrors: cloneCardRuntimeErrors(r.RuntimeErrors),
@@ -308,7 +310,7 @@ func (r *cardRecord) selectEntry(i int) {
 	entry := r.entries[i]
 	r.Revision, r.Current, r.Previous = entry.Revision, entry.Current, entry.Previous
 	r.CanUndo, r.Pending, r.Last = entry.CanUndo, entry.Pending, entry.Last
-	r.Page, r.PageUndo = entry.Page, copyPageUndo(entry.PageUndo)
+	r.Page, r.HomeHidden, r.PageUndo = entry.Page, entry.HomeHidden, copyPageUndo(entry.PageUndo)
 	r.Saved = cloneCardSaved(entry.Saved)
 	r.SavedRevisions = cloneSavedRevisions(entry.SavedRevisions)
 	r.DataUndo = cloneCardDataUndo(entry.DataUndo)
@@ -321,7 +323,10 @@ func (r *cardRecord) selectEntry(i int) {
 func (r *cardRecord) flushSelected() {
 	if r.selected >= 0 && r.selected < len(r.entries) {
 		if r.Current == nil && r.Previous == nil && r.Pending == nil {
-			r.Page, r.PageUndo = false, nil
+			r.Page, r.HomeHidden, r.PageUndo = false, false, nil
+		}
+		if !r.Page {
+			r.HomeHidden = false
 		}
 		if r.Current == nil {
 			r.RuntimeErrors = nil

@@ -515,5 +515,11 @@
   "chatCardConfirm": "Confirm",
   "chatCardCopied": "Copied",
   "chatCardCopyTooLarge": "This text is too large to copy (max 128 KB).",
-  "chatCardCopyFailed": "Could not copy text. Try again."
+  "chatCardCopyFailed": "Could not copy text. Try again.",
+  "chatCardMoveUp": "Move up",
+  "chatCardMoveDown": "Move down",
+  "chatCardHideFromHome": "Hide from Home",
+  "chatCardShowOnHome": "Show on Home",
+  "chatCardHomeFull": "Home already has 6 cards. Hide or remove one first.",
+  "chatCardHomeHiddenActionFailed": "Could not update Home visibility. Try again."
 }

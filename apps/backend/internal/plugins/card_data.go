@@ -12,7 +12,7 @@ import (
 
 const (
 	cardSavedMaxKeys          = 32
-	cardSavedMaxBytes         = 32 << 10
+	cardSavedMaxBytes         = 256 << 10
 	cardSavedDataBodyLimit    = cardSavedMaxBytes + (4 << 10)
 	cardSavedKeyPatternString = "^[A-Za-z0-9._-]{1,64}$"
 	// Retain a lost-reply receipt through a full run of 32 later saved writes.

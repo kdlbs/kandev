@@ -17,7 +17,9 @@ import {
   declineChatCard,
   dismissRemovedCard,
   removeChatCard,
+  reorderChatCard,
   retryChatCard,
+  setChatCardHomeHidden,
   setChatCardPage,
   undoChatCard,
   useChatCard,
@@ -81,6 +83,7 @@ type CardActions = {
   onUndo: () => void;
   onRemove: () => void;
   onSetPage: (page: boolean) => void;
+  onSetHomeHidden: (hidden: boolean) => void;
   onRetry: () => void;
   onAllow: () => void;
   onDecline: () => void;
@@ -94,6 +97,7 @@ function actionsFor(cardId: string | undefined, setPage: SetPage): CardActions {
     onUndo: () => void undoChatCard(cardId),
     onRemove: () => void removeChatCard(cardId),
     onSetPage: (page) => cardId && setPage(cardId, page),
+    onSetHomeHidden: (hidden) => cardId && void setChatCardHomeHidden(cardId, hidden),
     onRetry: () => retryChatCard(cardId),
     onAllow: () => void allowChatCard(cardId),
     onDecline: () => void declineChatCard(cardId),
@@ -113,23 +117,46 @@ function cardKey(card: ChatCardSnapshot, index: number): string {
   return id || `card-${index}`;
 }
 
+function isReorderableCard(card: ChatCardSnapshot): boolean {
+  return Boolean(card.phase !== "removed" && cardIdentity(card) && (card.card || card.pending));
+}
+
+function reorderMeta(cards: ChatCardSnapshot[], card: ChatCardSnapshot) {
+  if (!isReorderableCard(card)) return { canReorder: false, index: -1, count: 0 };
+  const reorderable = cards.filter(isReorderableCard);
+  const index = reorderable.indexOf(card);
+  return { canReorder: reorderable.length > 1 && index >= 0, index, count: reorderable.length };
+}
+
 function CardPanel({
   card,
   variant,
   onBack,
   setPage,
+  cards,
 }: {
   card: ChatCardSnapshot;
   variant: "desktop" | "phone" | "phone-full";
   onBack?: () => void;
   setPage: SetPage;
+  cards: ChatCardSnapshot[];
 }) {
+  const id = cardIdentity(card);
+  const { canReorder, index, count } = reorderMeta(cards, card);
   return (
     <ChatCardPanel
       snapshot={card}
       variant={variant}
       onBack={onBack}
-      {...actionsFor(cardIdentity(card), setPage)}
+      {...actionsFor(id, setPage)}
+      {...(canReorder && id
+        ? {
+            canMoveUp: index > 0,
+            canMoveDown: index < count - 1,
+            onMoveUp: () => void reorderChatCard(id, "up"),
+            onMoveDown: () => void reorderChatCard(id, "down"),
+          }
+        : {})}
     />
   );
 }
@@ -153,7 +180,10 @@ function CompactContent({
   recent: ReactNode;
   setPage: SetPage;
 }) {
-  const openCard = cards.find((card) => card.phase === "live" && cardIdentity(card) === openCardId);
+  const openCardIndex = cards.findIndex(
+    (card) => card.phase === "live" && cardIdentity(card) === openCardId,
+  );
+  const openCard = openCardIndex >= 0 ? cards[openCardIndex] : undefined;
   return (
     <div className="relative mx-auto w-full max-w-2xl">
       {body}
@@ -172,6 +202,7 @@ function CompactContent({
               card={card}
               variant={isMobile ? "phone" : "desktop"}
               setPage={setPage}
+              cards={cards}
             />
           );
         })}
@@ -186,6 +217,7 @@ function CompactContent({
             variant="phone-full"
             onBack={() => setOpenCardId(null)}
             setPage={setPage}
+            cards={cards}
           />
         </div>
       ) : null}
@@ -215,7 +247,13 @@ function WideContent({
       </div>
       <div className="absolute top-0 right-0 flex w-80 flex-col gap-3" data-testid="chat-card-side">
         {cards.map((card, index) => (
-          <CardPanel key={cardKey(card, index)} card={card} variant="desktop" setPage={setPage} />
+          <CardPanel
+            key={cardKey(card, index)}
+            card={card}
+            variant="desktop"
+            setPage={setPage}
+            cards={cards}
+          />
         ))}
       </div>
     </div>
@@ -235,7 +273,7 @@ export function ChatCardHomeColumn({
   const pathname = usePathname();
   const { isMobile } = useResponsiveBreakpoint();
   const cards = (snapshot.cards ?? (snapshot.phase === "empty" ? [] : [snapshot])).filter(
-    (card) => card.phase !== "empty",
+    (card) => card.phase !== "empty" && !(card.homeHidden && card.page),
   );
   const owned = snapshot.workspaceId === null || snapshot.workspaceId === workspaceId;
   const active = owned && cards.length > 0;

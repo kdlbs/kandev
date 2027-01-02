@@ -515,5 +515,11 @@
   "chatCardConfirm": "Ćōńƒĩŕḿ",
   "chatCardCopied": "Ćōƥĩēď",
   "chatCardCopyTooLarge": "Ţĥĩŝ ŧēẋŧ ĩŝ ŧōō łāŕĝē ŧō ćōƥŷ (ḿāẋ 128 ĶƁ).",
-  "chatCardCopyFailed": "Ćōũłď ńōŧ ćōƥŷ ŧēẋŧ. Ţŕŷ āĝāĩń."
+  "chatCardCopyFailed": "Ćōũłď ńōŧ ćōƥŷ ŧēẋŧ. Ţŕŷ āĝāĩń.",
+  "chatCardMoveUp": "Ḿōvē ũƥ",
+  "chatCardMoveDown": "Ḿōvē ďōŵń",
+  "chatCardHideFromHome": "Ĥĩďē ƒŕōḿ Ĥōḿē",
+  "chatCardShowOnHome": "Śĥōŵ ōń Ĥōḿē",
+  "chatCardHomeFull": "Ĥōḿē àĺŕēàďŷ ĥàś 6 ćàŕďś. Ĥĩďē ōŕ ŕēḿōvē ōńē ƒĩŕśţ.",
+  "chatCardHomeHiddenActionFailed": "Ćōũĺď ńōţ ũƥďàţē Ĥōḿē vĩśĩƀĩĺĩţŷ. Ţŕŷ àĝàĩń."
 }

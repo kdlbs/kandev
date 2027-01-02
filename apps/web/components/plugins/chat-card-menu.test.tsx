@@ -222,3 +222,57 @@ describe("ChatCardPanel touch menu", () => {
     expect(p.onUndo).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("ChatCardPanel move menu", () => {
+  it("shows Move up and Move down and respects boundaries", async () => {
+    const p = {
+      ...props(snap()),
+      canMoveUp: false,
+      canMoveDown: true,
+      onMoveUp: vi.fn(),
+      onMoveDown: vi.fn(),
+    };
+    render(<ChatCardPanel {...p} />);
+    await openMenu();
+    const moveUp = screen.getByRole("menuitem", { name: "Move up" });
+    const moveDown = screen.getByRole("menuitem", { name: "Move down" });
+    expect(isDisabled(moveUp)).toBe(true);
+    expect(isDisabled(moveDown)).toBe(false);
+    expect(moveDown.className).toContain("min-h-8");
+    fireEvent.click(moveDown);
+    expect(p.onMoveDown).toHaveBeenCalledTimes(1);
+    expect(p.onMoveUp).not.toHaveBeenCalled();
+  });
+
+  it("uses 44px touch targets for move menu items on phone", async () => {
+    const p = {
+      ...props(snap()),
+      variant: "phone-full" as const,
+      canMoveUp: true,
+      canMoveDown: false,
+      onMoveUp: vi.fn(),
+      onMoveDown: vi.fn(),
+    };
+    render(<ChatCardPanel {...p} />);
+    await openMenu();
+    expect(screen.getByRole("menuitem", { name: "Move up" }).className).toContain("min-h-11");
+    expect(screen.getByRole("menuitem", { name: "Move down" }).className).toContain("min-h-11");
+  });
+
+  it("offers Hide from Home on a card with a page", async () => {
+    const p = { ...props(snap({ page: true })), onSetHomeHidden: vi.fn() };
+    render(<ChatCardPanel {...p} />);
+    await openMenu();
+    const hideItem = screen.getByRole("menuitem", { name: "Hide from Home" });
+    expect(isDisabled(hideItem)).toBe(false);
+    fireEvent.click(hideItem);
+    expect(p.onSetHomeHidden).toHaveBeenCalledWith(true);
+  });
+
+  it("hides Hide from Home when card does not have a page", async () => {
+    const p = { ...props(snap({ page: false })), onSetHomeHidden: vi.fn() };
+    render(<ChatCardPanel {...p} />);
+    await openMenu();
+    expect(screen.queryByRole("menuitem", { name: "Hide from Home" })).toBeNull();
+  });
+});

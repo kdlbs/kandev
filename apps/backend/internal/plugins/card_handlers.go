@@ -27,6 +27,8 @@ type cardRequest struct {
 	RequestID   string `json:"requestId"`
 	Revision    uint64 `json:"revision"`
 	Page        *bool  `json:"page"`
+	HomeHidden  *bool  `json:"homeHidden"`
+	Direction   string `json:"direction"`
 }
 
 type cardSavedRequest struct {
@@ -85,6 +87,8 @@ func registerChatCardRoutes(api *gin.RouterGroup, ctrl *Controller) {
 	group.POST("/undo", ctrl.cardUndo)
 	group.POST("/remove", ctrl.cardRemove)
 	group.POST("/page", ctrl.cardPage)
+	group.POST("/home-hidden", ctrl.cardHomeHidden)
+	group.POST("/reorder", ctrl.cardReorder)
 	group.POST("/data", ctrl.cardData)
 	group.POST("/refresh", ctrl.cardRefresh)
 	group.POST("/send", ctrl.cardSend)
@@ -320,6 +324,32 @@ func (c *Controller) cardPage(ctx *gin.Context) {
 	}
 	state, err := c.svc.cards.Page(viewer, CardPageRequest{
 		RequestID: request.RequestID, ID: request.ID, BaseSelection: request.Revision, Page: *request.Page,
+	})
+	cardReply(ctx, state, err)
+}
+
+func (c *Controller) cardReorder(ctx *gin.Context) {
+	request, viewer, _, ok := c.cardMutation(ctx)
+	if !ok {
+		return
+	}
+	state, err := c.svc.cards.Reorder(viewer, CardReorderRequest{
+		RequestID: request.RequestID, ID: request.ID, Direction: request.Direction,
+	})
+	cardReply(ctx, state, err)
+}
+
+func (c *Controller) cardHomeHidden(ctx *gin.Context) {
+	request, viewer, _, ok := c.cardMutation(ctx)
+	if !ok {
+		return
+	}
+	if request.HomeHidden == nil {
+		ctx.AbortWithStatus(http.StatusBadRequest)
+		return
+	}
+	state, err := c.svc.cards.SetHomeHidden(viewer, CardHomeHiddenRequest{
+		RequestID: request.RequestID, ID: request.ID, BaseSelection: request.Revision, HomeHidden: *request.HomeHidden,
 	})
 	cardReply(ctx, state, err)
 }

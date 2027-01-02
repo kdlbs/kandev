@@ -134,6 +134,7 @@ describe("ChatCardPage", () => {
     fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual([
       "Undo",
+      "Hide from Home",
       "Use as start page",
       REMOVE_PAGE_MENU_ITEM,
     ]);
@@ -204,6 +205,7 @@ describe("ChatCardPage", () => {
     fireEvent.keyDown(screen.getByRole("button", { name: CARD_ACTIONS }), { key: "Enter" });
     expect(screen.getAllByRole("menuitem").map((item) => item.textContent?.trim())).toEqual([
       "Undo",
+      "Hide from Home",
       "Stop using as start page",
       REMOVE_PAGE_MENU_ITEM,
     ]);

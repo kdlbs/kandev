@@ -523,5 +523,11 @@
   "chatCardConfirm": "Confirmer",
   "chatCardCopied": "Copié",
   "chatCardCopyTooLarge": "Ce texte est trop volumineux pour être copié (max. 128 Ko).",
-  "chatCardCopyFailed": "Impossible de copier le texte. Réessayez."
+  "chatCardCopyFailed": "Impossible de copier le texte. Réessayez.",
+  "chatCardMoveUp": "Monter",
+  "chatCardMoveDown": "Descendre",
+  "chatCardHideFromHome": "Masquer de l’accueil",
+  "chatCardShowOnHome": "Afficher sur l’accueil",
+  "chatCardHomeFull": "L’accueil compte déjà 6 cartes. Masquez-en ou supprimez-en une d’abord.",
+  "chatCardHomeHiddenActionFailed": "Impossible de mettre à jour l’affichage sur l’accueil. Réessayez."
 }

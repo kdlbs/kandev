@@ -75,6 +75,7 @@ function entryBase(
     answering: input.answering,
     removed: entry.removed,
     page: entry.page,
+    homeHidden: entry.homeHidden,
     pageRemoved: input.removedPages[entry.id] !== undefined,
     loadFailed: input.fetchFailed && input.state === null,
     accessRefused: false,

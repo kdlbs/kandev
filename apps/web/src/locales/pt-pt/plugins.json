@@ -515,5 +515,11 @@
   "chatCardConfirm": "Confirmar",
   "chatCardCopied": "Copiado",
   "chatCardCopyTooLarge": "Este texto é demasiado grande para copiar (máx. 128 KB).",
-  "chatCardCopyFailed": "Não foi possível copiar o texto. Tente novamente."
+  "chatCardCopyFailed": "Não foi possível copiar o texto. Tente novamente.",
+  "chatCardMoveUp": "Mover para cima",
+  "chatCardMoveDown": "Mover para baixo",
+  "chatCardHideFromHome": "Ocultar do Início",
+  "chatCardShowOnHome": "Mostrar no Início",
+  "chatCardHomeFull": "O Início já tem 6 cartões. Oculte ou remova um primeiro.",
+  "chatCardHomeHiddenActionFailed": "Não foi possível atualizar a visibilidade no Início. Tente novamente."
 }

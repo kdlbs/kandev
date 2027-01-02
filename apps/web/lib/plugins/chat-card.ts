@@ -620,6 +620,69 @@ export async function setChatCardPage(id: string, page: boolean): Promise<boolea
   return changeChatCardPage(current, id, page, moduleHost);
 }
 
+export async function setChatCardHomeHidden(
+  id: string,
+  homeHidden: boolean,
+): Promise<"ok" | "home_full" | "error"> {
+  const session = current;
+  const entry = session
+    ? normalizeCardEntries(session.state).find((item) => item.id === id)
+    : undefined;
+  if (!session || !session.connected || !entry || !entry.page) return "error";
+  const token = session.token;
+  try {
+    const next = await postCardValue<ChatCardState>("home-hidden", {
+      workspaceId: session.workspaceId,
+      id,
+      revision: entry.revision,
+      homeHidden,
+      requestId: generateUUID(),
+    });
+    if (!isCurrentToken(session, token)) return "error";
+    applyMutationReply(session, next);
+    publishSession(session);
+    return "ok";
+  } catch (error) {
+    if (!isCurrentToken(session, token)) return "error";
+    if (isForbidden(error)) {
+      loseAccess(session);
+      return "error";
+    }
+    if (error instanceof ApiError && error.status === 409) {
+      void reloadChatCardState();
+      return homeHidden ? "error" : "home_full";
+    }
+    void reloadChatCardState();
+    return "error";
+  }
+}
+
+export async function reorderChatCard(id: string, direction: "up" | "down"): Promise<boolean> {
+  const session = current;
+  if (!session || !session.connected || !id) return false;
+  const token = session.token;
+  try {
+    const next = await postCardValue<ChatCardState>("reorder", {
+      workspaceId: session.workspaceId,
+      id,
+      direction,
+      requestId: generateUUID(),
+    });
+    if (!isCurrentToken(session, token)) return false;
+    applyMutationReply(session, next);
+    publishSession(session);
+    return true;
+  } catch (error) {
+    if (!isCurrentToken(session, token)) return false;
+    if (isForbidden(error)) {
+      loseAccess(session);
+      return false;
+    }
+    void reloadChatCardState();
+    return false;
+  }
+}
+
 export const allowChatCard = (id?: string): Promise<void> =>
   answerChatCard(current, "allow", id, moduleHost);
 export const declineChatCard = (id?: string): Promise<void> =>

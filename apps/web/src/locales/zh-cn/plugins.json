@@ -515,5 +515,11 @@
   "chatCardConfirm": "确认",
   "chatCardCopied": "已复制",
   "chatCardCopyTooLarge": "文本过大，无法复制（最大 128 KB）。",
-  "chatCardCopyFailed": "无法复制文本，请重试。"
+  "chatCardCopyFailed": "无法复制文本，请重试。",
+  "chatCardMoveUp": "上移",
+  "chatCardMoveDown": "下移",
+  "chatCardHideFromHome": "从首页隐藏",
+  "chatCardShowOnHome": "在首页显示",
+  "chatCardHomeFull": "首页已有 6 张卡片。请先隐藏或移除一张。",
+  "chatCardHomeHiddenActionFailed": "无法更新首页显示设置。请重试。"
 }

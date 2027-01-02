@@ -23,6 +23,11 @@ export type ChatCardPanelProps = {
   onUndo: () => void;
   onRemove: () => void;
   onSetPage: (page: boolean) => void;
+  onSetHomeHidden?: (hidden: boolean) => void;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   onRetry: () => void;
   onAllow: () => void;
   onDecline: () => void;
@@ -224,6 +229,11 @@ function PanelHeaderActions({
   onUndo,
   onRemove,
   onSetPage,
+  onSetHomeHidden,
+  canMoveUp,
+  canMoveDown,
+  onMoveUp,
+  onMoveDown,
   onRetry,
 }: {
   snapshot: ChatCardSnapshot;
@@ -231,6 +241,11 @@ function PanelHeaderActions({
   onUndo: () => void;
   onRemove: () => void;
   onSetPage: (page: boolean) => void;
+  onSetHomeHidden?: (hidden: boolean) => void;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   onRetry: () => void;
 }) {
   return (
@@ -242,6 +257,11 @@ function PanelHeaderActions({
         onUndo={onUndo}
         onRemove={onRemove}
         onSetPage={onSetPage}
+        onSetHomeHidden={onSetHomeHidden}
+        canMoveUp={canMoveUp}
+        canMoveDown={canMoveDown}
+        onMoveUp={onMoveUp}
+        onMoveDown={onMoveDown}
       />
     </div>
   );
@@ -305,6 +325,11 @@ function PhoneFullPanel({
   onUndo,
   onRemove,
   onSetPage,
+  onSetHomeHidden,
+  canMoveUp,
+  canMoveDown,
+  onMoveUp,
+  onMoveDown,
   onRetry,
   onAllow,
   onDecline,
@@ -343,6 +368,11 @@ function PhoneFullPanel({
           onUndo={onUndo}
           onRemove={onRemove}
           onSetPage={onSetPage}
+          onSetHomeHidden={onSetHomeHidden}
+          canMoveUp={canMoveUp}
+          canMoveDown={canMoveDown}
+          onMoveUp={onMoveUp}
+          onMoveDown={onMoveDown}
         />
       </div>
       <div className="flex min-w-0 flex-col gap-3">
@@ -397,6 +427,7 @@ export function ChatCardPanel({
   onBackToChat,
   onBack,
   variant = "desktop",
+  ...organiseProps
 }: ChatCardPanelProps) {
   const { t } = useTranslation("plugins");
   const { panelRef, onRemovedRowFocusChange } = useRemovedRowFocus(snapshot);
@@ -425,6 +456,7 @@ export function ChatCardPanel({
         onAllow={onAllow}
         onDecline={onDecline}
         onBack={onBack}
+        {...organiseProps}
       />
     );
   }
@@ -454,6 +486,7 @@ export function ChatCardPanel({
             onRemove={onRemove}
             onSetPage={onSetPage}
             onRetry={onRetry}
+            {...organiseProps}
           />
         </CardHeader>
       ) : null}
