@@ -7,6 +7,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@kandev/ui/dropdown-menu";
 import { useTranslation } from "react-i18next";
@@ -168,6 +169,7 @@ function CardMenuItems({
         disabled={disabled}
         touch={touch}
       />
+      {snapshot.page && !(snapshot.id && snapshot.refresh) ? <DropdownMenuSeparator /> : null}
       <DropdownMenuItem
         variant="destructive"
         className={itemClass}
