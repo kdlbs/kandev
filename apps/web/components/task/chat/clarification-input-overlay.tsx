@@ -1163,6 +1163,7 @@ export function ClarificationInputOverlay({
       {group.submitState === "error" && (
         <ClarificationStatusBanner
           state={group.submitState}
+          errorCode={group.lastResult?.errorCode}
           onRetry={() => {
             if (attachmentsReady) void group.retry(enrichAnswers(group.answers));
           }}
