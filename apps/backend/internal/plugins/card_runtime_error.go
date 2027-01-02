@@ -92,6 +92,7 @@ func (s *CardStore) allowRuntimeErrorReport(owner draftOwner, id, digest string,
 // RecordRuntimeError saves a sanitized browser error against the viewer's
 // currently live card digest. Reports for stale/non-live digests or over the
 // per-digest rate limit are ignored and return (false, nil).
+//
 //nolint:cyclop // Validates author, live digest, rate limit, and sanitized persistence in one lock.
 func (s *CardStore) RecordRuntimeError(viewer Author, id, digest, name, message string) (bool, error) {
 	if err := validateDraftAuthor(viewer); err != nil {

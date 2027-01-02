@@ -67,6 +67,7 @@ func NewCardRefreshRunner(store *CardStore, deps CardRefreshDeps) *CardRefreshRu
 
 // RunDue checks and starts all schedules that are due at now. A due marker is
 // persisted before Send starts, so a process restart cannot resend it.
+//
 //nolint:cyclop // Coordinates due selection, chat dedup, busy checks, and marker persistence.
 func (r *CardRefreshRunner) RunDue(ctx context.Context, now time.Time) {
 	if r == nil || r.store == nil || r.deps == nil || ctx.Err() != nil {

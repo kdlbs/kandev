@@ -75,6 +75,7 @@ func (s *CardStore) cardSendKey(viewer Author, cardID string) string {
 
 // SendToChat validates approval, rate limit, length, and originating chat state,
 // then delivers a single clearly attributed message to the chat that made the card.
+//
 //nolint:cyclop // Validates approval, rate limit, origin chat state, and delivery in one guarded flow.
 func (s *CardStore) SendToChat(
 	ctx context.Context, viewer Author, req CardSendRequest, depsOverride ...CardSendDeps,
