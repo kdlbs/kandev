@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { StateProvider } from "@/components/state-provider";
+import { defaultFeatureFlags } from "@/lib/state/slices/features/types";
 import { PageTopbar, TOPBAR_HEIGHT_CLASSNAME, type ParentCrumb } from "./page-topbar";
 
 const isMacTauriWebview = vi.hoisted(() => vi.fn(() => false));
@@ -276,16 +278,30 @@ describe("PageTopbar height token", () => {
     }
   });
 
-  it("gives non-home back links a 44px touch target on mobile only", () => {
+  it("gives non-home back links a 44px touch target on mobile only when workbench is enabled", () => {
     const { rerender } = render(
-      <PageTopbar title="Task board" backHref="/?workspaceId=ws-1" backLabel="Back to Home" />,
+      <StateProvider initialState={{ features: { ...defaultFeatureFlags, workbench: true } }}>
+        <PageTopbar title="Task board" backHref="/?workspaceId=ws-1" backLabel="Back to Home" />
+      </StateProvider>,
     );
     expect(screen.getByRole("link", { name: "Back to Home" }).className).not.toContain("min-h-11");
 
     responsive.isMobile = true;
     rerender(
-      <PageTopbar title="Task board" backHref="/?workspaceId=ws-1" backLabel="Back to Home" />,
+      <StateProvider initialState={{ features: { ...defaultFeatureFlags, workbench: true } }}>
+        <PageTopbar title="Task board" backHref="/?workspaceId=ws-1" backLabel="Back to Home" />
+      </StateProvider>,
     );
     expect(screen.getByRole("link", { name: "Back to Home" }).className).toContain("min-h-11");
+
+    rerender(
+      <StateProvider
+        key="workbench-off"
+        initialState={{ features: { ...defaultFeatureFlags, workbench: false } }}
+      >
+        <PageTopbar title="Task board" backHref="/?workspaceId=ws-1" backLabel="Back to Home" />
+      </StateProvider>,
+    );
+    expect(screen.getByRole("link", { name: "Back to Home" }).className).not.toContain("min-h-11");
   });
 });

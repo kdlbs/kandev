@@ -21,6 +21,7 @@ import {
 } from "@/components/page-topbar-parent-crumb";
 export type { ParentCrumb } from "@/components/page-topbar-parent-crumb";
 import { AppStatusDrawerTrigger } from "@/components/app-status-bar/app-status-surface-provider";
+import { useOptionalAppStore } from "@/components/state-provider";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useTopbarPressure } from "@/hooks/use-topbar-pressure";
 import { resolveHomeHref } from "@/lib/navigation/workspace-home";
@@ -116,11 +117,13 @@ function BackLink({
   label,
   isHome = href === "/",
   isMobile = false,
+  touchBackTarget = false,
 }: {
   href: string;
   label: string;
   isHome?: boolean;
   isMobile?: boolean;
+  touchBackTarget?: boolean;
 }) {
   if (isHome) {
     return (
@@ -139,7 +142,10 @@ function BackLink({
   return (
     <Link
       href={href}
-      className={cn("flex items-center gap-1.5 cursor-pointer", isMobile && "min-h-11")}
+      className={cn(
+        "flex items-center gap-1.5 cursor-pointer",
+        isMobile && touchBackTarget && "min-h-11",
+      )}
     >
       <IconArrowLeft className="h-3.5 w-3.5" />
       {label}
@@ -172,6 +178,7 @@ function TopbarBreadcrumb({
 }) {
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
+  const workbenchEnabled = useOptionalAppStore((state) => state.features.workbench, false);
   if (title === "") return null;
   // The Home prefix is redundant on desktop, where the AppSidebar always shows
   // a Home nav item. Only render the back link when a page sets a non-root
@@ -189,7 +196,12 @@ function TopbarBreadcrumb({
           <>
             <BreadcrumbItem className="shrink-0">
               <BreadcrumbLink asChild>
-                <BackLink href={backHref} label={backLabel} isMobile={isMobile} />
+                <BackLink
+                  href={backHref}
+                  label={backLabel}
+                  isMobile={isMobile}
+                  touchBackTarget={workbenchEnabled}
+                />
               </BreadcrumbLink>
             </BreadcrumbItem>
             <BreadcrumbSeparator className="shrink-0" />

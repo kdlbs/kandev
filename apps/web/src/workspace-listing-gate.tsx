@@ -60,7 +60,9 @@ function useListingWorkspace(kind: ListingKind, requested: string | null) {
       const workspaceId = id ?? first?.id ?? null;
       const state = store.getState();
       state.hydrate({ workspaces: { items: readable, activeId: state.workspaces.activeId } });
-      if (requested) rememberWorkspaceSelection(readable.find((item) => item.id === workspaceId));
+      if (state.features.workbench && requested) {
+        rememberWorkspaceSelection(readable.find((item) => item.id === workspaceId));
+      }
       if (state.workspaces.activeId !== workspaceId) state.setActiveWorkspace(workspaceId);
       setResult({ request: requested, workspaceId, status: "ready" });
     });
@@ -109,7 +111,7 @@ function DisabledListing({
   useEffect(() => {
     const controller = new AbortController();
     const state = store.getState();
-    if (persistSelection) rememberWorkspaceSelection(workspace);
+    if (state.features.workbench && persistSelection) rememberWorkspaceSelection(workspace);
     if (state.workspaces.activeId !== workspace.id) state.setActiveWorkspace(workspace.id);
     if (taskId) router.replace(linkToTask(taskId, { sessionId: sessionId ?? undefined }));
     else if (sessionId) {
