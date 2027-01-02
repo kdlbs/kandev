@@ -156,6 +156,29 @@ The files listed under `inputs`.
     },
     "verdict": "pass",
     "resolution": "Quality review fixed the faults it found and repeated the affected checks."
+  },
+  {
+    "id": "live-font",
+    "attempt": 4,
+    "revision": "bae791ea4f1d402ea5e06a39b4b58283581e5352",
+    "digest": "1a334733c3fbb654b7ead373d8723447c32c96ac23f5ae30ee2aed6ea9cdf6b2",
+    "observed": "Font load and option unit tests passed; desktop and mobile Chromium terminal journeys passed while terminals remained attached.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/web-focused-tests.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/e2e-desktop-full.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/e2e-mobile-full.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/docs-catalog-validation.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/spec-lint.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/web-focused-tests.log": "f3ffcd269785d401cb94e76a6aed8b5ebbc67101ce9e819b6ca8d76832e44ae1",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/e2e-desktop-full.log": "dc08c95562758a8aa874fbf7f8f47c756a8e43322eaf8ec2568db88d06ecd1a4",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/e2e-mobile-full.log": "cc7a32aa4097f6b5c9cb2bb2218f52beb376dd84f62e50e4d6abf5e085f6684b",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/docs-catalog-validation.log": "8696b0212e558e372158d6481340896ff50fda14addb53096342af5ebe9699e3",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the attempt after the 2027-01-02 specification correction; implementation code stayed at the independently rechecked 509556a668 candidate."
   }
 ]
 ```

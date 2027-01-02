@@ -243,6 +243,52 @@ None.
     },
     "verdict": "pass",
     "resolution": "Quality review fixed the faults it found and repeated the affected checks."
+  },
+  {
+    "id": "queue-contract",
+    "attempt": 4,
+    "revision": "bae791ea4f1d402ea5e06a39b4b58283581e5352",
+    "digest": "cf591eca1f12a042bbab134b446cf39858e907ee9038dfc09f954be8e9648beb",
+    "observed": "Race-enabled ptyoutput, process, shell, API, and loginpty packages passed, and changed-file Go lint reported zero issues. The broader lifecycle package timed out; its relevant capture-time test passed separately.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/go-focused-race.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/go-changed-lint.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/lifecycle-capture-time.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/docs-catalog-validation.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/spec-lint.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/go-focused-race.log": "abe23fd57bbdf51ddf86ef08f7e9d9f975831cf3b1517eab2c2084ef406ef75b",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/go-changed-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/lifecycle-capture-time.log": "a14adde6d1018549a1024086514cda48f1af98f77c4b62e40b2e7bcefd2e6096",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/docs-catalog-validation.log": "8696b0212e558e372158d6481340896ff50fda14addb53096342af5ebe9699e3",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the attempt after the 2027-01-02 specification correction; implementation code stayed at the independently rechecked 509556a668 candidate."
+  },
+  {
+    "id": "slow-viewers",
+    "attempt": 4,
+    "revision": "bae791ea4f1d402ea5e06a39b4b58283581e5352",
+    "digest": "cf591eca1f12a042bbab134b446cf39858e907ee9038dfc09f954be8e9648beb",
+    "observed": "Race-enabled queue and stream producer packages passed the bounded slow-viewer checks; changed-file Go lint reported zero issues. The broader lifecycle package timed out, with the relevant capture-time test passing separately.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/go-focused-race.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/go-changed-lint.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/lifecycle-capture-time.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/docs-catalog-validation.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/spec-lint.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/go-focused-race.log": "abe23fd57bbdf51ddf86ef08f7e9d9f975831cf3b1517eab2c2084ef406ef75b",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/go-changed-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/lifecycle-capture-time.log": "a14adde6d1018549a1024086514cda48f1af98f77c4b62e40b2e7bcefd2e6096",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/docs-catalog-validation.log": "8696b0212e558e372158d6481340896ff50fda14addb53096342af5ebe9699e3",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the attempt after the 2027-01-02 specification correction; implementation code stayed at the independently rechecked 509556a668 candidate."
   }
 ]
 ```

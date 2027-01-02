@@ -391,6 +391,59 @@ The files listed under `inputs`.
         "visual": "Text and blocks are readable, nothing overflows, and the dark hairline is gone."
       }
     }
+  },
+  {
+    "id": "terminal-journeys",
+    "attempt": 5,
+    "revision": "bae791ea4f1d402ea5e06a39b4b58283581e5352",
+    "digest": "57ac2e34d7b8b239d88ad6f7db71e9e7903049bdc7232e8108a917b771312ef3",
+    "observed": "The focused web suite passed 14 files and 143 tests; desktop Chromium passed 13/13 and mobile Chromium passed 25/25. Race-enabled ptyoutput, process, shell, API, and loginpty packages passed; the focused lifecycle capture-time test passed. The broad lifecycle race package timed out at 600 seconds while other E2E jobs were active. Changed-file Go lint, web typecheck/lint, and documentation validation passed. The reviewed private captures show the UI-01 light blocks, the latest numbered dev output, and a contained phone terminal with the bottom hairline gone. No physical iPhone was tested.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/web-focused-tests.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/e2e-desktop-full.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/e2e-mobile-full.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/go-focused-race.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/go-changed-lint.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/lifecycle-capture-time.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/docs-catalog-validation.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/spec-lint.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/typecheck-lint.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/desktop-terminal.png",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/desktop-dev-output.png",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/phone-terminal.png"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/web-focused-tests.log": "f3ffcd269785d401cb94e76a6aed8b5ebbc67101ce9e819b6ca8d76832e44ae1",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/e2e-desktop-full.log": "dc08c95562758a8aa874fbf7f8f47c756a8e43322eaf8ec2568db88d06ecd1a4",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/e2e-mobile-full.log": "cc7a32aa4097f6b5c9cb2bb2218f52beb376dd84f62e50e4d6abf5e085f6684b",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/go-focused-race.log": "abe23fd57bbdf51ddf86ef08f7e9d9f975831cf3b1517eab2c2084ef406ef75b",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/go-changed-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/lifecycle-capture-time.log": "a14adde6d1018549a1024086514cda48f1af98f77c4b62e40b2e7bcefd2e6096",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/docs-catalog-validation.log": "8696b0212e558e372158d6481340896ff50fda14addb53096342af5ebe9699e3",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/typecheck-lint.log": "71f3ca1fd0d9d286c0863c512699dabbc4455fd12472a95dea53ee26fce4e346",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/desktop-terminal.png": "e622d52abe4a3a07b7e21707c206d9162862b1fa27ed426c4dba59e08334035e",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/desktop-dev-output.png": "9370a21a4f90891c65f0fe9e328e0f3b8c381fc3fcb4ad9d3b6f2fc3dbfaead1",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/phone-terminal.png": "c0ec23fd3d490e133b6d65314f244e2e61de6fbad55e45bccec0f89e61f614c2"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the integrated journey after the 2027-01-02 specification correction; implementation code stayed at the independently rechecked 509556a668 candidate.",
+    "review": {
+      "desktop/terminal": {
+        "capture": "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/desktop-terminal.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The desktop terminal layout and controls remain in place while the terminal output is visible.",
+        "visual_verdict": "pass",
+        "visual": "Block characters are visible on the light background, matching the approved UI-01 output treatment."
+      },
+      "phone/terminal": {
+        "capture": "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/phone-terminal.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing phone terminal controls direct input to the visible selected shell.",
+        "visual_verdict": "pass",
+        "visual": "The phone controls and terminal remain readable and contained; the reviewed capture has no bottom hairline."
+      }
+    }
   }
 ]
 ```
