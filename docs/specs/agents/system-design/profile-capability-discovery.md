@@ -168,14 +168,14 @@ during the probe:
 
 OpenCode v1, an older or prerelease v2, a missing version, a detection error, and
 any other command shape mean unknown. Kandev does not run the export command for
-them. The 10-second limit also covers native detection.
+them. One 10-second limit covers both native detection and the export command.
 
 The check replaces the arguments of the resolved ACP command, from `acp` onward,
 with `auth export --standalone`. It therefore uses the same native or managed
 runtime. `--standalone` is required: without it the CLI queries the shared
 background service, which reports that service's login and ignores the profile's
-`XDG_DATA_HOME`. The command uses the profile environment, the existing bounded
-host runner, and its own 10-second limit.
+`XDG_DATA_HOME`. The command uses the profile environment and the existing
+bounded host runner under the same 10-second limit.
 
 Export output contains secrets. Decode only `integrationID` and `active`, then
 discard the output. Never log stdout, stderr, labels, or IDs. An active entry for

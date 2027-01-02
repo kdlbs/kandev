@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
@@ -56,13 +57,27 @@ type savedLoginTestRunner struct {
 	err       error
 	exitCode  int
 	truncated bool
+	delay     time.Duration
+	deadline  time.Time
+	timedOut  bool
 	calls     [][]string
 	envs      []map[string]string
 }
 
-func (r *savedLoginTestRunner) Run(_ context.Context, argv []string, env map[string]string, _ string) (copilotplugins.CommandResult, error) {
+func (r *savedLoginTestRunner) Run(ctx context.Context, argv []string, env map[string]string, _ string) (copilotplugins.CommandResult, error) {
 	r.calls = append(r.calls, slices.Clone(argv))
 	r.envs = append(r.envs, cloneStringMap(env))
+	r.deadline, _ = ctx.Deadline()
+	if r.delay > 0 {
+		timer := time.NewTimer(r.delay)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			r.timedOut = errors.Is(ctx.Err(), context.DeadlineExceeded)
+			return copilotplugins.CommandResult{}, ctx.Err()
+		case <-timer.C:
+		}
+	}
 	return copilotplugins.CommandResult{
 		Stdout: r.stdout, Stderr: r.stderr, ExitCode: r.exitCode, Truncated: r.truncated,
 	}, r.err
@@ -179,14 +194,17 @@ func TestOpenCodeSavedLoginOverrideRuntimeAndKeyEligibility(t *testing.T) {
 	}{
 		{name: "managed v2 floor", command: v2Spec.ACPCommand("2.1.2").Args(), key: "secret", wantCall: true},
 		{name: "managed newer v2", command: v2Spec.ACPCommand("2.8.0").Args(), key: "secret", wantCall: true},
+		{name: "managed v2 with profile args", command: append(v2Spec.ACPCommand("2.1.2").Args(), "--model", "opencode/test"), key: "secret", wantCall: true},
 		{name: "managed v1", command: v1Spec.ACPCommand("1.18.32").Args(), key: "secret"},
 		{name: "old v2", command: v2Spec.ACPCommand("2.1.1").Args(), key: "secret"},
 		{name: "managed prerelease", command: v2Spec.ACPCommand("2.2.0-beta.1").Args(), key: "secret"},
-		{name: "unknown command", command: append(v2Spec.ACPCommand("2.2.0").Args(), "--other"), key: "secret"},
+		{name: "unknown command", command: append([]string{"wrapper", "--"}, v2Spec.ACPCommand("2.2.0").Args()...), key: "secret"},
 		{name: "missing key", command: v2Spec.ACPCommand("2.2.0").Args()},
 		{name: "empty key", command: v2Spec.ACPCommand("2.2.0").Args(), key: "  "},
 		{name: "command prefix", command: v2Spec.ACPCommand("2.2.0").Args(), key: "secret", prefix: []string{"sandbox", "--"}},
 		{name: "native v2", command: v2Spec.NativeCommand().Args(), nativeVersion: "2.1.2", key: "secret", wantCall: true},
+		{name: "native v2 with profile args", command: append(v2Spec.NativeCommand().Args(), "--model", "opencode/test"), nativeVersion: "2.1.2", key: "secret", wantCall: true},
+		{name: "native v2 below floor", command: v2Spec.NativeCommand().Args(), nativeVersion: "2.1.1", key: "secret"},
 		{name: "native v1", command: v2Spec.NativeCommand().Args(), nativeVersion: "1.18.32", key: "secret"},
 		{name: "native prerelease", command: v2Spec.NativeCommand().Args(), nativeVersion: "2.2.0-beta.1", key: "secret"},
 		{name: "native undetectable", command: v2Spec.NativeCommand().Args(), key: "secret"},
@@ -219,7 +237,42 @@ func TestOpenCodeSavedLoginOverrideRuntimeAndKeyEligibility(t *testing.T) {
 			if test.wantCall && !slices.Contains(runner.calls[0], "--standalone") {
 				t.Fatalf("export command omitted --standalone: %#v", runner.calls[0])
 			}
+			if test.wantCall {
+				acpIndex := slices.Index(test.command, "acp")
+				wantCommand := append(slices.Clone(test.command[:acpIndex]), "auth", "export", "--standalone")
+				if !reflect.DeepEqual(runner.calls[0], wantCommand) {
+					t.Fatalf("export command = %#v, want %#v", runner.calls[0], wantCommand)
+				}
+			}
 		})
+	}
+}
+
+func TestOpenCodeSavedLoginOverrideUsesOneBudgetForDetectionAndExport(t *testing.T) {
+	openCode := agents.NewOpenCodeACP()
+	v2Spec, err := openCode.ManagedNPMRuntimeForFamily(managedruntime.OpenCodeFamilyV2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeOpenCodeNativeVersionWithDelay(t, "2.1.2", 40*time.Millisecond)
+
+	runner := &savedLoginTestRunner{
+		stdout: []byte(`[{"integrationID":"opencode","active":true}]`),
+		delay:  190 * time.Millisecond,
+	}
+	manager := &Manager{}
+	manager.SetCopilotPluginRunner(runner)
+	timeout := 200 * time.Millisecond
+	startedAt := time.Now()
+	got := manager.openCodeSavedLoginOverrideWithTimeout(context.Background(), v2Spec.NativeCommand().Args(), ProfileProbeContext{
+		Env: map[string]string{"OPENCODE_API_KEY": "secret"},
+	}, nil, t.TempDir(), timeout)
+
+	if got != "" || len(runner.calls) != 1 || !runner.timedOut {
+		t.Fatalf("override = %q, runner calls = %d, timed out = %v; want one shared deadline to expire", got, len(runner.calls), runner.timedOut)
+	}
+	if runner.deadline.IsZero() || runner.deadline.After(startedAt.Add(timeout+10*time.Millisecond)) {
+		t.Fatalf("runner deadline = %v, want the original probe deadline near %v", runner.deadline, startedAt.Add(timeout))
 	}
 }
 
@@ -299,9 +352,13 @@ func TestOpenCodeSavedLoginOverrideFailureDoesNotChangeDiscovery(t *testing.T) {
 }
 
 func writeOpenCodeNativeVersion(t *testing.T, version string) {
+	writeOpenCodeNativeVersionWithDelay(t, version, 0)
+}
+
+func writeOpenCodeNativeVersionWithDelay(t *testing.T, version string, delay time.Duration) {
 	t.Helper()
 	binDir := t.TempDir()
-	content := fmt.Sprintf("#!/bin/sh\nprintf '%s\\n'\n", version)
+	content := fmt.Sprintf("#!/bin/sh\n/bin/sleep %.3f\nprintf '%s\\n'\n", delay.Seconds(), version)
 	if err := os.WriteFile(filepath.Join(binDir, "opencode"), []byte(content), 0o755); err != nil {
 		t.Fatal(err)
 	}

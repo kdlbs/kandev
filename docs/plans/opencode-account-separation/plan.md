@@ -65,8 +65,11 @@ REQ-AGENTS-PROFILE-DISCOVERY-005 adds it.
 2. Add the check beside the Copilot Fusion side probe in
    `hostutility/profile_probe.go`, and reuse `copilotplugins.ExecRunner`, which
    already bounds output and cleans up the process tree. Run it only when the
-   launched command is proven to be OpenCode v2. Return one optional
-   response field. This needs no new endpoint, cache, or table.
+   launched command proves a stable OpenCode v2 runtime at version 2.1.2 or
+   later. Match managed runtimes against the v2 launcher spec; detect native
+   versions from the launched binary rather than rereading runtime selection.
+   Bound native detection and export under one 10-second deadline. Return one
+   optional response field. This needs no new endpoint, cache, or table.
 
 ## UI mocks
 

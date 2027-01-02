@@ -26,15 +26,28 @@ func (m *Manager) openCodeSavedLoginOverride(
 	localEnv map[string]string,
 	workDir string,
 ) string {
+	return m.openCodeSavedLoginOverrideWithTimeout(
+		ctx, command, profile, localEnv, workDir, openCodeSavedLoginProbeTimeout,
+	)
+}
+
+func (m *Manager) openCodeSavedLoginOverrideWithTimeout(
+	ctx context.Context,
+	command []string,
+	profile ProfileProbeContext,
+	localEnv map[string]string,
+	workDir string,
+	timeout time.Duration,
+) string {
 	if strings.TrimSpace(profile.Env["OPENCODE_API_KEY"]) == "" || len(profile.CommandPrefix) > 0 {
 		return ""
 	}
-	exportCommand, ok := openCodeSavedLoginExportCommand(ctx, command)
+	probeCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	exportCommand, ok := openCodeSavedLoginExportCommand(probeCtx, command)
 	if !ok {
 		return ""
 	}
-	probeCtx, cancel := context.WithTimeout(ctx, openCodeSavedLoginProbeTimeout)
-	defer cancel()
 	result, err := m.copilotPluginRunner().Run(
 		probeCtx,
 		exportCommand,
@@ -60,23 +73,19 @@ func openCodeSavedLoginExportCommand(ctx context.Context, command []string) ([]s
 		return nil, false
 	}
 
-	runtime := opencode.Runtime{Family: opencode.FamilyV2}
-	if version := managedRuntimeCommandVersion(agents.NewCommand(command...), v2Spec); version != "" {
-		runtime.Source = opencode.SourceManaged
-		runtime.Version = version
-	} else if slices.Equal(command, v2Spec.NativeCommand().Args()) {
-		detectCtx, cancel := context.WithTimeout(ctx, openCodeSavedLoginProbeTimeout)
-		native, found, detectErr := agents.DetectOpenCodeNativeRuntime(detectCtx)
-		cancel()
+	version := ""
+	if invocation, matched := v2Spec.MatchRuntimeCommand(command); matched {
+		version = strings.TrimPrefix(invocation.PackageSpec, v2Spec.Package+"@")
+	} else if nativeCommandPrefix(command, v2Spec) {
+		native, found, detectErr := agents.DetectOpenCodeNativeRuntime(ctx)
 		if detectErr != nil || !found || native.Family != managedruntime.OpenCodeFamilyV2 || native.Prerelease {
 			return nil, false
 		}
-		runtime.Source = opencode.SourceNative
-		runtime.Version = native.Version
+		version = native.Version
 	} else {
 		return nil, false
 	}
-	if !runtime.SupportsCredentialExport() {
+	if !opencode.SupportsCredentials(version) {
 		return nil, false
 	}
 	acpIndex := slices.Index(command, "acp")
@@ -84,6 +93,13 @@ func openCodeSavedLoginExportCommand(ctx context.Context, command []string) ([]s
 		return nil, false
 	}
 	return append(slices.Clone(command[:acpIndex]), "auth", "export", "--standalone"), true
+}
+
+func nativeCommandPrefix(command []string, spec agents.ManagedNPMRuntimeSpec) bool {
+	nativeCommand := spec.NativeCommand().Args()
+	return len(command) >= len(nativeCommand) &&
+		len(command) > 0 && command[0] == spec.NativeBinary &&
+		slices.Equal(command[:len(nativeCommand)], nativeCommand)
 }
 
 func hasActiveOpenCodeSavedLogin(output []byte) bool {
