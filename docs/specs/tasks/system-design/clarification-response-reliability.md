@@ -110,12 +110,15 @@ The response lifecycle has three budgets:
    confirmation, detached resume acknowledgement, compensation, and durable
    outcome reconstruction keep their existing ownership and timeout rules.
 
-The server phases total at most 55 seconds. The client deadline is 60 seconds,
-so a claimed delivery settles before the client gives up. It bounds the
-interface even if the backend or an intermediary does not return. The respond
-handler sets its own connection write deadline to cover the same total, because
-the default server write timeout of 30 seconds is shorter. The durable recovery contract makes this
-possible because a later Retry can reconstruct a committed winner.
+The server phases normally total at most 55 seconds. A delivery confirmation
+callback that has already started may run for up to five more minutes so its
+durable result is not abandoned. The response can then miss the client's
+60-second deadline; Retry returns the established outcome without delivering a
+second time. The client deadline bounds the interface even if the backend or an
+intermediary does not return. The respond handler sets its own connection write
+deadline to cover the same total, because the default server write timeout of
+30 seconds is shorter. The durable recovery contract lets a later Retry
+reconstruct a committed winner.
 
 `POST /api/v1/clarification/:pendingId/respond` has these retryable outcomes:
 

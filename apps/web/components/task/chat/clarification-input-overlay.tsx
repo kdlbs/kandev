@@ -60,11 +60,11 @@ import {
   useQuestionReview,
 } from "./question-review/use-question-review";
 import {
-  useClarificationAuthorityReset,
   clarificationDraftBundleKey,
   useClarificationDraft,
   useRegisterRetainedClarificationPanel,
 } from "./clarification-draft-context";
+import { useClarificationAuthorityReset } from "./use-clarification-authority-reset";
 import { sameAttachmentIDs } from "./use-clarification-answer-attachments";
 import { ClarificationMarkdown } from "./clarification-markdown";
 import { useTranslation } from "react-i18next";

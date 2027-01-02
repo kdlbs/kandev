@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: auth
 created: 2026-08-22
 owners:

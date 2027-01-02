@@ -19,6 +19,10 @@ system_design:
   - ../../specs/tasks/system-design/clarification-response-reliability.md
 ---
 
+
+
+
+
 # Task 10: Explain the remaining failures and prove the journey
 
 ## Summary
@@ -52,8 +56,9 @@ and phone.
 
 ## UI mocks
 
-[Mock source](mocks.html): `UI-03: Inbox answer after a restart, desktop` and
-`UI-04: Inbox answer after a restart, phone`. They cover
+The approved local mock shows `UI-03: Inbox answer after a restart, desktop` and
+`UI-04: Inbox answer after a restart, phone`. It remains workspace-only and is
+not included in Git. The mock covers
 AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-001.6 and `.8`.
 
 In a collapsed row the message stays on the existing error line below the details, and
@@ -86,6 +91,7 @@ The phone Retry target is at least 44 px and does not push the text lines apart.
     "apps/web/components/needs-you-inbox/inbox-row.test.tsx",
     "apps/web/components/needs-you-inbox/inbox-row.tsx",
     "apps/web/components/task/chat/clarification-input-overlay.tsx",
+    "apps/web/components/task/chat/clarification-input-overlay.test.tsx",
     "apps/web/components/task/chat/clarification-status-banner.tsx",
     "apps/web/e2e/tests/chat/clarification-restart-answer-helpers.ts",
     "apps/web/e2e/tests/chat/clarification-restart-answer.spec.ts",
@@ -118,7 +124,7 @@ The phone Retry target is at least 44 px and does not push the text lines apart.
       "setup": "Mock a 503 with each new code, a 503 with an unknown code, and a request that never ends.",
       "action": "Submit from the hook and from an Inbox row, inspect the result, expand the row, then retry.",
       "expected": "Known codes are kept with the answers, unknown codes stay generic, an expanded row shows one error, and the pending request ends at 60 seconds.",
-      "check": "Vitest, use-clarification-group.timeout.test.ts and inbox-row.test.tsx.",
+      "check": "Vitest: use-clarification-group.timeout.test.ts, inbox-row.test.tsx, and clarification-input-overlay.test.tsx.",
       "surfaces": []
     },
     {
@@ -169,7 +175,7 @@ was ready. The same spec must fail against main before Task 09.
 set -e
 unset KANDEV_TASK_ARTIFACTS_DIR $(env | sed -n 's/^\(KANDEV_FEATURES_[A-Z0-9_]*\)=.*/\1/p')
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm exec vitest run hooks/domains/session/use-clarification-group.timeout.test.ts hooks/domains/session/use-clarification-group.test.ts components/needs-you-inbox/inbox-row.test.tsx)
+(cd apps/web && pnpm exec vitest run hooks/domains/session/use-clarification-group.timeout.test.ts hooks/domains/session/use-clarification-group.test.ts components/needs-you-inbox/inbox-row.test.tsx components/task/chat/clarification-input-overlay.test.tsx)
 (cd apps/web && pnpm run i18n:check && pnpm run i18n:parity && pnpm run typecheck)
 (cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --shards 1 --project chromium tests/chat/clarification-restart-answer.spec.ts)
 (cd apps/web && CAPTURE_PR_ASSETS=1 pnpm e2e:run --host --shards 1 --project mobile-chrome tests/chat/mobile-clarification-restart-answer.spec.ts)
@@ -679,6 +685,90 @@ Runs after order 09. Do not run it beside order 07, which edits the same questio
         "simplicity": "The explanation and Retry stay grouped and readable.",
         "simplicity_verdict": "pass",
         "visual": "Retry keeps its touch size and the page has no horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "client-codes",
+    "attempt": 6,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "Vitest: use-clarification-group.timeout.test.ts, inbox-row.test.tsx, and clarification-input-overlay.test.tsx.",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "9092f79fbcad4997d29bf37c29e30713f1d3ae66652cc928e5b41d8176334a46",
+    "observed": "Timeout, Inbox and input-overlay tests passed; retry POST retains the selected PostgreSQL answer.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "restart-answer",
+    "attempt": 6,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "Managed Playwright, both restart specs. Count prompts in the trace and assert the POST began before the session was ready.",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "9092f79fbcad4997d29bf37c29e30713f1d3ae66652cc928e5b41d8176334a46",
+    "observed": "Managed desktop Chromium restart-answer journeys passed (2 tests); mobile-Chrome equivalents passed (2 tests).",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-resume-desktop.png": "c9674310a79a57bc791bd23188201bd26c0b7e08a195ad1da93f8b0a7ea36e87",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-resume-phone.png": "91fd7fc6e69cfe2ad4df5ff27abd0eff3d8e96f5833f81581d7576ff5fdb0f15"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/answered": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/clarification-resume-desktop.png",
+        "simplicity": "The Inbox question and answer choices are clear and directly actionable.",
+        "simplicity_verdict": "pass",
+        "visual": "The desktop Inbox shows the question and its response options.",
+        "visual_verdict": "pass"
+      },
+      "phone/answered": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/clarification-resume-phone.png",
+        "simplicity": "The Inbox question and answer choices remain easy to scan.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone Inbox shows the question and response options without clipping.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "recovery-required",
+    "attempt": 6,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "Managed Playwright, both restart specs, with the UI review in .agents/skills/qa/references/ui-review.md.",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "9092f79fbcad4997d29bf37c29e30713f1d3ae66652cc928e5b41d8176334a46",
+    "observed": "Input-overlay recovery-required notice and retry-state tests passed.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-expanded-desktop.png": "967d4d6e07c1b908ae611d0826be7f952d57defd2a469fda0e30524a970eb712",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-expanded-phone.png": "e99c90795fd0f58abad74bed58b9a6634005ee19ca9bdd62c77a84dcb3739771"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/recovery-required": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-expanded-desktop.png",
+        "simplicity": "The saved answer and recovery action are grouped in one notice.",
+        "simplicity_verdict": "pass",
+        "visual": "The desktop recovery notice, saved answer and Retry action are visible.",
+        "visual_verdict": "pass"
+      },
+      "phone/recovery-required": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-expanded-phone.png",
+        "simplicity": "The saved answer and recovery action remain clear on the phone.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone recovery notice and Retry action remain visible with the selected answer.",
         "visual_verdict": "pass"
       }
     }

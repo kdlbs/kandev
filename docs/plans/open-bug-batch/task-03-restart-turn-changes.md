@@ -16,6 +16,10 @@ system_design:
   - ../../specs/tasks/system-design/turn-change-preservation.md
 ---
 
+
+
+
+
 # Task 03: Keep changed files for remote turns that span a restart
 
 ## Summary
@@ -115,7 +119,9 @@ Independent of the other orders. Run Go test builds one at a time on a memory-li
     "revision": "7de642e177498427e126ce6c8402ba430d853b23 plus Task 03 regression test, before the recovery fix",
     "digest": "fef88dd78b3c103e866d2c385419a00cdb38aa966c069a61f975b08aa62ad7ff",
     "observed": "The recovered execution had no checkout identities although the matching manifest held two repositories.",
-    "evidence": ["/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-03-turn-recovery.md"],
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-03-turn-recovery.md"
+    ],
     "sha256": {
       "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-03-turn-recovery.md": "124e5ec2826c6721009b96d33e0ad91270f765eb7b46f56e3f651d8e4d0538f2"
     },
@@ -128,7 +134,9 @@ Independent of the other orders. Run Go test builds one at a time on a memory-li
     "revision": "7de642e177498427e126ce6c8402ba430d853b23 plus Task 03 source and test changes",
     "digest": "f3fde46b596010c99a1acbbd0f41d7f9073833d6aab3330e003ddd0382ab327c",
     "observed": "Recovery restored both repository checkout identities and returned no identities without a matching manifest.",
-    "evidence": ["/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-03-turn-recovery.md"],
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-03-turn-recovery.md"
+    ],
     "sha256": {
       "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-03-turn-recovery.md": "124e5ec2826c6721009b96d33e0ad91270f765eb7b46f56e3f651d8e4d0538f2"
     },
@@ -140,7 +148,9 @@ Independent of the other orders. Run Go test builds one at a time on a memory-li
     "revision": "7de642e177498427e126ce6c8402ba430d853b23 plus Task 03 regression test, before the recovery fix",
     "digest": "fef88dd78b3c103e866d2c385419a00cdb38aa966c069a61f975b08aa62ad7ff",
     "observed": "Missing and mismatched manifests were not read during recovery.",
-    "evidence": ["/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-03-turn-recovery.md"],
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-03-turn-recovery.md"
+    ],
     "sha256": {
       "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-03-turn-recovery.md": "124e5ec2826c6721009b96d33e0ad91270f765eb7b46f56e3f651d8e4d0538f2"
     },
@@ -153,9 +163,43 @@ Independent of the other orders. Run Go test builds one at a time on a memory-li
     "revision": "7de642e177498427e126ce6c8402ba430d853b23 plus Task 03 source and test changes",
     "digest": "f3fde46b596010c99a1acbbd0f41d7f9073833d6aab3330e003ddd0382ab327c",
     "observed": "Recovery succeeded with no checkout identities for both missing and mismatched manifests.",
-    "evidence": ["/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-03-turn-recovery.md"],
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-03-turn-recovery.md"
+    ],
     "sha256": {
       "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-03-turn-recovery.md": "124e5ec2826c6721009b96d33e0ad91270f765eb7b46f56e3f651d8e4d0538f2"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S1",
+    "attempt": 3,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/backend && go test ./internal/agent/runtime/lifecycle -run 'TurnChange|RemoteRecovery' -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "d0ec4f7921be7d1d32ba5abc74d5c14cdb4180f24fb4a17c63eb20091a7c7ce3",
+    "observed": "Lifecycle turn-change tests passed.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S2",
+    "attempt": 3,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/backend && go test ./internal/agent/runtime/lifecycle -run 'TurnChange|RemoteRecovery' -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "d0ec4f7921be7d1d32ba5abc74d5c14cdb4180f24fb4a17c63eb20091a7c7ce3",
+    "observed": "Remote-recovery lifecycle tests passed.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
     },
     "verdict": "pass"
   }

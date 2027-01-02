@@ -69,7 +69,8 @@ func (p *repositoryPreparation) finish(m *Manager, taskID, sessionID string, err
 	}
 	if err != nil {
 		last := &steps[len(steps)-1]
-		if last.Status == PrepareStepSkipped {
+		if last.Status == PrepareStepSkipped &&
+			(last.Kind == "repository_clone" || last.Kind == prepareStepKindRepositoryFetch) {
 			completeStepError(last, "Repository transfer failed")
 		}
 	}

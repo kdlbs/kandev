@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
@@ -406,6 +407,9 @@ func automationMutationError(msg *ws.Message, err error) (*ws.Message, error) {
 	if errors.Is(err, taskservice.ErrForbidden) {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, "forbidden", nil)
 	}
+	if errors.Is(err, repoerrors.ErrWorkspaceNotFound) || errors.Is(err, ErrAutomationNotFound) {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "automation not found", nil)
+	}
 	if errors.Is(err, ErrCredentialsUnavailable) {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, ErrCredentialsUnavailable.Error(), CredentialValidationDetails(err))
 	}
@@ -519,11 +523,14 @@ func wsRevealWebhookSecret(svc *Service, _ *logger.Logger) func(ctx context.Cont
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "automation not found", nil)
 		}
 		secret, err := svc.GetWebhookSecret(ctx, id)
-		if errors.Is(err, ErrAutomationNotFound) {
+		if errors.Is(err, ErrAutomationNotFound) || errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "automation not found", nil)
 		}
+		if errors.Is(err, taskservice.ErrForbidden) {
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeForbidden, "forbidden", nil)
+		}
 		if err != nil {
-			return automationMutationError(msg, err)
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "failed to load webhook secret", nil)
 		}
 		return ws.NewResponse(msg.ID, msg.Action, &RevealWebhookSecretResponse{WebhookSecret: secret})
 	}

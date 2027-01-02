@@ -1418,6 +1418,7 @@ function PanelClarificationSection({
     <ClarificationPanelSection
       pending={Boolean(pendingClarification) || startedGroup.length > 0}
       messages={messages}
+      key={`${taskId ?? ""}::${sessionId ?? ""}::${(messages?.[0]?.metadata as { pending_id?: string } | undefined)?.pending_id ?? ""}`}
       agentDisconnected={showingRetained || agentDisconnected}
       onResolved={onResolved}
       onLateAnswer={lateAnswer.send}

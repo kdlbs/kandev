@@ -8,6 +8,7 @@ import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { waitForSessionState } from "../../helpers/session";
 import { readSessionRuntimeIdentity } from "../../helpers/session-resume-prompt-queue";
+import type { ClarificationRequestMetadata } from "@/lib/types/http-agents";
 
 const QUESTION_TITLE = "Inbox restart clarification";
 const ANSWER_LABEL = "PostgreSQL";
@@ -249,13 +250,42 @@ export async function exerciseRestartedClarificationAnswers(options: {
       caption: `${surface === "phone" ? "Phone" : "Desktop"} Inbox keeps the recovery message and retry beside its quick answer`,
     });
 
+    const { messages: recoveryMessages } = await api.listSessionMessages(recovery.sessionId);
+    const recoveryQuestionMessage = recoveryMessages.find(
+      (message) =>
+        message.type === "clarification_request" && message.metadata?.status === "pending",
+    );
+    const recoveryMetadata = recoveryQuestionMessage?.metadata as
+      | ClarificationRequestMetadata
+      | undefined;
+    const postgresOption = recoveryMetadata?.question.options.find(
+      (option) => option.label === ANSWER_LABEL,
+    );
+    if (!recoveryMetadata || !postgresOption) {
+      throw new Error("recovery question should include the selected PostgreSQL option");
+    }
+    const retryRequestPromise = page.waitForRequest(
+      (candidate) => isClarificationResponse(candidate.url(), candidate.method()),
+      { timeout: 60_000 },
+    );
     const retryResponsePromise = page.waitForResponse(
       (candidate) => isClarificationResponse(candidate.url(), candidate.request().method()),
       { timeout: 60_000 },
     );
     await retry.click();
-    const retryResponse = await retryResponsePromise;
+    const [retryRequest, retryResponse] = await Promise.all([
+      retryRequestPromise,
+      retryResponsePromise,
+    ]);
     expect(retryResponse.status()).toBe(503);
+    expect(retryRequest.postDataJSON()).toMatchObject({
+      answers: [
+        {
+          question_id: recoveryMetadata.question.id,
+          selected_options: [postgresOption.option_id],
+        },
+      ],
+    });
     expect(recoveryResponseCount).toBe(2);
     await expect(recoveryRow.getByRole("alert")).toContainText(RECOVERY_MESSAGE);
 

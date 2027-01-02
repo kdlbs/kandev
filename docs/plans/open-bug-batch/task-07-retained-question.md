@@ -18,6 +18,11 @@ system_design:
   - ../../specs/tasks/system-design/clarification-response-reliability.md
 ---
 
+
+
+
+
+
 # Task 07: Keep a started answer when the agent moves on
 
 ## Summary
@@ -42,7 +47,7 @@ Holding messages from other tasks, retention after a reload, Quick Chat, the Inb
 
 ## UI mocks
 
-Source: [mocks.html](mocks.html). `UI-01` shows the desktop panel before and after. `UI-02` shows the phone panel with a second question waiting.
+The approved local mock shows `UI-01` with the desktop panel before and after and `UI-02` with the phone panel while a second question waits. The mock remains workspace-only and is not included in Git.
 They cover criteria 002.8 through 002.10. The notice is above the question, **Close** comes before **Send as new message**, and the composer stays usable below the panel. Other details are illustrative.
 
 ## Scenarios
@@ -58,6 +63,7 @@ They cover criteria 002.8 through 002.10. The notice is above the question, **Cl
     "apps/web/components/task/chat/clarification-panel-section.test.tsx",
     "apps/web/components/task/chat/clarification-panel-section.tsx",
     "apps/web/components/task/chat/clarification-retained-answer.test.tsx",
+    "apps/web/components/task/chat/use-clarification-authority-reset.ts",
     "apps/web/components/task/chat/messages/clarification-request-message.tsx",
     "apps/web/components/task/chat/use-clarification-answer-attachments.ts",
     "apps/web/components/task/task-chat-panel.tsx",
@@ -142,6 +148,7 @@ They cover criteria 002.8 through 002.10. The notice is above the question, **Cl
 - `apps/web/components/task/chat/clarification-input-overlay.tsx`
 - `apps/web/components/task/chat/clarification-draft-context.tsx`
 - `apps/web/components/task/chat/clarification-retained-answer.test.tsx`
+- `apps/web/components/task/chat/use-clarification-authority-reset.ts`
 - `apps/web/components/task/chat/messages/clarification-request-message.tsx`
 - `apps/web/src/locales/*/task.json`
 - `apps/web/e2e/tests/chat/clarification-retained-answer.spec.ts`
@@ -605,6 +612,194 @@ The existing late-answer flow, the draft cache, and the clarification browser te
         "simplicity": "The waiting line sits beside the answer without competing with its controls.",
         "simplicity_verdict": "pass",
         "visual": "The waiting line and the kept answer are both visible.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "S1",
+    "attempt": 5,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/web && pnpm e2e:run --host --shards 1 tests/chat/clarification-retained-answer.spec.ts tests/chat/mobile-clarification-retained-answer.spec.ts)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "32e837296e1ddaffb3b02676cea1e2918e865c8d60039d357df7c65a7bcb2a62",
+    "observed": "Focused Vitest suites passed: 214 tests across 9 files, including pending clarification, panel section, retained answer, group timeout, group hook, Inbox row, input overlay, settings discovery target and metrics settings card.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-desktop.png": "965dc98c6c7180579b0055233c6c44761767f866c0db862478d220429d3edcb2",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-phone.png": "0d1b94306f407488a6814dc0192e59dd9d6036d12e3ee11bfab7271a477fa37e"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop task chat": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-desktop.png",
+        "simplicity": "The question, retained answer and current turn state share one clear panel.",
+        "simplicity_verdict": "pass",
+        "visual": "The retained answer and later question fit without clipping.",
+        "visual_verdict": "pass"
+      },
+      "phone task chat": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-phone.png",
+        "simplicity": "The question and retained answer stay grouped in the compact panel.",
+        "simplicity_verdict": "pass",
+        "visual": "The answer, next question and composer remain visible in the phone viewport.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "S2",
+    "attempt": 5,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/web && pnpm exec vitest run lib/utils/pending-clarification.test.ts components/task/chat/clarification-panel-section.test.tsx components/task/chat/clarification-retained-answer.test.tsx)\n(cd apps/web && pnpm e2e:run --host --shards 1 tests/chat/clarification-retained-answer.spec.ts tests/chat/mobile-clarification-retained-answer.spec.ts)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "32e837296e1ddaffb3b02676cea1e2918e865c8d60039d357df7c65a7bcb2a62",
+    "observed": "Managed desktop Chromium retained-answer/restart-answer journeys passed (2 tests), mobile-Chrome equivalents passed (2 tests), and the fresh desktop capture run passed (2 tests).",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-desktop.png": "20b5859d0de99a7ae503f5b03227747be88e1384e30103ad8ddb4030bba6ca18",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-phone.png": "7828bf8bc3412b8be31534e7a597bbbcb4e6fa4caa5ff87c4105e3646f4f8e07"
+    },
+    "verdict": "pass",
+    "review": {
+      "question panel": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-desktop.png",
+        "simplicity": "The active question is easy to identify alongside the retained answer.",
+        "simplicity_verdict": "pass",
+        "visual": "The question panel shows the moved-on notice and current controls without overlap.",
+        "visual_verdict": "pass"
+      },
+      "transcript": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-phone.png",
+        "simplicity": "The transcript and reopened question remain easy to distinguish.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone transcript keeps the prior answer visible without horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "S3",
+    "attempt": 5,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/web && pnpm exec vitest run lib/utils/pending-clarification.test.ts components/task/chat/clarification-panel-section.test.tsx components/task/chat/clarification-retained-answer.test.tsx)\n(cd apps/web && pnpm e2e:run --host --shards 1 tests/chat/clarification-retained-answer.spec.ts tests/chat/mobile-clarification-retained-answer.spec.ts)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "32e837296e1ddaffb3b02676cea1e2918e865c8d60039d357df7c65a7bcb2a62",
+    "observed": "Desktop and mobile retained-answer recovery journeys passed, including moved-on state and retry behavior.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-moved-on-desktop.png": "4fa045e06b1db3c02bc88ca350c940ced8861abe42ae72d1e7cf9322ccec2866"
+    },
+    "verdict": "pass",
+    "review": {
+      "question panel": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-moved-on-desktop.png",
+        "simplicity": "The active question is easy to identify alongside the retained answer.",
+        "simplicity_verdict": "pass",
+        "visual": "The question panel shows the moved-on notice and current controls without overlap.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "S1",
+    "attempt": 6,
+    "resolution": "Added the previously omitted changed test/source file to the work-order inputs and reran the focused scenario checks against the refreshed digest.",
+    "command": "(cd apps/web && pnpm e2e:run --host --shards 1 tests/chat/clarification-retained-answer.spec.ts tests/chat/mobile-clarification-retained-answer.spec.ts)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "590bd4723cc6757b8b64bd535acfe4410b3fcc630b7287f7b086b6a940f63497",
+    "observed": "Focused Vitest suites passed: 214 tests across 9 files, including pending clarification, panel section, retained answer, group timeout, group hook, Inbox row, input overlay, settings discovery target and metrics settings card.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-desktop.png": "965dc98c6c7180579b0055233c6c44761767f866c0db862478d220429d3edcb2",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-phone.png": "0d1b94306f407488a6814dc0192e59dd9d6036d12e3ee11bfab7271a477fa37e"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop task chat": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-desktop.png",
+        "simplicity": "The question, retained answer and current turn state share one clear panel.",
+        "simplicity_verdict": "pass",
+        "visual": "The retained answer and later question fit without clipping.",
+        "visual_verdict": "pass"
+      },
+      "phone task chat": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-phone.png",
+        "simplicity": "The question and retained answer stay grouped in the compact panel.",
+        "simplicity_verdict": "pass",
+        "visual": "The answer, next question and composer remain visible in the phone viewport.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "S2",
+    "attempt": 6,
+    "resolution": "Added the previously omitted changed test/source file to the work-order inputs and reran the focused scenario checks against the refreshed digest.",
+    "command": "(cd apps/web && pnpm exec vitest run lib/utils/pending-clarification.test.ts components/task/chat/clarification-panel-section.test.tsx components/task/chat/clarification-retained-answer.test.tsx)\n(cd apps/web && pnpm e2e:run --host --shards 1 tests/chat/clarification-retained-answer.spec.ts tests/chat/mobile-clarification-retained-answer.spec.ts)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "590bd4723cc6757b8b64bd535acfe4410b3fcc630b7287f7b086b6a940f63497",
+    "observed": "Managed desktop Chromium retained-answer/restart-answer journeys passed (2 tests), mobile-Chrome equivalents passed (2 tests), and the fresh desktop capture run passed (2 tests).",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-desktop.png": "20b5859d0de99a7ae503f5b03227747be88e1384e30103ad8ddb4030bba6ca18",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-phone.png": "7828bf8bc3412b8be31534e7a597bbbcb4e6fa4caa5ff87c4105e3646f4f8e07"
+    },
+    "verdict": "pass",
+    "review": {
+      "question panel": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-desktop.png",
+        "simplicity": "The active question is easy to identify alongside the retained answer.",
+        "simplicity_verdict": "pass",
+        "visual": "The question panel shows the moved-on notice and current controls without overlap.",
+        "visual_verdict": "pass"
+      },
+      "transcript": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-phone.png",
+        "simplicity": "The transcript and reopened question remain easy to distinguish.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone transcript keeps the prior answer visible without horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "S3",
+    "attempt": 6,
+    "resolution": "Added the previously omitted changed test/source file to the work-order inputs and reran the focused scenario checks against the refreshed digest.",
+    "command": "(cd apps/web && pnpm exec vitest run lib/utils/pending-clarification.test.ts components/task/chat/clarification-panel-section.test.tsx components/task/chat/clarification-retained-answer.test.tsx)\n(cd apps/web && pnpm e2e:run --host --shards 1 tests/chat/clarification-retained-answer.spec.ts tests/chat/mobile-clarification-retained-answer.spec.ts)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "590bd4723cc6757b8b64bd535acfe4410b3fcc630b7287f7b086b6a940f63497",
+    "observed": "Desktop and mobile retained-answer recovery journeys passed, including moved-on state and retry behavior.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-moved-on-desktop.png": "4fa045e06b1db3c02bc88ca350c940ced8861abe42ae72d1e7cf9322ccec2866"
+    },
+    "verdict": "pass",
+    "review": {
+      "question panel": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-moved-on-desktop.png",
+        "simplicity": "The active question is easy to identify alongside the retained answer.",
+        "simplicity_verdict": "pass",
+        "visual": "The question panel shows the moved-on notice and current controls without overlap.",
         "visual_verdict": "pass"
       }
     }

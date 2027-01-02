@@ -3,6 +3,8 @@ package sqlite
 import (
 	"context"
 	"strings"
+
+	"github.com/kandev/kandev/internal/task/recoveryclaim"
 )
 
 // CompareAndSetSSHCloneBranchIdentity changes only an inventory-only SSH
@@ -16,7 +18,15 @@ func (r *Repository) CompareAndSetSSHCloneBranchIdentity(
 		strings.TrimSpace(branchSlug) == "" || expectedBranchSlug == branchSlug {
 		return false, nil
 	}
-	result, err := r.db.ExecContext(ctx, r.db.Rebind(`
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := recoveryclaim.EnsureAvailableTx(ctx, r.db, tx, environmentID); err != nil {
+		return false, err
+	}
+	result, err := tx.ExecContext(ctx, r.db.Rebind(`
 		UPDATE task_environment_repos
 		SET branch_slug = ?, updated_at = CURRENT_TIMESTAMP
 		WHERE id = ? AND task_environment_id = ? AND repository_id = ?
@@ -32,5 +42,8 @@ func (r *Repository) CompareAndSetSSHCloneBranchIdentity(
 	if err != nil {
 		return false, err
 	}
-	return affected == 1, nil
+	if affected != 1 {
+		return false, nil
+	}
+	return true, tx.Commit()
 }

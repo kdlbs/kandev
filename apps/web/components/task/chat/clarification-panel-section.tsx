@@ -251,7 +251,7 @@ export function ClarificationPanelSection({
       retainLateDraft={retainLateDraft}
       retainedInPanel={retainedInPanel}
       waitingQuestion={waitingQuestion}
-      onLateDismiss={onLateDismiss}
+      onLateDismiss={onLateDismiss ?? (mode === "late" ? () => setCollapsed(true) : undefined)}
       onResolved={onResolved}
       onToggleCollapse={() => setCollapsed((current) => !current)}
       questionCount={questionCount}

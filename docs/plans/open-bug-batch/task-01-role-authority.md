@@ -19,6 +19,11 @@ system_design:
   - ../../specs/auth/system-design/workspace-maintainer.md
 ---
 
+
+
+
+
+
 # Task 01: Refuse automation and sync changes without the required role
 
 ## Summary
@@ -52,6 +57,7 @@ Role definitions, hiding controls in the web UI, the Jira checks that are alread
     "apps/backend/internal/automation/handlers.go",
     "apps/backend/internal/automation/handlers_test.go",
     "apps/backend/internal/automation/service.go",
+    "apps/backend/internal/automation/service_authorization_test.go",
     "apps/backend/internal/automation/service_test.go",
     "apps/backend/internal/automation/workspace_credential_grants.go",
     "apps/backend/internal/backendapp/adapters.go",
@@ -75,7 +81,7 @@ Role definitions, hiding controls in the web UI, the Jira checks that are alread
       "setup": "An automation in a workspace where the caller has read access without task.write",
       "action": "Call each listed mutation, the manual run, and the webhook secret read",
       "expected": "Each call returns the forbidden error; stored automation, triggers, and runs are unchanged",
-      "check": "(cd apps/backend && go test ./internal/automation -run 'Authoriz|Forbidden' -count=1)",
+      "check": "(cd apps/backend && go test -tags fts5 ./internal/automation -run 'Authoriz|Forbidden' -count=1)",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -90,7 +96,7 @@ Role definitions, hiding controls in the web UI, the Jira checks that are alread
       "setup": "A stored sync configuration and a collaborator caller",
       "action": "Save, delete, and start a manual sync",
       "expected": "HTTP 403 and no configuration change or provider call; a caller without read access still gets 404",
-      "check": "(cd apps/backend && go test ./internal/workflowsync -run 'Authoriz|Forbidden' -count=1)",
+      "check": "(cd apps/backend && go test -tags fts5 ./internal/workflowsync -run 'Authoriz|Forbidden' -count=1)",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -105,7 +111,7 @@ Role definitions, hiding controls in the web UI, the Jira checks that are alread
       "setup": "A read-only caller, a collaborator, and a call without identity",
       "action": "Read both resources, then change an automation as the collaborator and sync without identity",
       "expected": "Reads succeed, the collaborator change succeeds, and the background sync runs",
-      "check": "(cd apps/backend && go test ./internal/automation -run 'Authoriz|Forbidden' -count=1)\n(cd apps/backend && go test ./internal/workflowsync -run 'Authoriz|Forbidden' -count=1)",
+      "check": "(cd apps/backend && go test -tags fts5 ./internal/automation -run 'Authoriz|Forbidden' -count=1)\n(cd apps/backend && go test -tags fts5 ./internal/workflowsync -run 'Authoriz|Forbidden' -count=1)",
       "surfaces": []
     }
   ]
@@ -115,8 +121,8 @@ Role definitions, hiding controls in the web UI, the Jira checks that are alread
 ## Verification
 
 ```bash
-(cd apps/backend && go test ./internal/automation -run 'Authoriz|Forbidden' -count=1)
-(cd apps/backend && go test ./internal/workflowsync -run 'Authoriz|Forbidden' -count=1)
+(cd apps/backend && go test -tags fts5 ./internal/automation -run 'Authoriz|Forbidden' -count=1)
+(cd apps/backend && go test -tags fts5 ./internal/workflowsync -run 'Authoriz|Forbidden' -count=1)
 ```
 
 ## Files likely touched
@@ -125,6 +131,7 @@ Role definitions, hiding controls in the web UI, the Jira checks that are alread
 - `apps/backend/internal/automation/handlers.go`
 - `apps/backend/internal/automation/workspace_credential_grants.go`
 - `apps/backend/internal/automation/service_test.go`
+- `apps/backend/internal/automation/service_authorization_test.go`
 - `apps/backend/internal/workflowsync/service.go`
 - `apps/backend/internal/workflowsync/handlers.go`
 - `apps/backend/internal/workflowsync/service_authorization_test.go`
@@ -373,6 +380,102 @@ The [role scope mapping](../../specs/auth/requirements/roles-and-scopes.md) and 
     },
     "verdict": "pass",
     "resolution": "Reran both focused authorization package checks after finalizing the release highlight input, binding this attempt to the current PR head."
+  },
+  {
+    "id": "S1",
+    "attempt": 6,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/backend && go test -tags fts5 ./internal/automation -run 'Authoriz|Forbidden' -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "4927449bc1e82d9261a067848ca077191b2a7e6b1fa1b6dd2da7870ef461def3",
+    "observed": "Automation authorization tests passed; viewers cannot mutate automations or read webhook secrets, and stored state stays unchanged.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S2",
+    "attempt": 6,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/backend && go test -tags fts5 ./internal/workflowsync -run 'Authoriz|Forbidden' -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "4927449bc1e82d9261a067848ca077191b2a7e6b1fa1b6dd2da7870ef461def3",
+    "observed": "Workflow sync authorization tests passed; disallowed writes/manual runs are refused without provider calls or stored changes.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S3",
+    "attempt": 6,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/backend && go test -tags fts5 ./internal/automation -run 'Authoriz|Forbidden' -count=1)\n(cd apps/backend && go test -tags fts5 ./internal/workflowsync -run 'Authoriz|Forbidden' -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "4927449bc1e82d9261a067848ca077191b2a7e6b1fa1b6dd2da7870ef461def3",
+    "observed": "Authorized collaborator, read and background-sync paths passed.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S1",
+    "attempt": 7,
+    "resolution": "Added the previously omitted changed test/source file to the work-order inputs and reran the focused scenario checks against the refreshed digest.",
+    "command": "(cd apps/backend && go test -tags fts5 ./internal/automation -run 'Authoriz|Forbidden' -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "221dc6c44f5ff4b26565552befb827b23ff2ee7cc0bea359c8f62b1f3c1f96df",
+    "observed": "Automation authorization tests passed; viewers cannot mutate automations or read webhook secrets, and stored state stays unchanged.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S2",
+    "attempt": 7,
+    "resolution": "Added the previously omitted changed test/source file to the work-order inputs and reran the focused scenario checks against the refreshed digest.",
+    "command": "(cd apps/backend && go test -tags fts5 ./internal/workflowsync -run 'Authoriz|Forbidden' -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "221dc6c44f5ff4b26565552befb827b23ff2ee7cc0bea359c8f62b1f3c1f96df",
+    "observed": "Workflow sync authorization tests passed; disallowed writes/manual runs are refused without provider calls or stored changes.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S3",
+    "attempt": 7,
+    "resolution": "Added the previously omitted changed test/source file to the work-order inputs and reran the focused scenario checks against the refreshed digest.",
+    "command": "(cd apps/backend && go test -tags fts5 ./internal/automation -run 'Authoriz|Forbidden' -count=1)\n(cd apps/backend && go test -tags fts5 ./internal/workflowsync -run 'Authoriz|Forbidden' -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "221dc6c44f5ff4b26565552befb827b23ff2ee7cc0bea359c8f62b1f3c1f96df",
+    "observed": "Authorized collaborator, read and background-sync paths passed.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
   }
 ]
 ```

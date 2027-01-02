@@ -15,6 +15,10 @@ system_design:
   - ../../specs/ui/system-design/settings-composition.md
 ---
 
+
+
+
+
 # Task 11: Show the collection switch after Turn on
 
 ## Summary
@@ -117,6 +121,8 @@ Independent of the other orders.
 ## Inputs
 
 `revealSettingsTarget`, `keepTargetCentered`, and `focusTargetWithin` in `target.ts`.
+
+Phone coverage used Playwright Chromium mobile emulation. No physical iOS or Android device was available, so this is not physical-device sign-off.
 
 ## Results
 
@@ -283,6 +289,56 @@ Independent of the other orders.
         "simplicity": "The collection setting is the main visible control.",
         "simplicity_verdict": "pass",
         "visual": "The full switch and label are in view.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "S1",
+    "attempt": 4,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/web && pnpm exec vitest run lib/settings-discovery/target.test.ts components/settings/system-metrics-settings-card.test.tsx)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "f2a3da37acba753a54594e56a08bfcf0eec2f1406b3579ba7ac059f06ed98e65",
+    "observed": "Settings discovery target and system metrics settings card tests passed as part of the 214-test Vitest run.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S2",
+    "attempt": 4,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/task/remote-metrics-collection-off.spec.ts)\n(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project mobile-chrome tests/task/mobile-remote-metrics-collection-off.spec.ts)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "f2a3da37acba753a54594e56a08bfcf0eec2f1406b3579ba7ac059f06ed98e65",
+    "observed": "Managed desktop Chromium and mobile-Chrome metrics journeys passed (1 test each).",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254",
+      "docs/plans/open-bug-batch/evidence/qa/resource-collection-on-setting-desktop.png": "e89490a25c448384e7927a5ddf04a3d3592df20e2c9355818b146a7cf0adc74f",
+      "docs/plans/open-bug-batch/evidence/qa/resource-collection-on-setting-phone.png": "573430c45deaff9fe2fa6aa6c5b98acb4602350f81c53b0e599e04aeb0191ed8"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop settings": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/resource-collection-on-setting-desktop.png",
+        "simplicity": "The setting label, help text and controls form a clear settings group.",
+        "simplicity_verdict": "pass",
+        "visual": "The desktop setting controls remain legible and aligned.",
+        "visual_verdict": "pass"
+      },
+      "phone settings": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/resource-collection-on-setting-phone.png",
+        "simplicity": "The setting and its controls read as one group on the phone.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone controls remain legible, with adequate space between settings.",
         "visual_verdict": "pass"
       }
     }

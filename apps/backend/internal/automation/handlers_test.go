@@ -3,6 +3,7 @@ package automation
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
@@ -187,6 +189,67 @@ func TestWsRevealWebhookSecret_RejectsCrossWorkspace(t *testing.T) {
 	}
 	if ep.Code != ws.ErrorCodeNotFound {
 		t.Errorf("expected NOT_FOUND to avoid disclosing existence, got %q", ep.Code)
+	}
+}
+
+func TestWsRevealWebhookSecretMapsWorkspaceNotFound(t *testing.T) {
+	svc := newTestService(t)
+	log, _ := logger.NewFromZap(zap.NewNop())
+	a, err := svc.CreateAutomation(context.Background(), &CreateAutomationRequest{
+		WorkspaceID: "ws-hidden", Name: "hidden automation", WorkflowID: "wf-1", WorkflowStepID: "step-1",
+		AgentProfileID: "agent-1", ExecutorProfileID: "exec-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetWorkspaceScopeAuthorizer(func(context.Context, string, authz.Scope) error {
+		return repoerrors.ErrWorkspaceNotFound
+	})
+	req, _ := ws.NewRequest("req-1", ws.ActionAutomationWebhookRevealSecret, map[string]any{
+		"id": a.ID, "workspace_id": a.WorkspaceID,
+	})
+	resp, err := wsRevealWebhookSecret(svc, log)(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload ws.ErrorPayload
+	if err := resp.ParsePayload(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Type != ws.MessageTypeError || payload.Code != ws.ErrorCodeNotFound || payload.Message != "automation not found" {
+		t.Fatalf("reveal response = %s %s, want generic not-found", payload.Code, payload.Message)
+	}
+}
+
+func TestWsRevealWebhookSecretSanitizesUnknownErrors(t *testing.T) {
+	svc := newTestService(t)
+	log, _ := logger.NewFromZap(zap.NewNop())
+	a, err := svc.CreateAutomation(context.Background(), &CreateAutomationRequest{
+		WorkspaceID: "ws-secret", Name: "secret automation", WorkflowID: "wf-1", WorkflowStepID: "step-1",
+		AgentProfileID: "agent-1", ExecutorProfileID: "exec-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetWorkspaceScopeAuthorizer(func(context.Context, string, authz.Scope) error {
+		return errors.New("storage detail private-secret-value")
+	})
+	req, _ := ws.NewRequest("req-1", ws.ActionAutomationWebhookRevealSecret, map[string]any{
+		"id": a.ID, "workspace_id": a.WorkspaceID,
+	})
+	resp, err := wsRevealWebhookSecret(svc, log)(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Type != ws.MessageTypeError || strings.Contains(string(resp.Payload), "private-secret-value") {
+		t.Fatalf("reveal response leaked internal failure: %s", string(resp.Payload))
+	}
+	var payload ws.ErrorPayload
+	if err := resp.ParsePayload(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Code != ws.ErrorCodeInternalError || payload.Message != "failed to load webhook secret" {
+		t.Fatalf("reveal response = %s %s, want sanitized internal error", payload.Code, payload.Message)
 	}
 }
 

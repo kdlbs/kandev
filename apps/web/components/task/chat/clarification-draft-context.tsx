@@ -30,14 +30,21 @@ import {
   type AnswerDraftAuth,
   type RetainedAnswerDraft,
 } from "@/lib/clarification/answer-draft-cache";
-import { findSupersededPendingClarificationGroups } from "@/lib/utils/pending-clarification";
+import {
+  findPendingClarificationGroups,
+  findSupersededPendingClarificationGroups,
+} from "@/lib/utils/pending-clarification";
 import {
   emptyClarificationPanelSizes,
   isEmptyClarificationPanelSizes,
   type ClarificationPanelSize,
   type ClarificationPanelSizes,
 } from "@/hooks/use-resizable-clarification-overlay";
-import { hasAnswerAttachmentDraft } from "./use-clarification-answer-attachments";
+import {
+  answerAttachmentDraftRevision,
+  hasAnswerAttachmentDraft,
+  subscribeAnswerAttachmentDrafts,
+} from "./use-clarification-answer-attachments";
 
 export type ClarificationDraftQuestion = {
   id: string;
@@ -556,20 +563,18 @@ function belongsInPanel(draft: RetainedAnswerDraft | undefined): boolean {
   return Boolean(draft && (draft.heldInPanel || hasStartedAnswerDraft(draft)));
 }
 
-type StartedClarificationGroup = {
-  group: readonly Message[];
-  /** False while the bundle still belongs to the current turn. */
-  superseded: boolean;
-};
+/** False when the selected bundle still belongs to the current turn. */
+type StartedClarificationGroup = { group: readonly Message[]; superseded: boolean };
 
 function startedGroupCandidates(
   messages: readonly Message[],
   currentTurnId: string | null | undefined,
   hasActiveQuestion: boolean,
 ): Message[][] {
-  // Without an active question, a bundle from the current turn qualifies too.
-  const activeTurnId = hasActiveQuestion || currentTurnId === undefined ? currentTurnId : null;
-  return findSupersededPendingClarificationGroups(messages, activeTurnId);
+  if (!currentTurnId) return [];
+  return hasActiveQuestion
+    ? findSupersededPendingClarificationGroups(messages, currentTurnId)
+    : findPendingClarificationGroups(messages);
 }
 
 const NO_STARTED_GROUP: StartedClarificationGroup = { group: [], superseded: false };
@@ -590,11 +595,21 @@ export function useStartedClarificationGroup(
   const context = useContext(DraftContext);
   const owner = context?.owner;
   const subscribe = useCallback(
-    (listener: () => void) => (owner ? subscribeAnswerDrafts(owner, listener) : () => {}),
+    (listener: () => void) => {
+      const unsubscribeDraft = owner ? subscribeAnswerDrafts(owner, listener) : () => {};
+      const unsubscribeAttachment = subscribeAnswerAttachmentDrafts(listener);
+      return () => {
+        unsubscribeDraft();
+        unsubscribeAttachment();
+      };
+    },
     [owner],
   );
-  const getRevision = useCallback(() => (owner ? answerDraftRevision(owner) : 0), [owner]);
-  const revision = useSyncExternalStore(subscribe, getRevision, () => 0);
+  const getRevision = useCallback(
+    () => `${owner ? answerDraftRevision(owner) : 0}:${answerAttachmentDraftRevision()}`,
+    [owner],
+  );
+  const revision = useSyncExternalStore(subscribe, getRevision, () => "0:0");
 
   return useMemo(() => {
     if (!owner || !context?.retain || !taskId || !sessionId) return NO_STARTED_GROUP;
@@ -655,23 +670,4 @@ export function useIsRetainedClarificationPanelVisible(bundleKey: string | null)
     [identity, owner],
   );
   return useSyncExternalStore(subscribe, getVisible, () => false);
-}
-
-/**
- * Drops the previous authority's local answers when the answer cache starts a
- * new generation. The hook's own text/position reset happens during render; the
- * group answers live above it, so the overlay clears them here before admitting
- * fresh input under the current generation.
- */
-export function useClarificationAuthorityReset(
-  generation: number,
-  answers: Record<string, ClarificationAnswer>,
-  clearAnswer: (questionId: string) => void,
-) {
-  const appliedGeneration = useRef(generation);
-  useEffect(() => {
-    if (appliedGeneration.current === generation) return;
-    appliedGeneration.current = generation;
-    for (const questionId of Object.keys(answers)) clearAnswer(questionId);
-  }, [answers, clearAnswer, generation]);
 }

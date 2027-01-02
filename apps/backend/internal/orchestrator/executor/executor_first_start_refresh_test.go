@@ -2,6 +2,7 @@ package executor
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +23,12 @@ func TestLaunchPreparedSessionRefreshesFirstStartBeforeAgentAndPrompt(t *testing
 	for _, sessionMode := range []string{"prepared session", "new session in prepared environment"} {
 		t.Run(sessionMode, func(t *testing.T) {
 			fixture := newExecutorFirstStartRefreshFixture(t, sessionMode == "new session in prepared environment")
+			const initialTurnID = "turn-initial-start"
+			if err := fixture.repo.CreateTurn(context.Background(), &models.Turn{
+				ID: initialTurnID, TaskID: fixture.taskID, TaskSessionID: fixture.sessionID,
+			}); err != nil {
+				t.Fatalf("create admitted initial turn: %v", err)
+			}
 			wantHead := pushExecutorFirstStartRemoteCommit(t, fixture)
 			var launchSawFreshBase, requestCarriesPrompt bool
 			fixture.agent.launchAgentFunc = func(_ context.Context, req *LaunchAgentRequest) (*LaunchAgentResponse, error) {
@@ -43,7 +50,10 @@ func TestLaunchPreparedSessionRefreshesFirstStartBeforeAgentAndPrompt(t *testing
 			executor := newTestExecutor(t, fixture.agent, fixture.repo)
 			_, err := executor.LaunchPreparedSession(context.Background(),
 				&v1.Task{ID: fixture.taskID, WorkspaceID: fixture.workspaceID, Title: "First start"}, fixture.sessionID,
-				LaunchOptions{AgentProfileID: "profile", ExecutorID: models.ExecutorIDWorktree, StartAgent: true, Prompt: "start"},
+				LaunchOptions{
+					AgentProfileID: "profile", ExecutorID: models.ExecutorIDWorktree,
+					StartAgent: true, Prompt: "start", TurnID: initialTurnID, FirstStartTurnID: initialTurnID,
+				},
 			)
 			if err != nil {
 				t.Fatalf("LaunchPreparedSession() error = %v", err)
@@ -92,23 +102,30 @@ func TestLaunchPreparedSessionRefreshesEveryRepositoryBeforeAgent(t *testing.T) 
 
 func TestRefreshFirstStartWorktreesSkipsUsedAndExplicitTargets(t *testing.T) {
 	for _, test := range []struct {
-		name        string
-		seedTurn    bool
-		liveSibling bool
-		checkout    string
-		inherited   bool
+		name         string
+		turnSession  string
+		liveSibling  bool
+		probeFailure bool
+		checkout     string
+		inherited    bool
 	}{
-		{name: "recorded turn", seedTurn: true},
+		{name: "earlier turn in launch session", turnSession: "launch"},
+		{name: "turn in sibling session", turnSession: "sibling"},
 		{name: "live sibling agent", liveSibling: true},
+		{name: "agent liveness probe failed", probeFailure: true},
 		{name: "explicit checkout branch", checkout: "feature/requested"},
 		{name: "inherited environment", inherited: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			fixture := newExecutorFirstStartRefreshFixture(t, true)
 			wantHead := pushExecutorFirstStartRemoteCommit(t, fixture)
-			if test.seedTurn {
+			if test.turnSession != "" {
+				turnSessionID := fixture.sessionID
+				if test.turnSession == "sibling" {
+					turnSessionID = fixture.siblingSessionID
+				}
 				if err := fixture.repo.CreateTurn(context.Background(), &models.Turn{
-					ID: "turn-existing", TaskID: fixture.taskID, TaskSessionID: fixture.siblingSessionID,
+					ID: "turn-existing", TaskID: fixture.taskID, TaskSessionID: turnSessionID,
 				}); err != nil {
 					t.Fatalf("create recorded turn: %v", err)
 				}
@@ -125,6 +142,11 @@ func TestRefreshFirstStartWorktreesSkipsUsedAndExplicitTargets(t *testing.T) {
 			}
 			fixture.agent.isAgentRunningForSessionFunc = func(_ context.Context, sessionID string) bool {
 				return test.liveSibling && sessionID == fixture.siblingSessionID
+			}
+			if test.probeFailure {
+				fixture.agent.probeAgentRunningForSessionFunc = func(context.Context, string) (bool, error) {
+					return false, errors.New("probe unavailable")
+				}
 			}
 			fixture.agent.launchAgentFunc = func(context.Context, *LaunchAgentRequest) (*LaunchAgentResponse, error) {
 				if got := executorFirstStartHead(t, fixture.worktreePath); got != fixture.initialHead {
@@ -155,7 +177,7 @@ func TestRefreshFirstStartWorktreesSkipsUsedAndExplicitTargets(t *testing.T) {
 				Repository: &models.Repository{ID: fixture.repositoryID, Name: "widget"},
 			}
 			if err := executor.refreshFirstStartWorktrees(context.Background(),
-				&v1.Task{ID: fixture.taskID}, launchSession, env, []*repoInfo{info},
+				&v1.Task{ID: fixture.taskID}, launchSession, "", env, []*repoInfo{info},
 			); err != nil {
 				t.Fatalf("refreshFirstStartWorktrees() error = %v", err)
 			}
@@ -269,11 +291,19 @@ func pushFirstStartRemoteCommitForPath(t *testing.T, originPath, root string) st
 
 type executorFirstStartAgentManager struct {
 	*mockAgentManager
-	manager *worktree.Manager
+	manager                         *worktree.Manager
+	probeAgentRunningForSessionFunc func(context.Context, string) (bool, error)
 }
 
 func (m *executorFirstStartAgentManager) WorktreeManager() *worktree.Manager {
 	return m.manager
+}
+
+func (m *executorFirstStartAgentManager) ProbeAgentRunningForSession(ctx context.Context, sessionID string) (bool, error) {
+	if m.probeAgentRunningForSessionFunc != nil {
+		return m.probeAgentRunningForSessionFunc(ctx, sessionID)
+	}
+	return m.IsAgentRunningForSession(ctx, sessionID), nil
 }
 
 func newExecutorFirstStartRefreshFixture(t *testing.T, addPreparedSibling bool) *executorFirstStartRefreshFixture {

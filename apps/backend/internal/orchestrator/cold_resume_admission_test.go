@@ -12,7 +12,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
-	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
@@ -227,8 +226,12 @@ func buildColdResumeScenario(t *testing.T, opts coldResumeOptions) *coldResumeSc
 	if opts.preparedSession {
 		// A backend restart retains the durable row but loses the execution
 		// from the agent manager's in-memory registry.
-		agentMgr.getExecutionIDForSessionFunc = func(context.Context, string) (string, error) {
-			return "", lifecycle.ErrNoExecutionForSession
+		agentMgr.getExecutionIDForSessionFunc = func(ctx context.Context, sessionID string) (string, error) {
+			running, err := repo.GetExecutorRunningBySessionID(ctx, sessionID)
+			if err != nil || running == nil || running.AgentExecutionID == "ae-impl-original" {
+				return "", nil
+			}
+			return running.AgentExecutionID, nil
 		}
 	}
 	exec := withTestCapabilities(executor.NewExecutor(agentMgr, repo, log, executor.ExecutorConfig{}))

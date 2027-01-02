@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: workspaces
 created: 2027-01-01
 requirements:
@@ -43,7 +43,7 @@ The executor verifies these facts from stored state:
 - `PullBeforeWorktree` is enabled for the repository.
 - The requesting task owns the environment.
 - Kandev created the worktree. An adopted worktree belongs to its creator and is never advanced.
-- No session bound to the environment has a turn or a live agent execution.
+- No session bound to the environment has a turn or a live agent execution, except that this dispatch's newly created initial turn is allowed. A turn adopted from an earlier attempt makes the environment ineligible.
 - The request has no checkout branch, pull request number, comparison target, or remote contribution.
 
 The worktree manager verifies these facts while it holds the repository lock:

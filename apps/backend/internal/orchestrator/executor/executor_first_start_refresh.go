@@ -27,6 +27,10 @@ type firstStartSessionTurnReader interface {
 	ListTurnsBySession(context.Context, string) ([]*models.Turn, error)
 }
 
+type firstStartSessionLivenessProber interface {
+	ProbeAgentRunningForSession(context.Context, string) (bool, error)
+}
+
 // refreshFirstStartWorktrees advances the Kandev-created worktrees in a ready,
 // task-owned host Worktree environment before an initial prompt is delivered.
 // Resume and reused environments with any recorded turns or running agents are
@@ -35,6 +39,7 @@ func (e *Executor) refreshFirstStartWorktrees(
 	ctx context.Context,
 	task *v1.Task,
 	launchSession *models.TaskSession,
+	initialTurnID string,
 	env *models.TaskEnvironment,
 	allRepos []*repoInfo,
 ) error {
@@ -48,7 +53,7 @@ func (e *Executor) refreshFirstStartWorktrees(
 	if !ok || managerProvider.WorktreeManager() == nil {
 		return nil
 	}
-	if !e.firstStartEnvironmentUnused(ctx, env.ID, launchSession) {
+	if !e.firstStartEnvironmentUnused(ctx, env.ID, launchSession, initialTurnID) {
 		return ctx.Err()
 	}
 	rows, err := e.firstStartRefreshEnvironmentRepos(ctx, task.ID, env.ID)
@@ -65,7 +70,9 @@ func (e *Executor) refreshFirstStartWorktrees(
 		if !firstStartRepoInfoEligible(info) {
 			continue
 		}
-		if err := e.refreshFirstStartWorktreeRow(ctx, task.ID, env.ID, launchSession, managerProvider.WorktreeManager(), info, row); err != nil {
+		if err := e.refreshFirstStartWorktreeRow(
+			ctx, task.ID, env.ID, launchSession, initialTurnID, managerProvider.WorktreeManager(), info, row,
+		); err != nil {
 			return err
 		}
 	}
@@ -117,6 +124,7 @@ func (e *Executor) refreshFirstStartWorktreeRow(
 	ctx context.Context,
 	taskID, environmentID string,
 	launchSession *models.TaskSession,
+	initialTurnID string,
 	manager *worktree.Manager,
 	info *repoInfo,
 	row *models.TaskEnvironmentRepo,
@@ -135,7 +143,7 @@ func (e *Executor) refreshFirstStartWorktreeRow(
 			WorktreeOrigin: row.WorktreeOrigin, BaseBranch: info.BaseBranch,
 			PullBeforeWorktree: info.PullBeforeWorktree,
 			CanRefresh: func(refreshCtx context.Context) bool {
-				return e.firstStartEnvironmentUnused(refreshCtx, environmentID, launchSession)
+				return e.firstStartEnvironmentUnused(refreshCtx, environmentID, launchSession, initialTurnID)
 			},
 			OnSyncProgress: func(event worktree.SyncProgressEvent) {
 				progressSeen = true
@@ -196,6 +204,7 @@ func (e *Executor) firstStartEnvironmentUnused(
 	ctx context.Context,
 	environmentID string,
 	launchSession *models.TaskSession,
+	initialTurnID string,
 ) bool {
 	sessionReader, ok := e.repo.(firstStartEnvironmentSessionReader)
 	turnReader, turnReaderOK := e.repo.(firstStartSessionTurnReader)
@@ -211,7 +220,11 @@ func (e *Executor) firstStartEnvironmentUnused(
 		return false
 	}
 	for _, session := range checkSessions {
-		if !e.firstStartSessionUnused(ctx, turnReader, session.ID) {
+		allowedTurnID := ""
+		if launchSession != nil && session.ID == launchSession.ID {
+			allowedTurnID = initialTurnID
+		}
+		if !e.firstStartSessionUnused(ctx, turnReader, session.ID, allowedTurnID) {
 			return false
 		}
 	}
@@ -246,12 +259,23 @@ func (e *Executor) firstStartSessionUnused(
 	ctx context.Context,
 	turnReader firstStartSessionTurnReader,
 	sessionID string,
+	allowedTurnID string,
 ) bool {
 	turns, err := turnReader.ListTurnsBySession(ctx, sessionID)
-	if err != nil || len(turns) > 0 || ctx.Err() != nil {
+	if err != nil || ctx.Err() != nil {
 		return false
 	}
-	return !e.agentManager.IsAgentRunningForSession(ctx, sessionID) && ctx.Err() == nil
+	for _, turn := range turns {
+		if turn == nil || turn.ID == "" || turn.ID != allowedTurnID {
+			return false
+		}
+	}
+	prober, ok := e.agentManager.(firstStartSessionLivenessProber)
+	if !ok {
+		return false
+	}
+	running, err := prober.ProbeAgentRunningForSession(ctx, sessionID)
+	return err == nil && !running && ctx.Err() == nil
 }
 
 func firstStartRepoInfoForEnvironmentRow(

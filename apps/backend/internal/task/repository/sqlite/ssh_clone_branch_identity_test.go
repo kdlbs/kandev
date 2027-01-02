@@ -2,10 +2,12 @@ package sqlite
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/recoveryclaim"
 )
 
 func TestCompareAndSetSSHCloneBranchIdentity(t *testing.T) {
@@ -28,6 +30,32 @@ func TestCompareAndSetSSHCloneBranchIdentity(t *testing.T) {
 	}
 	if rows[0].BranchSlug != "feature-review" {
 		t.Fatalf("branch slug = %q, want feature-review", rows[0].BranchSlug)
+	}
+}
+
+func TestCompareAndSetSSHCloneBranchIdentityRespectsRecoveryClaim(t *testing.T) {
+	repo := newRepoForEntityTests(t)
+	env, row := seedSSHCloneIdentityFixture(t, repo, "main", models.TaskEnvironmentRepoStatusActive, "", "")
+	ctx := context.Background()
+	claim, err := repo.AcquireTaskEnvironmentRecoveryClaim(ctx, models.TaskEnvironmentRecoveryClaimRequest{
+		TaskEnvironmentID: env.ID, OwnerTaskID: env.TaskID, OwnershipGeneration: env.OwnershipGeneration,
+		SessionID: "session-ssh-identity", OperationID: "operation-ssh-identity",
+		ExecutorType: string(models.ExecutorTypeSSH),
+	})
+	if err != nil {
+		t.Fatalf("AcquireTaskEnvironmentRecoveryClaim: %v", err)
+	}
+	t.Cleanup(func() { _ = repo.ReleaseTaskEnvironmentRecoveryClaim(ctx, claim) })
+
+	updated, err := repo.CompareAndSetSSHCloneBranchIdentity(
+		ctx, env.ID, row.ID, row.RepositoryID, row.WorkspaceRelativePath, "main", "feature-review",
+	)
+	if updated || !errors.Is(err, recoveryclaim.ErrBusy) {
+		t.Fatalf("CompareAndSetSSHCloneBranchIdentity() = %t, %v; want false, ErrBusy", updated, err)
+	}
+	rows, err := repo.ListTaskEnvironmentRepos(ctx, env.ID)
+	if err != nil || len(rows) != 1 || rows[0].BranchSlug != "main" {
+		t.Fatalf("active recovery claim changed inventory: rows=%+v err=%v", rows, err)
 	}
 }
 

@@ -2351,13 +2351,13 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 				return nil, err
 			}
 		}
+		sessionOwned = true
 		if startAgent && opts.RequireExecutorActor {
 			identity, ok := authn.IdentityFromContext(ctx)
 			if !ok || (!identity.Synthetic && strings.TrimSpace(identity.UserID) == "") {
 				return nil, ErrExecutorActorUnavailable
 			}
 		}
-		sessionOwned = true
 		if strings.TrimSpace(agentProfileID) == "" {
 			agentProfileID = strings.TrimSpace(session.ExecutionProfileID)
 			if agentProfileID == "" {
@@ -2617,7 +2617,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		}
 		defer func() { _ = releaseSelectedWorktreeRecovery(ctx, &recoveryAdmission) }()
 		if startAgent {
-			if err := e.refreshFirstStartWorktrees(launchCtx, task, session, existingEnv, allRepos); err != nil {
+			if err := e.refreshFirstStartWorktrees(launchCtx, task, session, opts.FirstStartTurnID, existingEnv, allRepos); err != nil {
 				return nil, err
 			}
 		}
@@ -3561,7 +3561,10 @@ func validateWorkspaceFoldersForExecutor(executorType string, folders []Workspac
 	if len(folders) == 0 || executorType == string(models.ExecutorTypeLocal) || executorType == "local_pc" || executorType == string(models.ExecutorTypeWorktree) {
 		return nil
 	}
-	return fmt.Errorf("workspace folders are not supported by executor %q", executorType)
+	return fmt.Errorf(
+		"workspace folders are not supported by executor %q; choose the worktree or local executor, or remove workspace folders",
+		executorType,
+	)
 }
 
 func workspaceReuseAllowed(existingEnv *models.TaskEnvironment, requestedExecutorType string, required, repoBacked bool) bool {

@@ -3156,7 +3156,7 @@ func (s *Service) GetWebhookSecret(ctx context.Context, id string) (string, erro
 		return "", err
 	}
 	if a == nil {
-		return "", fmt.Errorf("automation not found: %s", id)
+		return "", ErrAutomationNotFound
 	}
 	if err := s.authorizeWsScope(ctx, a.WorkspaceID, authz.ScopeTaskWrite); err != nil {
 		return "", err

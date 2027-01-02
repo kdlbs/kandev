@@ -585,14 +585,44 @@ func (s *Service) validateTaskCreationCloneSources(
 	req *CreateTaskRequest,
 	repositories []*models.TaskRepository,
 ) error {
-	if len(repositories) == 0 || taskCreationReusesWorkspace(req) || s.executorCapabilityProber == nil {
+	if taskCreationReusesWorkspace(req) {
+		return nil
+	}
+	hasFolders := req.WorkspaceSources != nil && slices.ContainsFunc(*req.WorkspaceSources, func(source WorkspaceSourceInput) bool {
+		return source.Kind == WorkspaceSourceFolder
+	})
+	if !hasFolders && (len(repositories) == 0 || s.executorCapabilityProber == nil) {
 		return nil
 	}
 	executorType, named, err := s.requestedTaskCreationExecutorType(ctx, req)
 	if err != nil {
 		return err
 	}
-	if !named || executorType == string(models.ExecutorTypeLocalDocker) ||
+	if !named {
+		return nil
+	}
+	if err := validateTaskCreationWorkspaceFolders(hasFolders, executorType); err != nil {
+		return err
+	}
+	return s.validateTaskCreationRepositoryCloneSources(ctx, executorType, repositories)
+}
+
+func validateTaskCreationWorkspaceFolders(hasFolders bool, executorType string) error {
+	if !hasFolders || executorType != string(models.ExecutorTypeRemoteDocker) {
+		return nil
+	}
+	return fmt.Errorf(
+		"%w: workspace folders are not supported by remote_docker; choose the worktree or local executor, or remove workspace folders",
+		ErrInvalidWorkspaceSource,
+	)
+}
+
+func (s *Service) validateTaskCreationRepositoryCloneSources(
+	ctx context.Context,
+	executorType string,
+	repositories []*models.TaskRepository,
+) error {
+	if len(repositories) == 0 || s.executorCapabilityProber == nil || executorType == string(models.ExecutorTypeLocalDocker) ||
 		!s.executorCapabilityProber.RequiresCloneURL(executorType) {
 		return nil
 	}

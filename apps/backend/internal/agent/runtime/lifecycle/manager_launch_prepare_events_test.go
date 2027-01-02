@@ -103,6 +103,23 @@ func TestRepositoryPreparationPreservesUnsupportedFilterFailureCode(t *testing.T
 	finish(nil)
 }
 
+func TestRepositoryPreparationDoesNotRelabelSkippedWorktreeRefresh(t *testing.T) {
+	mgr, eventBus := newPrepareEventsTestManager(t, "profile-skipped-worktree-refresh")
+	ctx, finish := mgr.BeginRepositoryPreparation(context.Background(), "task-refresh", "session-refresh")
+	mgr.ReportRepositoryPreparationStep(ctx, PrepareStep{
+		Name: "Refresh worktree base (widget)", Kind: PrepareStepKindWorktreeBaseRefresh,
+		Status: PrepareStepSkipped, Output: "The checkout is not eligible for refresh.",
+	})
+
+	finish(errors.New("agent launch failed before lifecycle handoff"))
+
+	completed := prepareCompletedPayloads(eventBus)
+	require.Len(t, completed, 1)
+	require.Len(t, completed[0].Steps, 1)
+	require.Equal(t, PrepareStepSkipped, completed[0].Steps[0].Status)
+	require.Empty(t, completed[0].Steps[0].Error)
+}
+
 func TestRepositoryPreparationKeepsFetchAuthenticationFailureDuringFinalization(t *testing.T) {
 	mgr, eventBus := newPrepareEventsTestManager(t, "profile-fetch-auth-failure")
 	ctx, finish := mgr.BeginRepositoryPreparation(context.Background(), "task-fetch-auth", "session-fetch-auth")

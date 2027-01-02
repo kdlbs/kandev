@@ -16,6 +16,10 @@ system_design:
   - ../../specs/tasks/system-design/clarification-response-reliability.md
 ---
 
+
+
+
+
 # Task 09: Wait for the restart restore before claiming an answer
 
 ## Summary
@@ -660,6 +664,102 @@ Independent of orders 01 to 08. Order 10 needs its codes. Run Go test builds one
     },
     "verdict": "pass",
     "resolution": "The linked design gained text about the retained form only. The race-enabled checks were rerun on unchanged Go code."
+  },
+  {
+    "id": "wait-before-claim",
+    "attempt": 6,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "go test TestResolverWaitsForRestoreBeforeClaim in internal/clarification. It must fail before the fix.",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "9aeebbd6e5a2afc9c53460e5a20ee65d4762d61332ccd98f36fdd9b9f39284ef",
+    "observed": "Resolver waits before claiming a detached question; concurrent answers remain unresolved until restore completion, then one delivery is accepted.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "join-restore",
+    "attempt": 6,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "go test TestWaitForDetachedResumeJoinsRestartRestore in internal/orchestrator.",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "9aeebbd6e5a2afc9c53460e5a20ee65d4762d61332ccd98f36fdd9b9f39284ef",
+    "observed": "Detached resume joined the in-flight restart restore and delivered one prompt.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "not-ready",
+    "attempt": 6,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "go test TestResolverRestoreNotReadyLeavesBundlePending, TestWriteResolutionResultRestoreCodes and TestWaitForDetachedResumeReportsRecoveryRequired.",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "9aeebbd6e5a2afc9c53460e5a20ee65d4762d61332ccd98f36fdd9b9f39284ef",
+    "observed": "Restore failure/not-ready paths return the recovery-required result without claiming the bundle; caller wait timeout leaves the shared restore job running.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "no-wait",
+    "attempt": 6,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "go test TestResolverSkipsRestoreWait and TestWaitForDetachedResumeWithoutBlock.",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "9aeebbd6e5a2afc9c53460e5a20ee65d4762d61332ccd98f36fdd9b9f39284ef",
+    "observed": "Rejection, a live waiter and a session without a recovery block skip unnecessary restore waits.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "same-readiness",
+    "attempt": 6,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "go test TestWaitForDetachedResumeUsesPromptAdmission and TestWaitForDetachedResumeKeepsLookupErrors.",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "9aeebbd6e5a2afc9c53460e5a20ee65d4762d61332ccd98f36fdd9b9f39284ef",
+    "observed": "Detached-answer wait uses prompt admission readiness; loaded-native evidence closes the block and lookup errors are returned unchanged.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "write-deadline",
+    "attempt": 6,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "go test TestRespondOutlivesServerWriteTimeout in internal/clarification.",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "9aeebbd6e5a2afc9c53460e5a20ee65d4762d61332ccd98f36fdd9b9f39284ef",
+    "observed": "The HTTP response outlives the write timeout test passed. TestResolverAcceptedResumeFailureRemainsTerminal proves retry returns the established outcome without a second delivery.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
   }
 ]
 ```

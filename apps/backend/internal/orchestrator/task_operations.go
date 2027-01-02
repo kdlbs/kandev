@@ -1295,6 +1295,7 @@ func (s *Service) startCreatedSession(
 		McpMode:                  mcpMode,
 		Attachments:              attachments,
 		TurnID:                   initialTurnID,
+		FirstStartTurnID:         initialFirstStartTurnID(initialTurnID, initialTurnCreated),
 		OnExecutionAdmitted:      options.onExecutionAdmitted,
 		OnStartAttemptClaimed:    options.onQuickChatStartAttemptClaimed,
 		OnInitialPromptCompleted: options.onInitialPromptCompleted,
@@ -2636,6 +2637,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 		CausingRunID:         opts.CausingRunID,
 		ExecutorID:           executorID,
 		TurnID:               initialTurnID,
+		FirstStartTurnID:     initialFirstStartTurnID(initialTurnID, initialTurnCreated),
 		Prompt:               effectivePrompt,
 		WorkflowStepID:       workflowStepID,
 		StartAgent:           true,
@@ -2700,6 +2702,13 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	// The executor will transition to IN_PROGRESS after StartAgentProcess() succeeds.
 
 	return execution, nil
+}
+
+func initialFirstStartTurnID(turnID string, created bool) string {
+	if !created {
+		return ""
+	}
+	return turnID
 }
 
 func (s *Service) applyWorkflowSessionConfigBeforeLaunchForStep(

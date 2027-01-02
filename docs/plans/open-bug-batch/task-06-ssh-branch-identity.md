@@ -16,6 +16,10 @@ system_design:
   - ../../specs/tasks/system-design/additional-session-workspace-reuse.md
 ---
 
+
+
+
+
 # Task 06: Correct verified SSH workspace records
 
 ## Summary
@@ -68,7 +72,7 @@ The manual repair action, multi-repository tasks, other remote executors, and an
       "setup": "An SSH environment row with the base slug and a remote checkout on the feature branch",
       "action": "Start a second session, then resume the first",
       "expected": "Both attach, the row has the checkout slug, and the probe ran only read commands",
-      "check": "(cd apps/backend && go test ./internal/orchestrator/executor -run 'SSHBranchIdentity|ReuseEnvironmentInventory|ResumeCheckout' -count=1)\n(cd apps/backend && go test ./internal/agent/runtime/lifecycle -run 'SSHCheckoutIdentity' -count=1)\n(cd apps/backend && go test ./internal/task/repository/sqlite -run 'EnvironmentRepoBranchSlug' -count=1)",
+      "check": "(cd apps/backend && go test ./internal/orchestrator/executor -run 'SSHBranchIdentity|ReuseEnvironmentInventory|ResumeCheckout' -count=1)\n(cd apps/backend && go test ./internal/agent/runtime/lifecycle -run 'SSHCloneCheckoutIdentityProbe' -count=1)\n(cd apps/backend && go test ./internal/task/repository/sqlite -run 'CompareAndSetSSHCloneBranchIdentity' -count=1)",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -82,7 +86,7 @@ The manual repair action, multi-repository tasks, other remote executors, and an
       "setup": "One case each: wrong origin, wrong path, wrong branch, detached HEAD, two rows, a foreign environment, and a lost connection",
       "action": "Start a session",
       "expected": "ErrWorkspaceReuseUnsafe names the check and the row is unchanged",
-      "check": "(cd apps/backend && go test ./internal/orchestrator/executor -run 'SSHBranchIdentity|ReuseEnvironmentInventory|ResumeCheckout' -count=1)\n(cd apps/backend && go test ./internal/agent/runtime/lifecycle -run 'SSHCheckoutIdentity' -count=1)",
+      "check": "(cd apps/backend && go test ./internal/orchestrator/executor -run 'SSHBranchIdentity|ReuseEnvironmentInventory|ResumeCheckout' -count=1)\n(cd apps/backend && go test ./internal/agent/runtime/lifecycle -run 'SSHCloneCheckoutIdentityProbe' -count=1)",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -96,7 +100,7 @@ The manual repair action, multi-repository tasks, other remote executors, and an
       "setup": "Two sessions that start at the same time on one stale row",
       "action": "Correct the row from both",
       "expected": "One update succeeds, the other accepts the corrected row, and both sessions attach",
-      "check": "(cd apps/backend && go test ./internal/orchestrator/executor -run 'SSHBranchIdentity|ReuseEnvironmentInventory|ResumeCheckout' -count=1)\n(cd apps/backend && go test ./internal/task/repository/sqlite -run 'EnvironmentRepoBranchSlug' -count=1)",
+      "check": "(cd apps/backend && go test ./internal/orchestrator/executor -run 'SSHBranchIdentity|ReuseEnvironmentInventory|ResumeCheckout' -count=1)\n(cd apps/backend && go test ./internal/task/repository/sqlite -run 'CompareAndSetSSHCloneBranchIdentity' -count=1)",
       "surfaces": []
     }
   ]
@@ -107,8 +111,8 @@ The manual repair action, multi-repository tasks, other remote executors, and an
 
 ```bash
 (cd apps/backend && go test ./internal/orchestrator/executor -run 'SSHBranchIdentity|ReuseEnvironmentInventory|ResumeCheckout' -count=1)
-(cd apps/backend && go test ./internal/agent/runtime/lifecycle -run 'SSHCheckoutIdentity' -count=1)
-(cd apps/backend && go test ./internal/task/repository/sqlite -run 'EnvironmentRepoBranchSlug' -count=1)
+(cd apps/backend && go test ./internal/agent/runtime/lifecycle -run 'SSHCloneCheckoutIdentityProbe' -count=1)
+(cd apps/backend && go test ./internal/task/repository/sqlite -run 'CompareAndSetSSHCloneBranchIdentity' -count=1)
 ```
 
 ## Files likely touched
@@ -227,6 +231,54 @@ The [clone URL resume fix](../clone-url-resume-checkout-identity/plan.md) and th
     },
     "verdict": "pass",
     "resolution": "Refresh the evidence receipt to include all implementation files changed by this order."
+  },
+  {
+    "id": "S1",
+    "attempt": 3,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/backend && go test ./internal/orchestrator/executor -run 'SSHBranchIdentity|ReuseEnvironmentInventory|ResumeCheckout' -count=1)\n(cd apps/backend && go test ./internal/agent/runtime/lifecycle -run 'SSHCloneCheckoutIdentityProbe' -count=1)\n(cd apps/backend && go test ./internal/task/repository/sqlite -run 'CompareAndSetSSHCloneBranchIdentity' -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "4eb29ab43db6a86e67b8a3cf86dced2559494e11e657c6efbc753642ee9d499a",
+    "observed": "Executor SSH branch identity, environment inventory and resume checkout tests passed.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S2",
+    "attempt": 3,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/backend && go test ./internal/orchestrator/executor -run 'SSHBranchIdentity|ReuseEnvironmentInventory|ResumeCheckout' -count=1)\n(cd apps/backend && go test ./internal/agent/runtime/lifecycle -run 'SSHCloneCheckoutIdentityProbe' -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "4eb29ab43db6a86e67b8a3cf86dced2559494e11e657c6efbc753642ee9d499a",
+    "observed": "Lifecycle SSH clone checkout identity probe test passed.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S3",
+    "attempt": 3,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/backend && go test ./internal/orchestrator/executor -run 'SSHBranchIdentity|ReuseEnvironmentInventory|ResumeCheckout' -count=1)\n(cd apps/backend && go test ./internal/task/repository/sqlite -run 'CompareAndSetSSHCloneBranchIdentity' -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "4eb29ab43db6a86e67b8a3cf86dced2559494e11e657c6efbc753642ee9d499a",
+    "observed": "SQLite compare-and-set SSH clone branch identity test passed.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
   }
 ]
 ```

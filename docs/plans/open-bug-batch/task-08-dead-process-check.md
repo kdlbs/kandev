@@ -15,6 +15,10 @@ system_design:
   - ../../specs/platform/system-design/agentctl-instance-stop.md
 ---
 
+
+
+
+
 # Task 08: Count a dead process as ended in the stop tests
 
 ## Summary
@@ -130,6 +134,38 @@ The trace and patch in the issue. A local run on `1d68a0afc3` completed 173 iter
     ],
     "sha256": {
       "docs/plans/open-bug-batch/evidence/task-08-dead-process-check.log": "ef39ff3def1c8079b63dca089157daae8e5580d874f90ca4c871e525b6444372"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S1",
+    "attempt": 2,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/backend && go test ./internal/agentctl/server/process -run '^TestOpenCodeServerOwnership$/^mixed$' -count=200)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "624df7ca5578979402508e25041ac2b30686e2e15b4c97a55fce74e7810bed10",
+    "observed": "OpenCode mixed ownership case passed 200 repetitions.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S2",
+    "attempt": 2,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/backend && go test ./internal/agentctl/server/process -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "624df7ca5578979402508e25041ac2b30686e2e15b4c97a55fce74e7810bed10",
+    "observed": "Full process package test passed.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
     },
     "verdict": "pass"
   }

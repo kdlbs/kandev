@@ -179,6 +179,67 @@ func TestCreateTaskCloneSourceAllowsRemoteLocalDockerAndInheritedWorkspace(t *te
 	})
 }
 
+func TestCreateTaskRemoteDockerRejectsWorkspaceFoldersBeforeInsert(t *testing.T) {
+	for _, testCase := range []struct {
+		name    string
+		sources func(cloneSourceFixture) []WorkspaceSourceInput
+	}{
+		{
+			name: "folder only",
+			sources: func(cloneSourceFixture) []WorkspaceSourceInput {
+				return []WorkspaceSourceInput{{Kind: WorkspaceSourceFolder, LocalPath: t.TempDir(), DisplayName: "assets"}}
+			},
+		},
+		{
+			name: "folder plus repository",
+			sources: func(f cloneSourceFixture) []WorkspaceSourceInput {
+				return []WorkspaceSourceInput{
+					{Kind: WorkspaceSourceFolder, LocalPath: t.TempDir(), DisplayName: "assets"},
+					{Kind: WorkspaceSourceRepository, RepositoryID: f.remote.ID, BaseBranch: "main"},
+				}
+			},
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			f := newCloneSourceFixture(t)
+			sources := testCase.sources(f)
+			_, err := f.svc.CreateTask(context.Background(), &CreateTaskRequest{
+				WorkspaceID: "ws-clone-source", WorkflowID: "wf-clone-source", WorkflowStepID: "step-clone-source",
+				Title: "Remote Docker folder", ExecutorType: string(models.ExecutorTypeRemoteDocker),
+				WorkspaceSources: &sources,
+			})
+			if !errors.Is(err, ErrInvalidWorkspaceSource) {
+				t.Fatalf("CreateTask error = %v, want ErrInvalidWorkspaceSource", err)
+			}
+			for _, expected := range []string{"workspace folders", "worktree", "remove"} {
+				if !strings.Contains(err.Error(), expected) {
+					t.Errorf("CreateTask error = %q, want it to contain %q", err, expected)
+				}
+			}
+			var taskCount int
+			if countErr := f.repo.DB().QueryRowContext(context.Background(),
+				"SELECT COUNT(*) FROM tasks WHERE workspace_id = ?", "ws-clone-source").Scan(&taskCount); countErr != nil {
+				t.Fatalf("count tasks after rejection: %v", countErr)
+			}
+			if taskCount != 0 {
+				t.Fatalf("task rows after rejected request = %d, want 0", taskCount)
+			}
+		})
+	}
+}
+
+func TestCreateTaskWorktreeAllowsWorkspaceFolders(t *testing.T) {
+	f := newCloneSourceFixture(t)
+	sources := []WorkspaceSourceInput{{Kind: WorkspaceSourceFolder, LocalPath: t.TempDir(), DisplayName: "assets"}}
+	result, err := f.svc.CreateTask(context.Background(), &CreateTaskRequest{
+		WorkspaceID: "ws-clone-source", WorkflowID: "wf-clone-source", WorkflowStepID: "step-clone-source",
+		Title: "Worktree folder", ExecutorType: string(models.ExecutorTypeWorktree), WorkspaceSources: &sources,
+	})
+	if err != nil || result.Task == nil {
+		t.Fatalf("CreateTask(worktree folder) = %v, %v; want task", result.Task, err)
+	}
+}
+
 func TestCreateTaskCloneSourceAllowsExecutorWhenOriginLookupTimesOut(t *testing.T) {
 	f := newCloneSourceFixture(t)
 	gitDir := t.TempDir()

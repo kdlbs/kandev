@@ -2,6 +2,7 @@ package clarification
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -153,6 +154,43 @@ func TestResolverRestoreWaitTimeoutLeavesBundlePending(t *testing.T) {
 	}
 	if got := stringFromMetadata(repo.messages[pendingID][0].Metadata, metaStatusKey); got != string(StatusPending) {
 		t.Fatalf("status after wait timeout = %q, want pending", got)
+	}
+}
+
+func TestResolverRestoreWaitParentCancellationLeavesBundlePending(t *testing.T) {
+	const pendingID = "pending-restore-wait-parent-cancel"
+	store := NewStore(time.Minute)
+	waitEntered := make(chan struct{})
+	resumer := &restoreWaitTestResumer{waitFn: func(ctx context.Context, _, _ string) error {
+		close(waitEntered)
+		<-ctx.Done()
+		return ctx.Err()
+	}}
+	resolver, repo, _ := newRestoreWaitResolver(pendingID, store, resumer)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct {
+		claimed bool
+		err     error
+	}, 1)
+	go func() {
+		_, claimed, err := resolver.ResolveBundle(ctx, pendingID, resolverAnswer())
+		done <- struct {
+			claimed bool
+			err     error
+		}{claimed: claimed, err: err}
+	}()
+	<-waitEntered
+	cancel()
+	result := <-done
+	if result.claimed || !errors.Is(result.err, context.Canceled) {
+		t.Fatalf("response claimed=%v error=%v, want unclaimed context cancellation", result.claimed, result.err)
+	}
+	if got := stringFromMetadata(repo.messages[pendingID][0].Metadata, metaStatusKey); got != string(StatusPending) {
+		t.Fatalf("status after parent cancellation = %q, want pending", got)
+	}
+	if got := resumer.resumeCalls.Load(); got != 0 {
+		t.Fatalf("resume calls after parent cancellation = %d, want 0", got)
 	}
 }
 

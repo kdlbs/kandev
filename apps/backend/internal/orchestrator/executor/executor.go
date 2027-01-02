@@ -934,6 +934,8 @@ type LaunchOptions struct {
 	// its workflow dispatcher. Nil keeps the caller's existing start policy.
 	RequiredSessionState *models.TaskSessionState
 	TurnID               string
+	// FirstStartTurnID identifies only a turn created by this first-start dispatch.
+	FirstStartTurnID string
 	// DeliverySubmissionID binds a persisted direct first message to the
 	// initial agentctl prompt.
 	DeliverySubmissionID string

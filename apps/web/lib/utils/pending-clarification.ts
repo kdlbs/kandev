@@ -196,8 +196,16 @@ export function findSupersededPendingClarificationGroups(
   messages?: readonly Message[] | null,
   currentTurnId?: string | null,
 ): Message[][] {
-  if (!messages?.length || currentTurnId === undefined) return [];
+  if (!messages?.length || currentTurnId == null) return [];
   return groupSupersededClarifications(messages, currentTurnId)
+    .map(completePendingClarificationBundle)
+    .filter((bundle): bundle is Message[] => bundle !== null)
+    .sort(compareSupersededClarificationBundles);
+}
+
+export function findPendingClarificationGroups(messages?: readonly Message[] | null): Message[][] {
+  if (!messages?.length) return [];
+  return groupSupersededClarifications(messages, null)
     .map(completePendingClarificationBundle)
     .filter((bundle): bundle is Message[] => bundle !== null)
     .sort(compareSupersededClarificationBundles);

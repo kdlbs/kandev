@@ -17,6 +17,10 @@ system_design:
   - ../../specs/executors/system-design/per-user-ownership.md
 ---
 
+
+
+
+
 # Task 02: Require a launch actor when starting a prepared session
 
 ## Summary
@@ -208,6 +212,54 @@ Assert that no runtime call of any kind happened, because the reuse path starts 
     ],
     "sha256": {
       "docs/plans/open-bug-batch/evidence/task-02-prepared-start-actor-attempt-2.log": "bd3cdbc6b264b712c1470f4d61a5a901461672dabda945b7b207b84d45ca2d98"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S1",
+    "attempt": 3,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/backend && go test ./internal/orchestrator -run 'TestColdResumeAdmission|TestPreparedSession' -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "5e6fe2ce4dcead98d4f6a4864ebb4d82725b3ed5a7a39a0fc6d8d516a3c8ee9b",
+    "observed": "Prepared-session admission tests passed; missing actor identity is rejected before runtime work.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S2",
+    "attempt": 3,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/backend && go test ./internal/orchestrator -run 'TestColdResumeAdmission|TestPreparedSession' -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "5e6fe2ce4dcead98d4f6a4864ebb4d82725b3ed5a7a39a0fc6d8d516a3c8ee9b",
+    "observed": "Executor resume actor tests passed, including a real identity with an empty user ID.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S3",
+    "attempt": 2,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/backend && go test ./internal/orchestrator/executor -run 'TestResumeSessionWithOptionsRequires' -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "5e6fe2ce4dcead98d4f6a4864ebb4d82725b3ed5a7a39a0fc6d8d516a3c8ee9b",
+    "observed": "User, executor and synthetic identity paths passed; the fixture models a backend restart with no in-memory execution.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
     },
     "verdict": "pass"
   }

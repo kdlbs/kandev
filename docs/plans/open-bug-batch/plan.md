@@ -93,7 +93,7 @@ No schema, configuration, or dependency changes are needed.
 
 ## UI mocks
 
-Source: [mocks.html](mocks.html). The Before views are drawn from the current component source.
+The local mock source is workspace-only and is not included in this PR. Fresh screenshots of the delivered behavior are attached below.
 
 - `UI-01: Started answer, desktop` covers AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.8 and 002.9.
 - `UI-02: Started answer with a waiting question, phone` covers 002.8 and 002.10.

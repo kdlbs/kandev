@@ -18,8 +18,10 @@ import {
 } from "./clarification-draft-context";
 import { ClarificationPanelSection } from "./clarification-panel-section";
 import type { FileAttachment } from "./file-attachment";
+import { useClarificationAnswerAttachments } from "./use-clarification-answer-attachments";
 
 const draftOwner = vi.hoisted(() => ({}));
+const CURRENT_TURN_ID = "turn-current";
 
 vi.mock("@/components/state-provider", () => ({
   useOptionalAppStoreApi: () => draftOwner,
@@ -74,6 +76,27 @@ vi.mock("./file-attachment", async () => {
   return { ...actual, processFile };
 });
 
+describe("retained answer attachment selection", () => {
+  beforeEach(() => clearAnswerDrafts(draftOwner));
+
+  it("promotes a late bundle as soon as an attachment is staged", async () => {
+    const pendingId = "pending-attachment";
+    const old = question(pendingId, "turn-old", 0, 1);
+    const active = question(`${pendingId}-next`, CURRENT_TURN_ID, 0, 1);
+    render(
+      <Root>
+        <AttachmentSelection messages={[old, active]} />
+      </Root>,
+    );
+
+    expect(screen.getByTestId("attachment-retained-bundle").textContent).toBe("");
+    fireEvent.click(screen.getByTestId("stage-answer-file"));
+    await waitFor(() =>
+      expect(screen.getByTestId("attachment-retained-bundle").textContent).toBe(old.id),
+    );
+  });
+});
+
 const taskId = "task-retained";
 const sessionId = "session-retained";
 const pendingId = "pending-old";
@@ -111,7 +134,7 @@ function Selection({ messages }: { messages: readonly Message[] }) {
     messages,
     taskId,
     sessionId,
-    "turn-current",
+    CURRENT_TURN_ID,
     false,
   );
   const visible = useIsRetainedClarificationPanelVisible(draftKey);
@@ -119,6 +142,40 @@ function Selection({ messages }: { messages: readonly Message[] }) {
     <>
       <output data-testid="retained-bundle">{retained.map((item) => item.id).join(",")}</output>
       <output data-testid="retained-visible">{String(visible)}</output>
+    </>
+  );
+}
+
+function AttachmentSelection({ messages }: { messages: readonly Message[] }) {
+  const { group } = useStartedClarificationGroup(
+    messages,
+    taskId,
+    sessionId,
+    CURRENT_TURN_ID,
+    true,
+  );
+  const metadata = messages[0]?.metadata as
+    | { pending_id?: string; question_id?: string }
+    | undefined;
+  const questionId = metadata?.question_id ?? "question-old";
+  const attachments = useClarificationAnswerAttachments({
+    messages,
+    questionIds: [questionId],
+    pendingId: metadata?.pending_id ?? null,
+  });
+  return (
+    <>
+      <output data-testid="attachment-retained-bundle">
+        {group.map((item) => item.id).join(",")}
+      </output>
+      <button
+        data-testid="stage-answer-file"
+        onClick={() =>
+          attachments.addFiles(questionId, [
+            new File([new Uint8Array([1])], "proof.png", { type: "image/png" }),
+          ])
+        }
+      />
     </>
   );
 }
@@ -134,7 +191,7 @@ it("selects a started superseded bundle and keeps it out of the transcript while
   const currentMessage = message({
     id: "message-current",
     type: "message",
-    turn_id: "turn-current",
+    turn_id: CURRENT_TURN_ID,
     created_at: "2027-01-01T10:01:00Z",
     metadata: undefined,
   });

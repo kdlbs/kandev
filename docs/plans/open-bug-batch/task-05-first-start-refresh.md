@@ -20,6 +20,10 @@ system_design:
   - ../../specs/workspaces/system-design/worktree-first-start-refresh.md
 ---
 
+
+
+
+
 # Task 05: Start the first agent from the current base
 
 ## Summary
@@ -57,6 +61,9 @@ When a worktree is created, remote checkouts, setup script reruns, and worktrees
     "apps/backend/internal/orchestrator/executor/executor_execute.go",
     "apps/backend/internal/orchestrator/executor/executor_first_start_refresh.go",
     "apps/backend/internal/orchestrator/executor/executor_first_start_refresh_test.go",
+    "apps/backend/internal/orchestrator/executor/executor.go",
+    "apps/backend/internal/orchestrator/task_operations.go",
+    "apps/backend/internal/orchestrator/session_first_start_refresh_integration_test.go",
     "apps/backend/internal/worktree/first_start_refresh.go",
     "apps/backend/internal/worktree/first_start_refresh_test.go",
     "apps/backend/internal/worktree/manager_git.go",
@@ -75,10 +82,10 @@ When a worktree is created, remote checkouts, setup script reruns, and worktrees
         "AC-WORKSPACES-WORKTREE-BASE-REFRESH-002.6"
       ],
       "owner": "worktree and executor tests",
-      "setup": "Two prepared repositories without turns, whose remote bases gained commits",
-      "action": "Start the first agent, in the prepared session and in a new session",
-      "expected": "Both worktrees contain the new base commits before the prompt is delivered",
-      "check": "(cd apps/backend && go test ./internal/worktree -run 'FirstStart' -count=1)\n(cd apps/backend && go test ./internal/orchestrator/executor -run 'FirstStart' -count=1)",
+      "setup": "A prepared session and a new session started in a prepared environment, each with a remote base that gained a commit after preparation",
+      "action": "Start through `Service.StartCreatedSession` and `Service.StartTask` using a real turn service and worktree manager",
+      "expected": "Both service paths create the initial turn, refresh the worktree, and `LaunchAgent` observes the new remote commit before the prompt is delivered",
+      "check": "(cd apps/backend && go test ./internal/worktree -run 'FirstStart' -count=1)\n(cd apps/backend && go test ./internal/orchestrator/executor -run 'FirstStart' -count=1)\n(cd apps/backend && go test ./internal/orchestrator -run 'ServiceFirstStartRefreshesPreparedEnvironment' -count=1)",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -91,8 +98,8 @@ When a worktree is created, remote checkouts, setup script reruns, and worktrees
         "AC-WORKSPACES-WORKTREE-BASE-REFRESH-002.4"
       ],
       "owner": "worktree and executor tests",
-      "setup": "One case each: changed file, untracked file, local commit, rewritten base, recorded turn, live sibling agent, checkout branch, pull request, and inherited environment",
-      "action": "Start the first agent",
+      "setup": "One case each: changed file, untracked file, local commit, rewritten base, earlier turn in the launch session, turn in a sibling session, live sibling agent, checkout branch, pull request, and inherited environment",
+      "action": "Start the first agent in each environment",
       "expected": "HEAD and files are unchanged, no warning is returned, and the agent starts",
       "check": "(cd apps/backend && go test ./internal/worktree -run 'FirstStart' -count=1)\n(cd apps/backend && go test ./internal/orchestrator/executor -run 'FirstStart' -count=1)",
       "surfaces": [],
@@ -121,6 +128,7 @@ When a worktree is created, remote checkouts, setup script reruns, and worktrees
 ```bash
 (cd apps/backend && go test ./internal/worktree -run 'FirstStart' -count=1)
 (cd apps/backend && go test ./internal/orchestrator/executor -run 'FirstStart' -count=1)
+(cd apps/backend && go test ./internal/orchestrator -run 'ServiceFirstStartRefreshesPreparedEnvironment' -count=1)
 ```
 
 ## Files likely touched
@@ -128,6 +136,9 @@ When a worktree is created, remote checkouts, setup script reruns, and worktrees
 - `apps/backend/internal/orchestrator/executor/executor_execute.go`
 - `apps/backend/internal/orchestrator/executor/executor_first_start_refresh.go`
 - `apps/backend/internal/orchestrator/executor/executor_first_start_refresh_test.go`
+- `apps/backend/internal/orchestrator/executor/executor.go`
+- `apps/backend/internal/orchestrator/task_operations.go`
+- `apps/backend/internal/orchestrator/session_first_start_refresh_integration_test.go`
 - `apps/backend/internal/worktree/first_start_refresh.go`
 - `apps/backend/internal/worktree/first_start_refresh_test.go`
 - `docs/public/git-operations.md`
@@ -566,6 +577,54 @@ Launch admission can now relocate a moved adopted worktree (`reconcileMovedWorkt
     },
     "verdict": "pass",
     "resolution": "The rewritten-base regression now also asserts unchanged worktree content. Re-ran the worktree and executor FirstStart checks on the latest inputs."
+  },
+  {
+    "id": "S1",
+    "attempt": 10,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/backend && go test ./internal/worktree -run 'FirstStart' -count=1)\n(cd apps/backend && go test ./internal/orchestrator/executor -run 'FirstStart' -count=1)\n(cd apps/backend && go test ./internal/orchestrator -run 'ServiceFirstStartRefreshesPreparedEnvironment' -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "cab9d01353bdb916740e8a48d834c6887c9b636c822c5622b8e999a25911c99a",
+    "observed": "Worktree, executor and service integration tests passed; both service launch paths observe the post-preparation remote commit in LaunchAgent.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S2",
+    "attempt": 10,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/backend && go test ./internal/worktree -run 'FirstStart' -count=1)\n(cd apps/backend && go test ./internal/orchestrator/executor -run 'FirstStart' -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "cab9d01353bdb916740e8a48d834c6887c9b636c822c5622b8e999a25911c99a",
+    "observed": "First-start skip tests passed for local commits, rewritten bases, prior turns and sibling turns; worktree state remains unchanged and launch proceeds.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S3",
+    "attempt": 10,
+    "resolution": "Refreshed the receipt against the updated work-order and linked design inputs; reran the focused scenario checks on the current working tree.",
+    "command": "(cd apps/backend && go test ./internal/worktree -run 'FirstStart' -count=1)",
+    "revision": "baacaca6ed9ccae7145abd553680ce9f2eab43e0 plus tested working tree",
+    "digest": "cab9d01353bdb916740e8a48d834c6887c9b636c822c5622b8e999a25911c99a",
+    "observed": "Fetch failure, ignored-file collision and cancellation tests passed. The ignored file is kept. An overlay baseline at baacaca6 failed both service cases at the stale-HEAD assertion; the current code passes both.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254"
+    },
+    "verdict": "pass"
   }
 ]
 ```

@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: auth
 requirements:
   - REQ-AUTH-ROLES-AND-SCOPES-002

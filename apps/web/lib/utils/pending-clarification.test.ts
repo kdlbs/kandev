@@ -297,6 +297,7 @@ describe("findSupersededPendingClarificationGroups", () => {
     });
     expect(findSupersededPendingClarificationGroups([answered], CURRENT_TURN_ID)).toEqual([]);
     expect(findSupersededPendingClarificationGroups([answered], undefined)).toEqual([]);
+    expect(findSupersededPendingClarificationGroups([answered], null)).toEqual([]);
   });
 });
 
