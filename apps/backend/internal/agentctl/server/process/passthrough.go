@@ -145,7 +145,7 @@ func (o *PassthroughOwner) Start(ctx context.Context, req types.PassthroughStart
 	if err != nil {
 		return o.finishStart(req.OperationID, digest, err)
 	}
-	_, startErr := o.runner.Start(ctx, startRequest)
+	_, startErr := o.runner.Start(ctx, o.isolatedRequest(startRequest))
 	return o.finishStart(req.OperationID, digest, startErr)
 }
 

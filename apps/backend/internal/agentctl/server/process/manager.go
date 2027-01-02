@@ -37,6 +37,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/deliverylimits"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/common/agentlaunch"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/mcpmode"
@@ -3160,14 +3161,14 @@ func (m *Manager) buildFinalCommand() error {
 	if err != nil {
 		return err
 	}
-	finalArgs, err := m.prepareSessionArgs(commandArgs)
+	finalArgs, err := m.prepareSessionArgs(m.isolateAgentNode(commandArgs))
 	if err != nil {
 		return err
 	}
 	if err := m.prepareOneShotArgs(); err != nil {
 		return err
 	}
-	m.finalCommand = strings.Join(finalArgs, " ")
+	m.finalCommand = strings.Join(agentlaunch.Unwrap(finalArgs), " ")
 	if !m.cfg.LaunchWrapper.IsZero() {
 		m.finalCommand = "[wrapped agent]"
 	}
