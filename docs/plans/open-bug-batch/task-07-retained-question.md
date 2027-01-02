@@ -803,6 +803,106 @@ The existing late-answer flow, the draft cache, and the clarification browser te
         "visual_verdict": "pass"
       }
     }
+  },
+  {
+    "id": "S1",
+    "attempt": 7,
+    "resolution": "The only changed product-package input was a component test; reran the affected test suite and retained the prior desktop and phone journey evidence for unchanged product code.",
+    "command": "(cd apps/web && pnpm exec vitest run components/task/chat/clarification-retained-answer.test.tsx)",
+    "revision": "Candidate 02786d2b5f426baef0169bbf80278936ab1a7dab plus the test-only follow-up.",
+    "digest": "40e37ae78debaf7126d3195277d7be15434b751537716461070f1f1510ce3e5e",
+    "observed": "The new restored-answer mode-switch regression passed; the existing managed desktop and phone journeys still cover the unchanged product source.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/review-feedback-followup.md",
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/review-feedback-followup.md": "02213716f4ab014e515cc41e227717e80748962e2ce12bf3505161661541db64",
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-desktop.png": "965dc98c6c7180579b0055233c6c44761767f866c0db862478d220429d3edcb2",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-phone.png": "0d1b94306f407488a6814dc0192e59dd9d6036d12e3ee11bfab7271a477fa37e"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop task chat": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-desktop.png",
+        "simplicity": "The question, retained answer and current turn state share one clear panel.",
+        "simplicity_verdict": "pass",
+        "visual": "The retained answer and later question fit without clipping.",
+        "visual_verdict": "pass"
+      },
+      "phone task chat": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-phone.png",
+        "simplicity": "The question and retained answer stay grouped in the compact panel.",
+        "simplicity_verdict": "pass",
+        "visual": "The answer, next question and composer remain visible in the phone viewport.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "S2",
+    "attempt": 7,
+    "resolution": "The only changed product-package input was a component test; reran the affected test suite and retained the prior transcript and composer journey evidence for unchanged product code.",
+    "command": "(cd apps/web && pnpm exec vitest run lib/utils/pending-clarification.test.ts components/task/chat/clarification-panel-section.test.tsx components/task/chat/clarification-retained-answer.test.tsx)",
+    "revision": "Candidate 02786d2b5f426baef0169bbf80278936ab1a7dab plus the test-only follow-up.",
+    "digest": "40e37ae78debaf7126d3195277d7be15434b751537716461070f1f1510ce3e5e",
+    "observed": "The affected component suite passed 77 tests, including the latest-answer payload regression; existing desktop and phone transcript journeys remain applicable to unchanged product code.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/review-feedback-followup.md",
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/review-feedback-followup.md": "02213716f4ab014e515cc41e227717e80748962e2ce12bf3505161661541db64",
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-desktop.png": "20b5859d0de99a7ae503f5b03227747be88e1384e30103ad8ddb4030bba6ca18",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-phone.png": "7828bf8bc3412b8be31534e7a597bbbcb4e6fa4caa5ff87c4105e3646f4f8e07"
+    },
+    "verdict": "pass",
+    "review": {
+      "question panel": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-desktop.png",
+        "simplicity": "The active question is easy to identify alongside the retained answer.",
+        "simplicity_verdict": "pass",
+        "visual": "The question panel shows the moved-on notice and current controls without overlap.",
+        "visual_verdict": "pass"
+      },
+      "transcript": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-phone.png",
+        "simplicity": "The transcript and reopened question remain easy to distinguish.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone transcript keeps the prior answer visible without horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "S3",
+    "attempt": 7,
+    "resolution": "The only changed product-package input was a component test; reran the affected test suite and retained the prior moved-on journey evidence for unchanged product code.",
+    "command": "(cd apps/web && pnpm exec vitest run lib/utils/pending-clarification.test.ts components/task/chat/clarification-panel-section.test.tsx components/task/chat/clarification-retained-answer.test.tsx)",
+    "revision": "Candidate 02786d2b5f426baef0169bbf80278936ab1a7dab plus the test-only follow-up.",
+    "digest": "40e37ae78debaf7126d3195277d7be15434b751537716461070f1f1510ce3e5e",
+    "observed": "The affected component suite passed 77 tests, including the latest-answer payload regression; the prior desktop and phone moved-on journeys remain applicable to unchanged product code.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/review-feedback-followup.md",
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/review-feedback-followup.md": "02213716f4ab014e515cc41e227717e80748962e2ce12bf3505161661541db64",
+      "docs/plans/open-bug-batch/evidence/final-implementation-run.md": "41a8d1887d92dc3ef07e3e7bebadb36161419fe4ec62b605a0c9350e0624f254",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-moved-on-desktop.png": "4fa045e06b1db3c02bc88ca350c940ced8861abe42ae72d1e7cf9322ccec2866"
+    },
+    "verdict": "pass",
+    "review": {
+      "question panel": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-moved-on-desktop.png",
+        "simplicity": "The active question is easy to identify alongside the retained answer.",
+        "simplicity_verdict": "pass",
+        "visual": "The question panel shows the moved-on notice and current controls without overlap.",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```

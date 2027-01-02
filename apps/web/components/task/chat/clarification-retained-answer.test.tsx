@@ -9,6 +9,7 @@ import {
   registerVisibleAnswerDraftPanel,
   writeAnswerDraft,
 } from "@/lib/clarification/answer-draft-cache";
+import type { LateClarificationSnapshot } from "@/lib/clarification/late-clarification-message";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
 import {
   clarificationDraftBundleKey,
@@ -260,7 +261,7 @@ function PanelHost({
   messages: readonly Message[];
   active: readonly Message[];
   turn: string;
-  onLateAnswer: () => Promise<"sent" | "queued">;
+  onLateAnswer: (snapshot: LateClarificationSnapshot) => Promise<"sent" | "queued">;
 }) {
   const { group, superseded: showing } = useStartedClarificationGroup(
     messages,
@@ -396,5 +397,51 @@ describe("retained answer panel", () => {
       ),
     );
     expect(onLateAnswer).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("restored clarification answers on mode change", () => {
+  beforeEach(() => clearAnswerDrafts(draftOwner));
+
+  it("submits live edits after a restored answer moves to late mode", async () => {
+    const pending = "pending-mode-switch";
+    const questionId = `${pending}-0`;
+    const identity = answerDraftIdentity(taskId, clarificationDraftBundleKey(sessionId, pending));
+    const oldQuestion = question(pending, "turn-old", 0, 1);
+    const nextQuestion = question(`${pending}-next`, "turn-new", 0, 1);
+    const sendLate = vi
+      .fn<(snapshot: LateClarificationSnapshot) => Promise<"sent" | "queued">>()
+      .mockResolvedValue("queued");
+    const panel = (moved: boolean) => (
+      <Root>
+        <PanelHost
+          messages={moved ? [oldQuestion, nextQuestion] : [oldQuestion]}
+          active={moved ? [nextQuestion] : [oldQuestion]}
+          turn={moved ? "turn-new" : "turn-old"}
+          onLateAnswer={sendLate}
+        />
+      </Root>
+    );
+
+    act(() => {
+      writeAnswerDraft(draftOwner, identity, answerDraftGeneration(draftOwner), {
+        customDrafts: { [questionId]: "old paragraph" },
+        activeIndex: 0,
+        answers: [{ question_id: questionId, selected_options: [], custom_text: "old paragraph" }],
+      });
+    });
+
+    const view = render(panel(false));
+    const field = () => screen.getByTestId<HTMLInputElement>("clarification-input");
+    await waitFor(() => expect(field().value).toBe("old paragraph"));
+    fireEvent.change(field(), { target: { value: "new paragraph\n" } });
+    view.rerender(panel(true));
+
+    expect(field().value).toBe("new paragraph\n");
+    fireEvent.click(screen.getByTestId("clarification-late-submit"));
+    await waitFor(() => expect(sendLate).toHaveBeenCalledTimes(1));
+    expect(sendLate.mock.calls[0][0].answers).toEqual([
+      { question_id: questionId, selected_options: [], custom_text: "new paragraph" },
+    ]);
   });
 });
