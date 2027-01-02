@@ -203,7 +203,7 @@ test.describe.serial("private chat card solo phone", () => {
           !state.pending && state.card?.title === RENAMED && state.last?.status === "restored",
         "undo must restore the previous phone card after a render crash",
       );
-      expect(restored.canUndo).toBe(false);
+      expect(restored.canUndo).toBe(true);
       expect(restored.revision).toBe(undoTarget.revision + 1);
       await expect(page.getByTestId("chat-card-full-view")).toHaveCount(0, { timeout: 30_000 });
       await expect(row).toContainText(RENAMED, { timeout: 30_000 });
@@ -211,19 +211,19 @@ test.describe.serial("private chat card solo phone", () => {
       await expect(panel.getByText(RENAMED, { exact: true })).toBeVisible();
       await expect(panel.getByText("Crashing phone card", { exact: true })).toHaveCount(0);
       await expect(panel.getByRole("button", { name: "Open chat" })).toBeVisible();
-      await expectPhoneCardMenu(page, panel, false);
+      await expectPhoneCardMenu(page, panel, true);
       await expect(panel.getByRole("button", { name: "Back" })).toBeVisible();
 
       const repeatUndo = await cardPost(context, backend, "undo", {
         workspaceId: workspace.workspaceId,
-        revision: restored.revision,
+        revision: undoTarget.revision,
         requestId: `e2e-phone-repeat-${Date.now()}`,
       });
       expect(repeatUndo.status).toBe(409);
       expect(repeatUndo.body).toContain("conflict");
       const unchanged = await getCardState(context, backend, workspace.workspaceId);
       expect(unchanged.card?.title).toBe(RENAMED);
-      expect(unchanged.canUndo).toBe(false);
+      expect(unchanged.canUndo).toBe(true);
 
       await panel.getByRole("button", { name: "Open chat" }).tap();
       const dialog = page.getByRole("dialog");

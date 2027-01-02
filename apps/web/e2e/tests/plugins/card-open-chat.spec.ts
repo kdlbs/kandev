@@ -134,7 +134,7 @@ test("Open chat and desktop expand work for non-task cards on desktop and phone"
   ).toBeVisible();
 
   // Desktop card menu shows Open chat pointing at the originating task and session.
-  const expectedHref = `/t/${encodeURIComponent(card.taskId)}?sessionId=${encodeURIComponent(card.sessionId)}`;
+  const expectedHref = `/t/${encodeURIComponent(card.taskId)}?from=card&sessionId=${encodeURIComponent(card.sessionId)}`;
   await desktopCard.getByRole("button", { name: "Card actions" }).click();
   const openChatItem = desktopPage.getByRole("menuitem", { name: "Open chat" });
   await expect(openChatItem).toBeVisible();
