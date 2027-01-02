@@ -44,6 +44,7 @@ Key-bar taps focus the terminal on screen, not the first one in the document.
     "apps/web/lib/terminal/refocus-xterm.ts",
     "apps/web/lib/terminal/refocus-xterm.test.ts",
     "apps/web/components/task/mobile/mobile-terminal-pane.tsx",
+    "apps/web/components/task/mobile/mobile-terminal-pane.test.tsx",
     "apps/web/components/task/mobile/mobile-terminal-keybar.tsx",
     "apps/web/components/task/mobile/mobile-terminal-keybar.test.tsx",
     "apps/web/components/task/mobile/session-mobile-layout.tsx"
@@ -55,7 +56,7 @@ Key-bar taps focus the terminal on screen, not the first one in the document.
       "setup": "Two mounted terminals. The hidden one comes first in the document.",
       "action": "Tap a key with an open socket and while the visible terminal's sender is unavailable during reconnect, then switch terminals and tap again.",
       "expected": "Focus is in the visible terminal each time. A late cleanup does not remove the new registration.",
-      "check": "Run mobile-active-terminal.test.ts and mobile-terminal-keybar.test.tsx.",
+      "check": "Run mobile-active-terminal.test.ts, mobile-terminal-keybar.test.tsx, and mobile-terminal-pane.test.tsx.",
       "surfaces": [],
       "owner": "04-key-bar-focus"
     }
@@ -66,7 +67,7 @@ Key-bar taps focus the terminal on screen, not the first one in the document.
 ## Verification
 
 ```bash
-(cd apps/web && pnpm exec vitest run lib/terminal/mobile-active-terminal.test.ts components/task/mobile/mobile-terminal-keybar.test.tsx components/task/mobile/session-mobile-layout.test.tsx)
+(cd apps/web && pnpm exec vitest run lib/terminal/mobile-active-terminal.test.ts components/task/mobile/mobile-terminal-keybar.test.tsx components/task/mobile/mobile-terminal-pane.test.tsx components/task/mobile/session-mobile-layout.test.tsx)
 ```
 
 ## Files likely touched

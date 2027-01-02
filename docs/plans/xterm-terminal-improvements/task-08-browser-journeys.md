@@ -110,6 +110,7 @@ The terminal keeps its bounds, text, and controls. Visible output on the light b
     "apps/web/components/task/mobile/mobile-terminal-keybar.test.tsx",
     "apps/web/components/task/mobile/mobile-terminal-keybar.tsx",
     "apps/web/components/task/mobile/mobile-terminal-pane.tsx",
+    "apps/web/components/task/mobile/mobile-terminal-pane.test.tsx",
     "apps/web/components/task/mobile/session-mobile-layout.tsx",
     "apps/web/components/task/passthrough-terminal.tsx",
     "apps/web/components/task/shell-terminal.test.tsx",
@@ -188,11 +189,8 @@ The terminal keeps its bounds, text, and controls. Visible output on the light b
       "setup": "A light theme, a task with two terminals, an agent terminal, and a development script that prints more than 2 MiB of numbered lines.",
       "action": "Print block characters, follow the script to its last line, change the font with a terminal open, press Shift+Enter in the agent and in a shell, copy through OSC 52 and reload, and tap phone keys with a hidden terminal first.",
       "expected": "The light terminal shows text and blocks as in UI-01. The last script line is visible. The font changes without a new socket. The agent receives ESC and carriage return and the shell a carriage return. The clipboard has the copied text, and a reload does not set it again. Focus stays in the visible phone terminal.",
-      "check": "Run the listed desktop and phone specs. Read pixels for the block characters, because the buffer alone also passes when nothing is drawn. Inspect the captures against UI-01 and the shared UI review.",
-      "surfaces": [
-        "desktop/terminal",
-        "phone/terminal"
-      ],
+      "check": "Run the listed desktop and phone specs and the focused terminal-pane reconnect unit test. Read pixels for the block characters, because the buffer alone also passes when nothing is drawn. Inspect the captures against UI-01 and the shared UI review.",
+      "surfaces": ["desktop/terminal", "phone/terminal"],
       "cadence": "integrated",
       "owner": "08-browser-journeys"
     }
