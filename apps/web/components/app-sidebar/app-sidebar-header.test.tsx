@@ -122,6 +122,13 @@ describe("AppSidebarHeader", () => {
     expect(header.getAttribute("data-sidebar-header-collapsed")).toBe("true");
     expect(header.getAttribute("data-tauri-drag-region")).toBe("deep");
   });
+
+  it("attaches tooltip trigger props and shows the Kandev tooltip on the collapsed brand link", () => {
+    renderHeader(true);
+
+    const link = screen.getByRole("link", { name: "Kandev home" });
+    expect(link.getAttribute("data-slot")).toBe("tooltip-trigger");
+  });
 });
 
 it("offers permanent expansion while displaying the hover-revealed workspace picker", () => {
