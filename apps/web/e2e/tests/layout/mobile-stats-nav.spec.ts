@@ -32,10 +32,10 @@ test.describe("Stats on mobile", () => {
     const actions = testPage.getByTestId("stats-actions-menu-trigger");
     await expect(actions).toBeVisible({ timeout: 15_000 });
     await actions.tap();
-    await expect(testPage.getByRole("menuitem", { name: "Copy Stats" })).toBeVisible();
+    await expect(testPage.getByRole("menuitem", { name: "Copy", exact: true })).toBeVisible();
     await testPage.keyboard.press("Escape");
 
-    const tokenUsageTab = testPage.getByRole("tab", { name: "Token Usage", exact: true });
+    const tokenUsageTab = testPage.getByRole("tab", { name: "Token usage", exact: true });
     await expect(tokenUsageTab).toBeVisible();
     await tokenUsageTab.tap();
     await expect(testPage).toHaveURL(/\/stats\/token-usage$/);

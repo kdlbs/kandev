@@ -1,11 +1,12 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TokenUsageAggregate } from "./token-usage-utils";
 import { retainedReport, retainedRow } from "./token-usage.test-helpers";
+import { renderUsage } from "./token-usage-render.test-helpers";
 import { tokenUsageAgentEntryKey } from "./token-usage-series";
 
 const CLAUDE_TASK_TITLE = "Claude task";
-const CLAUDE_MODEL_LABEL = "claude-sonnet · anthropic";
+const CLAUDE_MODEL_LABEL = "claude-sonnet";
 
 const mocks = vi.hoisted(() => ({
   fetchTokenUsage: vi.fn(),
@@ -14,17 +15,18 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/api/domains/stats-api", () => ({ fetchTokenUsage: mocks.fetchTokenUsage }));
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
-  useResponsiveBreakpoint: () => ({ isMobile: mocks.mobile }),
+  useResponsiveBreakpoint: () => ({ isFullDesktop: !mocks.mobile }),
 }));
 
-import { buildTokenUsageDetailsQueries, TokenUsageDetailPanel } from "./token-usage-panel";
+import { buildTokenUsageDetailsQueries } from "./token-usage-detail-lists";
+import { TokenUsageDetailPanel } from "./token-usage-panel";
 
 function detailRow(overrides: Partial<TokenUsageAggregate> = {}): TokenUsageAggregate {
   return {
     ...retainedRow({
       key: "agent-row",
       period: "2026-03-08",
-      model: "claude-sonnet",
+      model: CLAUDE_MODEL_LABEL,
       provider: "anthropic",
       agent: "claude-code",
       model_count: 2,
@@ -61,7 +63,7 @@ describe("token usage detail requests", () => {
     expect(buildTokenUsageDetailsQueries(row, "models", "all", "all", "UTC")).toEqual({
       tasks: {
         group: "task",
-        query: expect.objectContaining({ model: "claude-sonnet", provider: "anthropic" }),
+        query: expect.objectContaining({ model: CLAUDE_MODEL_LABEL, provider: "anthropic" }),
       },
     });
     expect(buildTokenUsageDetailsQueries(row, "agents", "all", "all", "UTC")).toEqual({
@@ -112,11 +114,11 @@ describe("token usage detail lists", () => {
                 task_available: true,
               }),
             ]
-          : [retainedRow({ key: "model-row", model: "claude-sonnet", provider: "anthropic" })];
+          : [retainedRow({ key: "model-row", model: CLAUDE_MODEL_LABEL, provider: "anthropic" })];
       return Promise.resolve(report(rows));
     });
     const onClose = vi.fn();
-    render(
+    renderUsage(
       <TokenUsageDetailPanel
         workspaceId="workspace-1"
         range="all"
@@ -130,22 +132,23 @@ describe("token usage detail lists", () => {
         limitations={[]}
         open
         onClose={onClose}
-        returnFocus={vi.fn()}
       />,
     );
 
     const tasks = await screen.findByRole("region", { name: "Most expensive tasks" });
     await within(tasks).findByRole("button", { name: "Retry" });
-    expect(screen.getByText(CLAUDE_MODEL_LABEL)).toBeTruthy();
+    const models = screen.getByRole("region", { name: "Models used" });
+    expect(within(tasks).getByText("Could not load tasks.")).toBeTruthy();
+    expect(within(models).getByText(CLAUDE_MODEL_LABEL)).toBeTruthy();
     fireEvent.click(within(tasks).getByRole("button", { name: "Retry" }));
     expect(await within(tasks).findByText(CLAUDE_TASK_TITLE)).toBeTruthy();
-    expect(screen.getByText(CLAUDE_MODEL_LABEL)).toBeTruthy();
+    expect(within(models).getByText(CLAUDE_MODEL_LABEL)).toBeTruthy();
     expect(mocks.fetchTokenUsage).toHaveBeenCalledTimes(3);
   });
 
   it("keeps an archived task link in the selected row source details", async () => {
     mocks.fetchTokenUsage.mockResolvedValue(report([]));
-    render(
+    renderUsage(
       <TokenUsageDetailPanel
         workspaceId="workspace-1"
         range="all"
@@ -159,12 +162,11 @@ describe("token usage detail lists", () => {
         limitations={[]}
         open
         onClose={vi.fn()}
-        returnFocus={vi.fn()}
       />,
     );
 
     await screen.findByText("No model usage");
-    fireEvent.click(screen.getByText("Sources and coverage"));
+    fireEvent.click(screen.getByText("Data sources and coverage"));
     expect(screen.getByRole("link", { name: "Claude task" }).getAttribute("href")).toBe(
       "/t/task-1",
     );
@@ -172,10 +174,10 @@ describe("token usage detail lists", () => {
 });
 
 describe("token usage detail behavior", () => {
-  it("closes desktop details on Escape", () => {
+  it("closes desktop details on Escape unless an open menu handled it", () => {
     mocks.fetchTokenUsage.mockResolvedValue(report([]));
     const onClose = vi.fn();
-    render(
+    renderUsage(
       <TokenUsageDetailPanel
         workspaceId="workspace-1"
         range="all"
@@ -189,9 +191,13 @@ describe("token usage detail behavior", () => {
         limitations={[]}
         open
         onClose={onClose}
-        returnFocus={vi.fn()}
       />,
     );
+
+    const handled = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    handled.preventDefault();
+    document.dispatchEvent(handled);
+    expect(onClose).not.toHaveBeenCalled();
 
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onClose).toHaveBeenCalledOnce();
@@ -210,7 +216,7 @@ describe("token usage detail behavior", () => {
       effective_cost_per_million: 83.3,
     });
     const totals = detailRow({ total_tokens: 120, cost_subcents: 10000 });
-    const { container } = render(
+    const { container } = renderUsage(
       <TokenUsageDetailPanel
         workspaceId="workspace-1"
         range="all"
@@ -224,14 +230,11 @@ describe("token usage detail behavior", () => {
         limitations={[]}
         open
         onClose={vi.fn()}
-        returnFocus={vi.fn()}
       />,
     );
 
     const panel = await screen.findByTestId("token-usage-details-panel");
-    expect(within(panel).getByText("Cost share")).toBeTruthy();
-    expect(within(panel).getByText("Token share")).toBeTruthy();
-    expect(within(panel).getAllByText("50%")).toHaveLength(2);
+    expect(within(panel).getByText("50% of cost, 50% of tokens")).toBeTruthy();
     expect(within(panel).getByText("Token breakdown")).toBeTruthy();
     expect(within(panel).getByText("Reasoning")).toBeTruthy();
     expect(within(panel).getByText("5")).toBeTruthy();

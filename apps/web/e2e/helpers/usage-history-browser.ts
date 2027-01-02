@@ -63,7 +63,7 @@ export async function exerciseCollectorRetention(
     const archivedDetails = page.getByTestId(
       touch ? "token-usage-details-sheet" : "token-usage-details-panel",
     );
-    const archivedSources = archivedDetails.getByText("Sources and coverage", { exact: true });
+    const archivedSources = archivedDetails.getByText("Data sources and coverage", { exact: true });
     if (touch) await archivedSources.tap();
     else await archivedSources.click();
     await expect(
@@ -93,13 +93,15 @@ export async function exerciseCollectorRetention(
     breakdown = await selectUsageView(page, "Tasks", touch);
     const row = breakdown.getByTestId(touch ? "token-usage-mobile-row" : "token-usage-row");
     await expect(row).toContainText("Deleted task");
-    await expect(row).toContainText("9,007,199,254,740,995");
+    await expect(touch ? row : row.getByRole("button")).toHaveAccessibleName(
+      /9,007,199,254,740,995/,
+    );
     await expect(row.locator("a")).toHaveCount(0);
     await selectUsageRow(row, touch);
     const detailsSurface = page.getByTestId(
       touch ? "token-usage-details-sheet" : "token-usage-details-panel",
     );
-    const sourceToggle = detailsSurface.getByText("Sources and coverage", { exact: true });
+    const sourceToggle = detailsSurface.getByText("Data sources and coverage", { exact: true });
     if (touch) await sourceToggle.tap();
     else await sourceToggle.click();
     const details = detailsSurface.getByTestId("token-usage-details");

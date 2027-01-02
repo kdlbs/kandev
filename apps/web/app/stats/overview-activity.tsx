@@ -1,148 +1,23 @@
 "use client";
 
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
-import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@kandev/ui/chart";
-import { Button } from "@kandev/ui/button";
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useMemo, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { CompletedTaskActivityDTO, DailyActivityDTO } from "@/lib/types/http";
+import { buildActivityGrid, mostProductiveWeekday } from "./overview-series";
 import { formatStatCount, formatStatDate, formatStatWeekday } from "./stats-format";
-import {
-  buildActivityGrid,
-  buildCompletionSeries,
-  mostProductiveWeekday,
-  type CompletionBucket,
-} from "./overview-series";
-import type { RangeKey } from "./stats-utils";
+import { StatsSection } from "./stats-section";
+
+/** Activity strength from none to most. */
+const ACTIVITY_COLORS = [
+  "bg-muted",
+  "bg-primary/30",
+  "bg-primary/50",
+  "bg-primary/75",
+  "bg-primary",
+];
 
 function parsePeriodDate(key: string): Date {
-  const [year, month, day] = key.split("-").map(Number);
-  return new Date(Date.UTC(year ?? 0, (month ?? 1) - 1, day ?? 1));
-}
-
-function formatPeriod(key: string, bucket: CompletionBucket, full = false): string {
-  if (bucket === "month") {
-    return formatStatDate(parsePeriodDate(`${key}-01`), {
-      month: "short",
-      ...(full ? { year: "numeric" } : {}),
-      timeZone: "UTC",
-    });
-  }
-  return formatStatDate(parsePeriodDate(key), {
-    month: "short",
-    day: "numeric",
-    ...(full ? { year: "numeric" } : {}),
-    timeZone: "UTC",
-  });
-}
-
-function defaultBucket(activity: CompletedTaskActivityDTO[]): CompletionBucket {
-  if (activity.length < 2) return "day";
-  const dates = activity.map((item) => parsePeriodDate(item.date).getTime());
-  const days = Math.floor((Math.max(...dates) - Math.min(...dates)) / 86_400_000) + 1;
-  if (days > 730) return "month";
-  return days > 92 ? "week" : "day";
-}
-
-export function CompletedTasksChart({
-  completedActivity,
-  range,
-}: {
-  completedActivity: CompletedTaskActivityDTO[];
-  range: RangeKey;
-}) {
-  const { t } = useTranslation();
-  const [bucket, setBucket] = useState<CompletionBucket>(() => defaultBucket(completedActivity));
-  useEffect(() => setBucket(defaultBucket(completedActivity)), [completedActivity, range]);
-  const series = useMemo(
-    () => buildCompletionSeries(completedActivity, bucket),
-    [bucket, completedActivity],
-  );
-  const hasCompletions = series.some((point) => point.count > 0);
-  const bucketLabels: Record<CompletionBucket, string> = {
-    day: t("stats:bucketDay"),
-    week: t("stats:bucketWeek"),
-    month: t("stats:bucketMonth"),
-  };
-
-  return (
-    <div className="space-y-3" data-testid="stats-completed-chart">
-      <div
-        className="flex flex-wrap items-center gap-2"
-        role="group"
-        aria-label={t("stats:chartUnit")}
-      >
-        {(["day", "week", "month"] as const).map((nextBucket) => (
-          <Button
-            key={nextBucket}
-            type="button"
-            size="sm"
-            variant={bucket === nextBucket ? "secondary" : "outline"}
-            className="min-h-11 px-3 text-xs [@media(pointer:fine)]:h-8 [@media(pointer:fine)]:min-h-8"
-            aria-pressed={bucket === nextBucket}
-            onClick={() => setBucket(nextBucket)}
-          >
-            {bucketLabels[nextBucket]}
-          </Button>
-        ))}
-      </div>
-      {!hasCompletions && (
-        <p className="text-xs text-muted-foreground" role="status">
-          {t("stats:noCompletedTasksInPeriod")}
-        </p>
-      )}
-      <ChartContainer
-        config={{ completed: { label: t("stats:completedTasks"), color: "var(--chart-1)" } }}
-        className="h-48 w-full min-w-0"
-        aria-label={t("stats:completedChartDescription", { unit: bucketLabels[bucket] })}
-      >
-        <BarChart
-          data={series}
-          accessibilityLayer
-          margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
-        >
-          <CartesianGrid vertical={false} />
-          <XAxis
-            dataKey="key"
-            tickFormatter={(value: string) => formatPeriod(value, bucket)}
-            tickLine={false}
-            axisLine={false}
-            minTickGap={18}
-            tickMargin={8}
-          />
-          <YAxis
-            allowDecimals={false}
-            tickFormatter={(value: number) => formatStatCount(value).short}
-            tickLine={false}
-            axisLine={false}
-            width={40}
-          />
-          <ChartTooltip
-            content={
-              <ChartTooltipContent
-                labelFormatter={(value) => formatPeriod(String(value), bucket, true)}
-                formatter={(value) => (
-                  <span>{t("stats:completedCount", { count: Number(value) })}</span>
-                )}
-              />
-            }
-          />
-          <Bar
-            dataKey="count"
-            fill="var(--color-completed)"
-            radius={[3, 3, 0, 0]}
-            isAnimationActive={false}
-          />
-        </BarChart>
-      </ChartContainer>
-      {series.length > 0 && (
-        <div className="flex justify-between text-[11px] text-muted-foreground">
-          <span>{formatPeriod(series[0]!.key, bucket, true)}</span>
-          <span>{formatPeriod(series.at(-1)!.key, bucket, true)}</span>
-        </div>
-      )}
-    </div>
-  );
+  return new Date(`${key}T00:00:00Z`);
 }
 
 function activityLabel(
@@ -215,7 +90,12 @@ export function ActivityHeatmap({
   };
 
   return (
-    <div className="space-y-3" data-testid="stats-activity-grid">
+    <StatsSection
+      title={t("stats:activity")}
+      note={t("stats:last16Weeks")}
+      testId="stats-activity-grid"
+      className="h-full"
+    >
       <ActivityGrid
         weeks={weeks}
         maxActivity={maxActivity}
@@ -228,11 +108,11 @@ export function ActivityHeatmap({
       />
       <ActivitySummary weekday={weekday} counts={weekdayCounts} />
       {selectedDate && dailyActivity.find((day) => day.date === selectedDate) && (
-        <p className="text-xs text-muted-foreground" aria-live="polite">
+        <p className="mt-1 text-xs text-muted-foreground" aria-live="polite">
           {activityLabel(dailyActivity.find((day) => day.date === selectedDate)!, t)}
         </p>
       )}
-    </div>
+    </StatsSection>
   );
 }
 
@@ -298,7 +178,6 @@ function ActivityGrid({
   return (
     <div className="min-w-0" role="region" aria-label={t("stats:activityLast16Weeks")}>
       <div className="w-full min-w-0">
-        <ActivityMonthLabels weeks={weeks} />
         <div
           role="grid"
           aria-label={t("stats:activityLast16Weeks")}
@@ -361,31 +240,6 @@ function ActivityGrid({
   );
 }
 
-function ActivityMonthLabels({ weeks }: { weeks: (DailyActivityDTO | null)[][] }) {
-  return (
-    <div
-      className="mb-1 grid gap-x-1 text-[10px] text-muted-foreground"
-      style={{ gridTemplateColumns: `1.75rem repeat(${weeks.length}, minmax(0, 1fr))` }}
-      aria-hidden="true"
-    >
-      <span />
-      {weeks.map((week, index) => {
-        const firstDay = week.find((day) => day !== null);
-        const previous = index > 0 ? weeks[index - 1]!.find((day) => day !== null) : null;
-        const show =
-          firstDay && (!previous || firstDay.date.slice(0, 7) !== previous.date.slice(0, 7));
-        return (
-          <span key={index} className="min-w-0 truncate">
-            {show
-              ? formatStatDate(parsePeriodDate(firstDay.date), { month: "short", timeZone: "UTC" })
-              : ""}
-          </span>
-        );
-      })}
-    </div>
-  );
-}
-
 function ActivityCell({
   day,
   focusIndex,
@@ -432,7 +286,7 @@ function ActivityCell({
         type="button"
         data-activity-date={day.date}
         data-testid={latest ? "stats-activity-latest-cell" : undefined}
-        className={`size-4 rounded-[3px] ${activityColorClass(activity, maxActivity)} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+        className={`size-full rounded-[3px] ${activityColorClass(activity, maxActivity)} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
         aria-label={label}
         aria-pressed={selected}
         tabIndex={active ? 0 : -1}
@@ -451,12 +305,12 @@ function ActivityCell({
 }
 
 function activityColorClass(activity: number, maxActivity: number): string {
-  if (activity === 0) return "bg-muted";
+  if (activity === 0) return ACTIVITY_COLORS[0]!;
   const intensity = activity / maxActivity;
-  if (intensity < 0.25) return "bg-emerald-500/30";
-  if (intensity < 0.5) return "bg-emerald-500/50";
-  if (intensity < 0.75) return "bg-emerald-500/70";
-  return "bg-emerald-500/90";
+  if (intensity < 0.25) return ACTIVITY_COLORS[1]!;
+  if (intensity < 0.5) return ACTIVITY_COLORS[2]!;
+  if (intensity < 0.75) return ACTIVITY_COLORS[3]!;
+  return ACTIVITY_COLORS[4]!;
 }
 
 function activityMoveDelta(key: string, weeksCount: number): number {
@@ -469,18 +323,11 @@ function activityMoveDelta(key: string, weeksCount: number): number {
 
 function ActivitySummary({ weekday, counts }: { weekday: number | null; counts: number[] }) {
   const { t } = useTranslation();
-  const colors = [
-    "bg-muted",
-    "bg-emerald-500/30",
-    "bg-emerald-500/50",
-    "bg-emerald-500/70",
-    "bg-emerald-500/90",
-  ];
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
       <div className="flex items-center gap-1" aria-hidden="true">
         <span>{t("stats:less")}</span>
-        {colors.map((color) => (
+        {ACTIVITY_COLORS.map((color) => (
           <span key={color} className={`h-3 w-3 rounded-[2px] ${color}`} />
         ))}
         <span>{t("stats:more")}</span>
@@ -490,7 +337,7 @@ function ActivitySummary({ weekday, counts }: { weekday: number | null; counts: 
       ) : (
         <span>
           {t("stats:bestWeekdayInRange", {
-            weekday: formatStatWeekday(weekday),
+            weekday: formatStatWeekday(weekday, "long"),
             count: counts[weekday] ?? 0,
           })}
         </span>

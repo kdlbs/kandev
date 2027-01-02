@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { TokenUsagePartialData } from "./token-usage-sections";
+import { TokenUsagePartialData } from "./token-usage-summary";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key.replace("stats:", "") }),
@@ -19,17 +19,12 @@ describe("TokenUsagePartialData", () => {
     const onOpenDetails = vi.fn();
     render(
       <TokenUsagePartialData
-        limitations={[
-          "stats:historyGapNotice",
-          "stats:partialCostNotice",
-          "stats:partialTokenAmountsNotice",
-        ]}
+        limitations={["historyGap", "partialCost", "partialTokenAmounts"]}
         onOpenDetails={onOpenDetails}
       />,
     );
 
     const control = screen.getByRole("button", { name: /partialData/ });
-    expect(within(screen.getByTestId("token-usage-partial-data")).getByText("3")).toBeTruthy();
     fireEvent.click(control);
     expect(onOpenDetails).toHaveBeenCalledWith(control);
   });

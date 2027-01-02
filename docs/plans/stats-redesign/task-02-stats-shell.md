@@ -60,7 +60,6 @@ UI-06 and the headers of UI-01, UI-02, UI-04 and UI-05, as described in [the pla
     "apps/web/app/stats/stats-navigation.tsx",
     "apps/web/app/stats/stats-page-client.tsx",
     "apps/web/app/stats/stats-page-client.test.tsx",
-    "apps/web/app/stats/stats-charts.tsx",
     "apps/web/app/stats/stats-utils.ts",
     "apps/web/app/stats/stats-utils.test.ts",
     "apps/web/app/stats/token-usage-page-client.tsx",
@@ -89,12 +88,23 @@ UI-06 and the headers of UI-01, UI-02, UI-04 and UI-05, as described in [the pla
     "apps/web/src/locales/pt-pt/stats.json",
     "apps/web/src/locales/zh-cn/stats.json",
     "apps/web/src/locales/zh-hk/stats.json",
-    "apps/web/src/locales/zh-tw/stats.json"
+    "apps/web/src/locales/zh-tw/stats.json",
+    "apps/web/app/stats/stats-section.tsx",
+    "apps/web/e2e/helpers/usage-history-startup.ts",
+    "apps/web/e2e/tests/layout/usage-history-toggle.spec.ts",
+    "apps/web/src/locales/_verbatim.json",
+    "apps/web/src/locales/fr/_verbatim.json",
+    "apps/web/src/locales/pt-pt/_verbatim.json",
+    ".changelog/pr-6612.json",
+    "apps/web/eslint.i18n.options.mjs"
   ],
   "scenarios": [
     {
       "id": "number-format",
-      "ac": ["AC-UI-STATS-OVERVIEW-001.4", "AC-UI-STATS-OVERVIEW-001.5"],
+      "ac": [
+        "AC-UI-STATS-OVERVIEW-001.4",
+        "AC-UI-STATS-OVERVIEW-001.5"
+      ],
       "owner": "02-stats-shell",
       "setup": "Zero, tiny, large and beyond-safe-integer values in English, Portuguese and Japanese",
       "action": "Format each value",
@@ -124,6 +134,9 @@ UI-06 and the headers of UI-01, UI-02, UI-04 and UI-05, as described in [the pla
         "phone/workflows"
       ]
     }
+  ],
+  "deleted": [
+    "apps/web/app/stats/stats-charts.tsx"
   ]
 }
 ```
@@ -490,6 +503,84 @@ None.
         "simplicity": "Workflow filters and summary remain reachable in the phone layout.",
         "visual_verdict": "pass",
         "visual": "The cards and drill-down fit the phone viewport and continue through the page’s vertical scroll."
+      }
+    }
+  },
+  {
+    "id": "number-format",
+    "attempt": 5,
+    "revision": "86d5c79086a2aef7c57e9b2e02617b1e3de74dec + working tree",
+    "digest": "fca6e6682fea80ed5a05bd253d6deb9cd580408e800b23c2921d015c66f4cbc1",
+    "observed": "The statistics Vitest run passed 183 tests, including short and exact number formats.",
+    "resolution": "Quality review after implementation changed the inputs, so this receipt uses fresh runs.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/web-vitest.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/web-vitest.log": "d550a36ee08e4bb129398baec67281bb90afec871eae0fb0401f82aee691fc8b"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "shell-journey",
+    "attempt": 5,
+    "revision": "86d5c79086a2aef7c57e9b2e02617b1e3de74dec + working tree",
+    "digest": "fca6e6682fea80ed5a05bd253d6deb9cd580408e800b23c2921d015c66f4cbc1",
+    "observed": "Desktop statistics E2E passed 18 tests plus 3 retention journeys, and phone E2E passed 14. The header was compared with UI-01, UI-05 and UI-06.",
+    "resolution": "Quality review after implementation changed the inputs, so this receipt uses fresh runs.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/desktop-e2e.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/mobile-e2e.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/startup-e2e.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/startup-mobile-e2e.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/ov-d.png": "0be6777eb48cc264dfa57f0bda1053577b50f19ddf8881c2c634bc8e1cf97ce3",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/ov-p.png": "f026a5a7185e4785edf1a07efa0e23c0d5f6731107e7023309ddcbfe0e839576",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/wf-d.png": "2d067e1b1d3bf6e22c73b60c8d0f3d9256649a7849c78f917f634a25cdfe253d",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/wf-p.png": "ee72657d44480e243ea80d26c361dc613f9cd1447679fc115b222dc82a697375",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/x-period.png": "148b7dd0c5e44c2078eba727347e1471b6728bc5078b3e79f826fcc00b4778ce",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/desktop-e2e.log": "d9ec0afd631e591c82ee2cadc0853a5e29210be8c39fe055ab073737dcbad0b5",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/mobile-e2e.log": "29babc513232f627d9ca42fbe324ea46f21d816afbf9b2d2acc7e7c08d1f64ed",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/startup-e2e.log": "f7ada3a4b50dd13c90d455c128ed7d1d27259b1d3e8bcae497f34095d333c44a",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/startup-mobile-e2e.log": "4d19839ccb1f7e94ddabdd7aadb675f83fe425b149f0a8c2351576cbfcda42f3"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/header": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/ov-d.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One header row holds title, tabs, period and Copy.",
+        "visual_verdict": "pass",
+        "visual": "The tabs, period and Copy match UI-01."
+      },
+      "phone/header": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/ov-p.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The period and actions stay in the first row and the tabs in the second.",
+        "visual_verdict": "pass",
+        "visual": "Nothing clips or scrolls sideways."
+      },
+      "phone/period-menu": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/x-period.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "All three periods show together with the active one marked.",
+        "visual_verdict": "pass",
+        "visual": "The sheet is readable and touch sized."
+      },
+      "desktop/workflows": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/wf-d.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Filters, metrics, rows and states are unchanged.",
+        "visual_verdict": "pass",
+        "visual": "Width and table style match UI-06."
+      },
+      "phone/workflows": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/wf-p.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Filters collapse into one control.",
+        "visual_verdict": "pass",
+        "visual": "Rows and bars fit without sideways scrolling."
       }
     }
   }

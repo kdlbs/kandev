@@ -4,7 +4,6 @@ import {
   formatMoneySubcents,
   formatStatCount,
   formatStatDuration,
-  formatStatMonth,
   formatStatWeekday,
 } from "./stats-format";
 
@@ -28,7 +27,7 @@ describe("Stats number and date formatting", () => {
       expect(count).toEqual({
         short: new Intl.NumberFormat(intlLocale, {
           notation: "compact",
-          maximumFractionDigits: 1,
+          maximumSignificantDigits: 3,
         }).format(1_234_567),
         exact: new Intl.NumberFormat(intlLocale).format(1_234_567),
       });
@@ -36,9 +35,6 @@ describe("Stats number and date formatting", () => {
       const date = new Date(Date.UTC(2024, 0, 7));
       expect(formatStatWeekday(0)).toBe(
         new Intl.DateTimeFormat(intlLocale, { weekday: "short", timeZone: "UTC" }).format(date),
-      );
-      expect(formatStatMonth(0)).toBe(
-        new Intl.DateTimeFormat(intlLocale, { month: "short", timeZone: "UTC" }).format(date),
       );
 
       const hour = new Intl.NumberFormat(intlLocale, {
@@ -65,7 +61,7 @@ describe("Stats number and date formatting", () => {
       expect(formatStatCount(value)).toEqual({
         short: new Intl.NumberFormat("en", {
           notation: "compact",
-          maximumFractionDigits: 1,
+          maximumSignificantDigits: 3,
         }).format(integer),
         exact: new Intl.NumberFormat("en").format(integer),
       });
@@ -110,6 +106,13 @@ describe("Stats number and date formatting", () => {
           maximumFractionDigits: 4,
         }).format(0.0001),
       });
+    });
+  });
+
+  it("shortens counts only from ten thousand", async () => {
+    await withLocale("en", () => {
+      expect(formatStatCount(1_064)).toEqual({ short: "1,064", exact: "1,064" });
+      expect(formatStatCount(10_500)).toEqual({ short: "10.5K", exact: "10,500" });
     });
   });
 });

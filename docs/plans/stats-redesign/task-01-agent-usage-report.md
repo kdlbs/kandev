@@ -83,7 +83,9 @@ Extend the token usage report with an agent group, an agent filter, a split and 
     },
     {
       "id": "agent-bounds",
-      "ac": ["AC-COSTS-USAGE-EXPLORE-002.5"],
+      "ac": [
+        "AC-COSTS-USAGE-EXPLORE-002.5"
+      ],
       "owner": "01-agent-usage-report",
       "setup": "Reference scan fixture, a second workspace, invalid group and split values",
       "action": "Read each fast path with an agent filter; request the other workspace",
@@ -337,6 +339,36 @@ None.
     "sha256": {
       "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-implement-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/task-01/refresh-lintfix/agent-bounds.log": "082fdb97ab4cf75237f16be666aa8a3635e6009b40f7beb6c86002e2747bad55",
       "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-implement-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/task-01/refresh-lintfix/handlers-models.log": "4632effbfd411180b2b91d0cbe643577320f8e21774d165970905b72ac7eeb07"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "agent-reconciliation",
+    "attempt": 6,
+    "revision": "86d5c79086a2aef7c57e9b2e02617b1e3de74dec + working tree",
+    "digest": "9e9e29905fd8ba109956d076d6b7200d5781639fa960c0c0d9d4bcc6a440bc61",
+    "observed": "The report and retention Go tests passed on SQLite. PostgreSQL was not run locally and stays covered by CI.",
+    "resolution": "Quality review after implementation changed the inputs, so this receipt uses fresh runs.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/go.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/go.log": "e7a109513986f7b9efb361fc3c2decb457fe2e61e6fe39a8362ed351d0f2fedd"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "agent-bounds",
+    "attempt": 7,
+    "revision": "86d5c79086a2aef7c57e9b2e02617b1e3de74dec + working tree",
+    "digest": "9e9e29905fd8ba109956d076d6b7200d5781639fa960c0c0d9d4bcc6a440bc61",
+    "observed": "The Go report scan and handler tests passed.",
+    "resolution": "Quality review after implementation changed the inputs, so this receipt uses fresh runs.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/go.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/go.log": "e7a109513986f7b9efb361fc3c2decb457fe2e61e6fe39a8362ed351d0f2fedd"
     },
     "verdict": "pass"
   }

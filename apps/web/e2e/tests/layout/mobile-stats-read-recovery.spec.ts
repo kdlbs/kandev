@@ -70,7 +70,7 @@ test("mobile Stats exposes a touch-sized retry and recovers a failed section", a
   await recoveredDailyRead;
   await expect(status).toHaveCount(0);
   await testPage.getByTestId("stats-actions-menu-trigger").tap();
-  await expect(testPage.getByRole("menuitem", { name: "Copy Stats", exact: true })).toBeEnabled();
+  await expect(testPage.getByRole("menuitem", { name: "Copy", exact: true })).toBeEnabled();
   expect(await testPage.evaluate(() => document.documentElement.scrollWidth)).toBe(
     await testPage.evaluate(() => document.documentElement.clientWidth),
   );

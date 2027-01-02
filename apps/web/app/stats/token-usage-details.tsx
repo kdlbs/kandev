@@ -1,10 +1,10 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { usageEntryColorClass } from "./usage-entry-colors";
 import { Badge } from "@kandev/ui/badge";
 import TaskLink from "@/components/routing/task-link";
-import { usageAmount } from "@/lib/api/domains/token-usage-amounts";
 import {
   actorAttributionLabel,
   usageCalendarLabel,
@@ -16,9 +16,6 @@ import {
 import {
   costBasisLabel,
   coverageLabelKey,
-  formatCost,
-  formatRate,
-  formatTokens,
   type TokenUsageAggregate,
   type TokenUsageView,
 } from "./token-usage-utils";
@@ -38,7 +35,7 @@ export function UsageRowIdentity({
     <span className="flex min-w-0 items-center gap-2">
       {colorIndex !== undefined && (
         <span
-          className={`size-2.5 shrink-0 rounded-sm ${usageEntryColorClass(colorIndex)}`}
+          className={`size-2 shrink-0 rounded-[2px] ${usageEntryColorClass(colorIndex)}`}
           aria-hidden="true"
         />
       )}
@@ -52,6 +49,11 @@ export function UsageRowIdentity({
       ) : (
         <span className="truncate">{label}</span>
       )}
+      {row.secondary && (
+        <span className="max-w-32 shrink-0 truncate text-muted-foreground max-md:text-xs">
+          {row.secondary}
+        </span>
+      )}
       {row.task_archived && row.task_available && (
         <Badge variant="outline">{t("stats:archivedTask")}</Badge>
       )}
@@ -59,60 +61,12 @@ export function UsageRowIdentity({
   );
 }
 
-export function UsageDetails({
-  row,
-  view,
-  showLink = false,
-  colorIndex,
-  mode = "full",
-}: RowProps & { showLink?: boolean; colorIndex?: number; mode?: "full" | "sources" }) {
+/** Where the amounts come from and what they cover. */
+export function UsageDetails({ row, view }: RowProps) {
   const { t } = useTranslation();
-  const fields = usageDetailFields(row, mode, t);
-  const destination = showLink ? usageTaskDestination(row, view) : null;
-  return (
-    <div className="min-w-0 space-y-3 whitespace-normal" data-testid="token-usage-details">
-      {colorIndex !== undefined && view === "models" && (
-        <div className="flex items-center gap-2 text-sm font-medium">
-          <span
-            className={`size-2.5 shrink-0 rounded-sm ${usageEntryColorClass(colorIndex)}`}
-            aria-hidden="true"
-          />
-          <span>{usageRowLabel(row, view, t)}</span>
-        </div>
-      )}
-      <dl className="grid min-w-0 grid-cols-2 gap-3 text-xs">
-        {fields.map(([label, value]) => (
-          <div key={label} className="min-w-0 [overflow-wrap:anywhere]">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="tabular-nums">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {row.calendar_basis === "source" && (
-        <p className="text-xs text-muted-foreground">{t("stats:calendarSourceNotice")}</p>
-      )}
-      {destination && (
-        <TaskLink
-          {...destination}
-          className="inline-flex min-h-11 cursor-pointer items-center text-sm underline"
-        >
-          {usageRowLabel(row, view, t)}
-        </TaskLink>
-      )}
-    </div>
-  );
-}
-
-type UsageDetailField = [string, string];
-
-function usageDetailFields(
-  row: TokenUsageAggregate,
-  mode: "full" | "sources",
-  t: ReturnType<typeof useTranslation>["t"],
-): UsageDetailField[] {
-  const unavailable = t("common:unavailable");
   const unknown = t("common:unknown");
-  const sourceFields: UsageDetailField[] = [
+  const destination = usageTaskDestination(row, view);
+  const fields: Array<[string, string]> = [
     [t("stats:models"), row.model || unknown],
     [t("stats:provider"), usageProviderLabel(row.provider, t)],
     [t("stats:agentClient"), row.agent_client || unknown],
@@ -126,47 +80,33 @@ function usageDetailFields(
     [t("stats:calendar"), usageCalendarLabel(row, t)],
     [t("stats:coverage"), t(coverageLabelKey(row.stale ? "stale" : row.coverage))],
   ];
-  const metricFields: UsageDetailField[] = [
-    [t("stats:inputTokens"), formatTokens(usageAmount(row, "input_tokens"), unavailable)],
-    [t("stats:outputTokens"), formatTokens(usageAmount(row, "output_tokens"), unavailable)],
-    [t("stats:cacheReadTokens"), formatTokens(usageAmount(row, "cache_read_tokens"), unavailable)],
-    [
-      t("stats:cacheWriteTokens"),
-      formatTokens(usageAmount(row, "cache_write_tokens"), unavailable),
-    ],
-    [t("stats:reasoningTokens"), formatTokens(usageAmount(row, "reasoning_tokens"), unavailable)],
-    [t("stats:totalTokens"), formatTokens(usageAmount(row, "total_tokens"), unavailable)],
-    [
-      t("stats:sourceTotalTokens"),
-      formatTokens(usageAmount(row, "source_total_tokens"), unavailable),
-    ],
-    [t("stats:totalTurns"), formatTokens(usageAmount(row, "turns"), unavailable)],
-    [t("stats:cost"), formatCost(usageAmount(row, "cost_subcents"), row.currency, unavailable)],
-    [
-      t("stats:effectiveRate"),
-      formatRate(row.effective_cost_per_million, row.currency, unavailable, t),
-    ],
-  ];
-  return mode === "sources" ? sourceFields : [...sourceFields, ...metricFields];
+  return (
+    <div className="min-w-0 space-y-2" data-testid="token-usage-details">
+      <UsageDetailFields fields={fields} />
+      {row.calendar_basis === "source" && (
+        <p className="text-xs text-muted-foreground">{t("stats:calendarSourceNotice")}</p>
+      )}
+      {destination && (
+        <TaskLink
+          {...destination}
+          className="inline-flex min-h-7 cursor-pointer items-center text-xs text-primary hover:underline max-md:min-h-11 pointer-coarse:min-h-11"
+        >
+          {usageRowLabel(row, view, t)}
+        </TaskLink>
+      )}
+    </div>
+  );
 }
 
-export function UsageDetailsDisclosure({
-  row,
-  view,
-  colorIndex,
-}: RowProps & { colorIndex?: number }) {
-  const { t } = useTranslation();
+export function UsageDetailFields({ fields }: { fields: Array<[string, ReactNode]> }) {
   return (
-    <details className="mt-1 max-w-xs">
-      <summary
-        className="flex min-h-7 cursor-pointer items-center text-xs text-muted-foreground [@media(pointer:coarse)]:min-h-11"
-        aria-label={t("stats:usageDetailsFor", { label: usageRowLabel(row, view, t) })}
-      >
-        {t("stats:usageDetails")}
-      </summary>
-      <div className="min-w-64 py-2">
-        <UsageDetails row={row} view={view} colorIndex={colorIndex} />
-      </div>
-    </details>
+    <dl className="divide-y text-xs">
+      {fields.map(([label, value]) => (
+        <div key={label} className="flex min-w-0 items-baseline justify-between gap-4 py-1.5">
+          <dt className="shrink-0 text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 text-right tabular-nums [overflow-wrap:anywhere]">{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

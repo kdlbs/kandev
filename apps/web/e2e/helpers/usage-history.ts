@@ -279,8 +279,7 @@ export async function usageControl(
 export async function selectUsageView(page: Page, view: "Tasks" | "Sessions", touch: boolean) {
   const breakdown = page.getByTestId("token-usage-breakdown");
   if (touch) {
-    await breakdown.getByRole("combobox", { name: "View", exact: true }).tap();
-    await page.getByRole("option", { name: view, exact: true }).tap();
+    await breakdown.getByRole("tab", { name: view, exact: true }).tap();
   } else {
     await breakdown.getByRole("tab", { name: view, exact: true }).click();
   }
@@ -300,9 +299,9 @@ export async function expectUsageCopy(page: Page, expected: string, touch: boole
   );
   if (touch) {
     await page.getByTestId("stats-actions-menu-trigger").tap();
-    await page.getByRole("menuitem", { name: "Copy Stats", exact: true }).tap();
+    await page.getByRole("menuitem", { name: "Copy", exact: true }).tap();
   } else {
-    await page.getByRole("button", { name: "Copy Stats", exact: true }).click();
+    await page.getByRole("button", { name: "Copy", exact: true }).click();
   }
   await expect
     .poll(() => page.evaluate(() => (window as Window & { usageCopy?: string }).usageCopy))

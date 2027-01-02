@@ -43,7 +43,7 @@ test.describe("Phone retained usage presentation", () => {
     await assertToolbarControlFullyVisible(testPage, rangeButton);
     await assertToolbarControlFullyVisible(testPage, actionsButton);
     await actionsButton.tap();
-    await expect(testPage.getByRole("menuitem", { name: "Copy Stats" })).toBeVisible();
+    await expect(testPage.getByRole("menuitem", { name: "Copy", exact: true })).toBeVisible();
     await testPage.keyboard.press("Escape");
     await testPage.screenshot({
       path: testInfo.outputPath("phone-stats-overview-copy-button.png"),
@@ -51,7 +51,7 @@ test.describe("Phone retained usage presentation", () => {
     await testPage.setViewportSize({ width: 1280, height: 800 });
     await expect(testPage.getByTestId("stats-mobile-navigation")).toBeHidden();
     await expect(actionsButton).toBeHidden();
-    await expect(testPage.getByRole("button", { name: "Copy Stats", exact: true })).toBeVisible();
+    await expect(testPage.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
     await testPage.screenshot({
       path: testInfo.outputPath("desktop-stats-overview-copy-button.png"),
     });
@@ -146,22 +146,21 @@ test.describe("Phone retained usage presentation", () => {
     await expect(chartRows).toContainText("$31.6512");
     await trend.getByRole("button", { name: "Tokens", exact: true }).tap();
     await expect(chartRows).toContainText("145,487,866");
-    await trend.getByRole("button", { name: "Weekly", exact: true }).tap();
+    await trend.getByRole("button", { name: "Week", exact: true }).tap();
     await expect(chartRows).toContainText("145,487,866");
-    await trend.getByRole("button", { name: "Monthly", exact: true }).tap();
+    await trend.getByRole("button", { name: "Month", exact: true }).tap();
     await expect(chartRows).toContainText("145,487,866");
     await testPage.screenshot({ path: testInfo.outputPath("phone-token-usage-models.png") });
     await testPage.screenshot({ path: testInfo.outputPath("phone-usage-chart.png") });
 
     const breakdown = testPage.getByTestId("token-usage-breakdown");
-    await breakdown.getByRole("combobox", { name: "View", exact: true }).tap();
-    await testPage.getByRole("option", { name: "Days", exact: true }).tap();
+    await breakdown.getByRole("tab", { name: "Days", exact: true }).tap();
     await trend.getByRole("button", { name: "Tokens", exact: true }).tap();
     await expect(chartRows).toContainText("145,487,866");
 
     await testPage.setViewportSize({ width: 1280, height: 800 });
     await expect(testPage.getByTestId("stats-actions-menu-trigger")).toBeHidden();
-    await expect(testPage.getByRole("button", { name: "Copy Stats", exact: true })).toBeVisible();
+    await expect(testPage.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
     await assertToolbarControlFullyVisible(testPage, testPage.getByTestId("token-usage-topbar"));
     await testPage.screenshot({ path: testInfo.outputPath("desktop-usage-chart-copy-button.png") });
   });
@@ -204,14 +203,14 @@ test.describe("Phone retained usage presentation", () => {
     if (!rangeBox) throw new Error("Phone date range control is not rendered");
     expect(rangeBox.x).toBeGreaterThanOrEqual(0);
     expect(rangeBox.x + rangeBox.width).toBeLessThanOrEqual(393);
-    await expect(testPage.getByTestId("token-usage-summary")).toContainText("$1.2345");
+    await expect(
+      testPage.getByTestId("token-usage-summary").getByLabel("$1.2345", { exact: true }).first(),
+    ).toBeVisible();
     const partialData = testPage.getByTestId("token-usage-partial-data");
     await expect(partialData).toHaveCount(1);
-    await partialData.getByRole("button").tap();
+    await partialData.tap();
     const partialSheet = testPage.getByTestId("token-usage-details-sheet");
-    await expect(partialSheet).toContainText(
-      "Some usage has no date coverage, so daily and monthly views may be incomplete.",
-    );
+    await expect(partialSheet).toContainText("Some usage has no date");
     await assertToolbarControlFullyVisible(
       testPage,
       testPage.getByTestId("stats-actions-menu-trigger"),
@@ -244,7 +243,7 @@ test.describe("Phone retained usage presentation", () => {
     const actionsButton = testPage.getByTestId("stats-actions-menu-trigger");
     await actionsButton.focus();
     await testPage.keyboard.press("Enter");
-    const mobileCopyButton = testPage.getByRole("menuitem", { name: "Copy Stats", exact: true });
+    const mobileCopyButton = testPage.getByRole("menuitem", { name: "Copy", exact: true });
     await expect(mobileCopyButton).toBeEnabled();
     await mobileCopyButton.focus();
     await expect(mobileCopyButton).toBeFocused();
@@ -270,9 +269,16 @@ test.describe("Phone retained usage presentation", () => {
       input_tokens: null,
       amounts_decimal: { total_tokens: "9007199254740993", input_tokens: "9007199254740961" },
     });
-    await testPage.route("**/api/v1/workspaces/*/stats/token-usage**", (route) =>
-      route.fulfill({ json: retainedReport({ rows: [deleted], totals: deleted }) }),
-    );
+    await testPage.route("**/api/v1/workspaces/*/stats/token-usage**", (route) => {
+      const isTable = new URL(route.request().url()).searchParams.get("limit") === "200";
+      return route.fulfill({
+        json: retainedReport({
+          rows: [deleted],
+          totals: deleted,
+          ...(isTable && { total_rows: 201, has_more: true }),
+        }),
+      });
+    });
     await testPage.setViewportSize({ width: 393, height: 844 });
     await testPage.goto(`/stats/token-usage?workspaceId=${seedData.workspaceId}`);
     await assertToolbarControlFullyVisible(
@@ -280,14 +286,13 @@ test.describe("Phone retained usage presentation", () => {
       testPage.getByTestId("stats-actions-menu-trigger"),
     );
     const breakdown = testPage.getByTestId("token-usage-breakdown");
-    await breakdown.getByRole("combobox", { name: "View", exact: true }).tap();
-    await testPage.getByRole("option", { name: "Tasks", exact: true }).tap();
+    await breakdown.getByRole("tab", { name: "Tasks", exact: true }).tap();
     const row = breakdown.getByTestId("token-usage-mobile-row").filter({ hasText: "Deleted task" });
-    await expect(row).toContainText("9,007,199,254,740,993");
+    await expect(row).toHaveAccessibleName(/9,007,199,254,740,993/);
     await row.tap();
     const details = testPage.getByTestId("token-usage-details-sheet");
     await expect(details).toBeVisible();
-    await details.getByText("Sources and coverage", { exact: true }).tap();
+    await details.getByText("Data sources and coverage", { exact: true }).tap();
     for (const text of [
       "Mixed users",
       "Unknown",
@@ -325,7 +330,7 @@ test.describe("Phone retained usage presentation", () => {
     );
     const actionsButton = testPage.getByTestId("stats-actions-menu-trigger");
     await actionsButton.tap();
-    const copyButton = testPage.getByRole("menuitem", { name: "Copy Stats", exact: true });
+    const copyButton = testPage.getByRole("menuitem", { name: "Copy", exact: true });
     await expect(copyButton).toBeEnabled();
     await copyButton.tap();
     await expect

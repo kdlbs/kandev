@@ -25,11 +25,12 @@ describe("tokenUsageLimitations", () => {
     });
 
     expect(tokenUsageLimitations(report, [row])).toEqual([
-      "stats:historyGapNotice",
-      "stats:mixedCoverageNotice",
-      "stats:multipleCurrenciesNotice",
-      "stats:partialCostNotice",
-      "stats:partialTokenAmountsNotice",
+      "historyGap",
+      "mixedCoverage",
+      "multipleCurrencies",
+      "estimatedCost",
+      "partialCost",
+      "partialTokenAmounts",
     ]);
   });
 });

@@ -1,10 +1,11 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TokenUsageRow } from "@/lib/types/http";
 import { UsageDetails } from "./token-usage-details";
 import type { TokenUsageAggregate } from "./token-usage-utils";
 import { TokenUsageBreakdown } from "./token-usage-sections";
 import { retainedReport, retainedRow } from "./token-usage.test-helpers";
+import { renderUsage } from "./token-usage-render.test-helpers";
 
 function breakdown(view: "tasks" | "sessions" = "tasks") {
   const deleted = retainedRow({
@@ -23,7 +24,7 @@ function breakdown(view: "tasks" | "sessions" = "tasks") {
 }
 
 function renderBreakdown(rows: TokenUsageRow[], view: "tasks" | "sessions") {
-  render(
+  renderUsage(
     <TokenUsageBreakdown
       response={retainedReport({ rows, total_rows: rows.length })}
       view={view}
@@ -58,8 +59,8 @@ describe("retained breakdown presentation", () => {
       within(deleted).getByRole("button", { name: /View details for Deleted task/ }),
     ).toBeTruthy();
     expect(within(table).getByText("Archived")).toBeTruthy();
-    expect(within(deleted).getByText("9,007,199,254,740,993", { selector: "td" })).toBeTruthy();
-    expect(within(deleted).getByText("$900,719,925,474.0993", { selector: "td" })).toBeTruthy();
+    expect(within(deleted).getByLabelText("9,007,199,254,740,993")).toBeTruthy();
+    expect(within(deleted).getByLabelText("$900,719,925,474.0993")).toBeTruthy();
   });
 
   it("exposes independent actor, provider, client and calendar evidence", () => {
@@ -68,7 +69,7 @@ describe("retained breakdown presentation", () => {
       total_tokens: null,
       amounts_decimal: { total_tokens: "9007199254740993", cost_subcents: "9007199254740993" },
     });
-    render(<UsageDetails row={row as TokenUsageAggregate} view="sessions" />);
+    renderUsage(<UsageDetails row={row as TokenUsageAggregate} view="sessions" />);
     const details = screen.getByTestId("token-usage-details");
     for (const text of [
       "Token user attribution",
@@ -85,9 +86,6 @@ describe("retained breakdown presentation", () => {
     ]) {
       expect(within(details).getAllByText(text).length).toBeGreaterThan(0);
     }
-    expect(
-      within(details).getByText("Effective cost / 1M tokens").nextElementSibling?.textContent,
-    ).toBe("Unavailable");
   });
 });
 
@@ -130,15 +128,15 @@ describe("unallocated usage presentation", () => {
       expect(phoneRows).toHaveLength(4);
       for (const surface of [unallocated, phoneRows[0]]) {
         expect(within(surface).queryByRole("link", { hidden: true })).toBeNull();
-        expect(within(surface).getAllByText("2,000").length).toBeGreaterThan(0);
-        expect(within(surface).getAllByText("$1.2345").length).toBeGreaterThan(0);
+        expect(surface.textContent).toContain("2,000");
+        expect(surface.textContent).toContain("$1.23");
         expect(surface.textContent).not.toContain("Deleted task");
         expect(surface.textContent).not.toContain("Unavailable session");
       }
       expect(
         within(unallocated).getByRole("button", { name: /View details for Unallocated usage/ }),
       ).toBeTruthy();
-      expect(within(phoneRows[0]!).getByText("Details", { exact: true })).toBeTruthy();
+      expect(phoneRows[0]!.getAttribute("aria-label")).toContain("$1.2345");
       const unavailableLabel = view === "tasks" ? "Deleted task" : "Unavailable session";
       const deleted = within(table).getByText(unavailableLabel).closest("tr")!;
       expect(within(deleted).queryByRole("link", { hidden: true })).toBeNull();

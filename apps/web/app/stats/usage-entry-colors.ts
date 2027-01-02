@@ -2,6 +2,7 @@ import { USAGE_COLORS, NEUTRAL_USAGE_COLOR } from "@/components/task/usage/usage
 
 const MAX_USAGE_COLORS = USAGE_COLORS.length;
 
+/** A slot is never shared or reassigned. Entries past the last slot are neutral. */
 export function assignUsageEntryColors(
   keys: string[],
   previous: ReadonlyMap<string, number> = new Map(),
@@ -13,7 +14,7 @@ export function assignUsageEntryColors(
     let slot = 0;
     while (occupied.has(slot)) slot++;
     if (slot >= MAX_USAGE_COLORS) {
-      assigned.set(key, stableColorIndex(key));
+      assigned.set(key, MAX_USAGE_COLORS);
       continue;
     }
     assigned.set(key, slot);
@@ -34,11 +35,6 @@ export function usageEntryColorClass(index: number): string {
     : NEUTRAL_USAGE_COLOR;
 }
 
-function stableColorIndex(key: string): number {
-  let hash = 2166136261;
-  for (const character of key) {
-    hash ^= character.codePointAt(0) ?? 0;
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0) % MAX_USAGE_COLORS;
+export function entriesWithOwnColor(colors: ReadonlyMap<string, number>): Set<string> {
+  return new Set([...colors].filter(([, slot]) => slot < MAX_USAGE_COLORS).map(([key]) => key));
 }

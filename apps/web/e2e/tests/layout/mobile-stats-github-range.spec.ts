@@ -52,7 +52,7 @@ test("GitHub cards and chart follow the Stats range", async ({ testPage, seedDat
         await expect(actions).toBeInViewport({ ratio: 1 });
         await expect(range).toBeInViewport({ ratio: 1 });
       } else {
-        const copy = testPage.getByRole("button", { name: "Copy Stats", exact: true });
+        const copy = testPage.getByRole("button", { name: "Copy", exact: true });
         const range = testPage.getByRole("group", { name: "Date range", exact: true });
         await expectTouchControl(copy, "copy stats");
         await expectTouchControl(range, "date range");

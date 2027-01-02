@@ -3,7 +3,7 @@ import { expect, test } from "../../fixtures/test-base";
 test.describe("Token usage stats navigation", () => {
   test("switches between overview and token usage routes", async ({ testPage, seedData }) => {
     await testPage.goto(`/stats?workspaceId=${seedData.workspaceId}`);
-    await expect(testPage.getByRole("button", { name: "Copy Stats", exact: true })).toBeVisible();
+    await expect(testPage.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
     const navigationPositions: number[] = [];
     const recordNavigationPosition = async (topbarTestId: string) => {
       const topbar = testPage.getByTestId(topbarTestId);
@@ -16,7 +16,7 @@ test.describe("Token usage stats navigation", () => {
     };
     await recordNavigationPosition("stats-topbar");
 
-    await testPage.getByRole("tab", { name: "Token Usage", exact: true }).click();
+    await testPage.getByRole("tab", { name: "Token usage", exact: true }).click();
     await expect(testPage).toHaveURL(/\/stats\/token-usage\?workspaceId=/);
     await expect(testPage.getByTestId("token-usage-topbar")).toBeVisible();
     await recordNavigationPosition("token-usage-topbar");
@@ -27,7 +27,7 @@ test.describe("Token usage stats navigation", () => {
 
     await testPage.getByRole("tab", { name: "Overview", exact: true }).click();
     await expect(testPage).toHaveURL(/\/stats\?workspaceId=/);
-    await expect(testPage.getByRole("button", { name: "Copy Stats", exact: true })).toBeVisible();
+    await expect(testPage.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
     await recordNavigationPosition("stats-topbar");
     expect(Math.max(...navigationPositions) - Math.min(...navigationPositions)).toBeLessThan(2);
   });

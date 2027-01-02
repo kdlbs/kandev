@@ -5,27 +5,31 @@ import { Card, CardContent } from "@kandev/ui/card";
 import Link from "@/components/routing/app-link";
 import { useTranslation } from "react-i18next";
 import type { TokenUsageResponse } from "@/lib/types/http";
+import { StatsSection, StatsTotals } from "./stats-section";
+
+const PULSE = "animate-pulse rounded bg-muted";
 
 export function TokenUsageLoading() {
   return (
     <div className="space-y-4" data-testid="token-usage-loading" aria-busy="true">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <StatsTotals className="md:grid-cols-4" testId="token-usage-totals-loading">
         {["one", "two", "three", "four"].map((key) => (
-          <Card key={key} className="rounded-sm">
-            <CardContent className="space-y-3 p-4">
-              <div className="h-3 w-24 animate-pulse rounded bg-muted" />
-              <div className="h-7 w-28 animate-pulse rounded bg-muted" />
-              <div className="h-3 w-36 animate-pulse rounded bg-muted" />
-            </CardContent>
-          </Card>
+          <div key={key} className="space-y-2 md:bg-card md:px-4 md:py-3">
+            <div className={`h-3 w-20 ${PULSE}`} />
+            <div className={`h-6 w-24 ${PULSE}`} />
+          </div>
         ))}
-      </div>
-      <Card className="rounded-sm">
-        <CardContent className="p-4">
-          <div className="h-40 animate-pulse rounded bg-muted" />
-        </CardContent>
-      </Card>
+      </StatsTotals>
+      <TokenUsageChartLoading />
     </div>
+  );
+}
+
+export function TokenUsageChartLoading() {
+  return (
+    <StatsSection testId="token-usage-chart-loading">
+      <div className={`h-60 ${PULSE}`} aria-busy="true" />
+    </StatsSection>
   );
 }
 
@@ -38,13 +42,7 @@ export function TokenUsageError({ message, onRetry }: { message: string; onRetry
           <h2 className="text-sm font-medium">{t("stats:failedToLoadTokenUsage")}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{message}</p>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="min-h-11 cursor-pointer md:min-h-0"
-          onClick={onRetry}
-        >
+        <Button type="button" variant="outline" className="cursor-pointer" onClick={onRetry}>
           {t("stats:retry")}
         </Button>
       </CardContent>
@@ -77,22 +75,11 @@ export function TokenUsageEmpty({
           </p>
         </div>
         {hasHistory ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-11 cursor-pointer md:min-h-0"
-            onClick={onAllTime}
-          >
+          <Button type="button" variant="outline" className="cursor-pointer" onClick={onAllTime}>
             {t("stats:rangeAllTime")}
           </Button>
         ) : (
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="min-h-11 cursor-pointer md:min-h-0"
-          >
+          <Button asChild variant="outline" className="cursor-pointer">
             <Link href={pluginSettingsHref}>{t("stats:openPluginSettings")}</Link>
           </Button>
         )}
@@ -136,8 +123,7 @@ function HistoryStatusRetry({
     <Button
       type="button"
       variant="outline"
-      size="sm"
-      className="min-h-11 cursor-pointer md:min-h-0 [@media(pointer:coarse)]:min-h-11"
+      className="cursor-pointer"
       onClick={onRetry}
       disabled={refreshing}
     >

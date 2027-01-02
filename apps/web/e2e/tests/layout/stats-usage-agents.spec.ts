@@ -23,7 +23,7 @@ test.describe("Token usage agents exploration", () => {
       await expect(table.getByTestId("token-usage-row")).toHaveCount(2);
       const codexRow = table.getByTestId("token-usage-row").filter({ hasText: "Codex" });
       const claudeRow = table.getByTestId("token-usage-row").filter({ hasText: "Claude" });
-      await expect(codexRow.locator("td").nth(1)).toHaveText("2");
+      await expect(codexRow).toContainText("2 models");
       await expect(codexRow).toContainText("300");
       await expect(claudeRow).toContainText("300");
 
@@ -33,9 +33,8 @@ test.describe("Token usage agents exploration", () => {
       const tasks = details.getByRole("region", { name: "Most expensive tasks" });
       const models = details.getByRole("region", { name: "Models used" });
       await expect(tasks.getByRole("link", { name: fixture.claudeTaskTitle })).toBeVisible();
-      await expect(models).toContainText("claude-sonnet-5 · anthropic");
-      await expect(details).toContainText("Cost share");
-      await expect(details).toContainText("Token share");
+      await expect(models).toContainText(/claude-sonnet-5\s*anthropic/);
+      await expect(details).toContainText("50% of cost, 50% of tokens");
       await expect(details).toContainText("Reasoning");
       const trend = testPage.getByTestId("token-usage-trend");
       await expect(trend.getByRole("list", { name: "Agents" })).toContainText(/Claude/i);

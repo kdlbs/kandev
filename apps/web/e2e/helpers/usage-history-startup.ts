@@ -200,7 +200,7 @@ export async function exerciseNativeRestartScenario(options: {
     await shot(page, testInfo, `${prefix}-off`);
     await page.goto(`/stats/token-usage?workspaceId=${seed.workspaceId}`);
     await expect(page).toHaveURL(/\/stats(\?|$)/);
-    await expect(page.getByRole("tab", { name: "Token Usage" })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Token usage" })).toHaveCount(0);
     await shot(page, testInfo, `${prefix}-stats-off`);
 
     await setUsageHistoryInSettings(page, true, touch);

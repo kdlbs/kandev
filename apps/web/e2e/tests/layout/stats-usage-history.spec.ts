@@ -94,9 +94,9 @@ test.describe("Retained usage HTTP presentation", () => {
     await expect(chartRows).toContainText("$31.6512");
     await trend.getByRole("button", { name: "Tokens", exact: true }).click();
     await expect(chartRows).toContainText("145,487,866");
-    await trend.getByRole("button", { name: "Weekly", exact: true }).click();
+    await trend.getByRole("button", { name: "Week", exact: true }).click();
     await expect(chartRows).toContainText("145,487,866");
-    await trend.getByRole("button", { name: "Monthly", exact: true }).click();
+    await trend.getByRole("button", { name: "Month", exact: true }).click();
     await expect(chartRows).toContainText("145,487,866");
     await testPage.screenshot({ path: testInfo.outputPath("desktop-usage-chart.png") });
 
@@ -169,11 +169,9 @@ test.describe("Retained usage HTTP presentation", () => {
     await testPage.screenshot({ path: testInfo.outputPath("desktop-token-usage-models.png") });
     const partialData = testPage.getByTestId("token-usage-partial-data");
     await expect(partialData).toHaveCount(1);
-    await partialData.getByRole("button").click();
+    await partialData.click();
     const partialDetails = testPage.getByTestId("token-usage-details-panel");
-    await expect(partialDetails).toContainText(
-      "Some costs or token amounts are unavailable or incomplete.",
-    );
+    await expect(partialDetails).toContainText("Some costs are missing");
     await testPage.screenshot({
       path: testInfo.outputPath("desktop-token-usage-partial-data.png"),
     });
@@ -225,7 +223,7 @@ test.describe("Retained usage HTTP presentation", () => {
     await breakdown.getByRole("combobox", { name: "Provider", exact: true }).click();
     await testPage.getByRole("option", { name: "provider-a", exact: true }).click();
     await filteredRead;
-    await expect(breakdown.getByText("No usage matches these filters.")).toBeVisible();
+    await expect(breakdown.getByText("No usage for provider-a")).toBeVisible();
     await expect(
       breakdown.getByRole("button", { name: "Clear filters", exact: true }),
     ).toBeVisible();
@@ -280,16 +278,12 @@ test.describe("Retained usage HTTP presentation", () => {
     await testPage.goto(`/stats/token-usage?workspaceId=${seedData.workspaceId}&range=all`);
 
     const summary = testPage.getByTestId("token-usage-summary");
-    await expect(summary).toContainText("$1.2345");
+    await expect(summary.getByLabel("$1.2345", { exact: true }).first()).toBeVisible();
     const partialData = testPage.getByTestId("token-usage-partial-data");
     await expect(partialData).toHaveCount(1);
-    await partialData.getByRole("button").click();
+    await partialData.click();
     let detailsPanel = testPage.getByTestId("token-usage-details-panel");
-    await expect(
-      detailsPanel.getByText(
-        "Some usage has no date coverage, so daily and monthly views may be incomplete.",
-      ),
-    ).toBeVisible();
+    await expect(detailsPanel.getByText("Some usage has no date", { exact: true })).toBeVisible();
     await detailsPanel.getByRole("button", { name: "Close", exact: true }).click();
     const table = testPage.getByTestId("token-usage-table");
     const smallRow = table.getByTestId("token-usage-row").filter({ hasText: "rate-small" });
@@ -321,7 +315,7 @@ test.describe("Retained usage HTTP presentation", () => {
         },
       }),
     );
-    await testPage.getByRole("button", { name: "Copy Stats", exact: true }).click();
+    await testPage.getByRole("button", { name: "Copy", exact: true }).click();
     await expect
       .poll(() => testPage.evaluate(() => (window as Window & { usageCopy?: string }).usageCopy))
       .toContain("Effective cost / 1M tokens: $0.217483578653617");
@@ -348,7 +342,7 @@ test.describe("Retained usage HTTP presentation", () => {
         },
       }),
     );
-    await testPage.getByRole("button", { name: "Copiar estatísticas", exact: true }).click();
+    await testPage.getByRole("button", { name: "Copiar", exact: true }).click();
     await expect
       .poll(() => testPage.evaluate(() => (window as Window & { usageCopy?: string }).usageCopy))
       .toContain(portugueseRate);
@@ -402,9 +396,6 @@ test.describe("Retained usage HTTP presentation", () => {
     const deletedRow = breakdown.getByTestId("token-usage-row").filter({ hasText: "Deleted task" });
     await expect(deletedRow).toHaveCount(1);
     await expect(deletedRow.locator("a")).toHaveCount(0);
-    await expect(
-      deletedRow.locator("td").filter({ hasText: /^9,007,199,254,740,993$/ }),
-    ).toBeVisible();
     const archivedRow = breakdown
       .getByTestId("token-usage-table")
       .getByTestId("token-usage-row")
@@ -412,10 +403,11 @@ test.describe("Retained usage HTTP presentation", () => {
     await expect(archivedRow).toHaveCount(1);
     await expect(archivedRow.getByText("Archived", { exact: true })).toBeVisible();
     const deletedTrigger = deletedRow.getByRole("button");
+    await expect(deletedTrigger).toHaveAccessibleName(/9,007,199,254,740,993/);
     await deletedTrigger.focus();
     await testPage.keyboard.press("Enter");
     const details = testPage.getByTestId("token-usage-details-panel");
-    await details.getByText("Sources and coverage", { exact: true }).click();
+    await details.getByText("Data sources and coverage", { exact: true }).click();
     for (const text of [
       "Mixed users",
       "Unknown",
@@ -432,7 +424,7 @@ test.describe("Retained usage HTTP presentation", () => {
     const archivedTrigger = archivedRow.getByRole("button");
     await archivedTrigger.click();
     const archivedDetails = testPage.getByTestId("token-usage-details-panel");
-    await archivedDetails.getByText("Sources and coverage", { exact: true }).click();
+    await archivedDetails.getByText("Data sources and coverage", { exact: true }).click();
     await expect(
       archivedDetails.getByRole("link", { name: archived.id, exact: true }),
     ).toHaveAttribute("href", `/t/${archived.id}`);
@@ -447,13 +439,13 @@ test.describe("Retained usage HTTP presentation", () => {
         },
       }),
     );
-    await testPage.getByRole("button", { name: "Copy Stats", exact: true }).click();
+    await testPage.getByRole("button", { name: "Copy", exact: true }).click();
     await expect
       .poll(() => testPage.evaluate(() => (window as Window & { usageCopy?: string }).usageCopy))
       .toContain("Total tokens: 9,007,199,254,741,125");
-    await expect(testPage.getByTestId("token-usage-summary")).toContainText(
-      "9,007,199,254,741,125",
-    );
+    await expect(
+      testPage.getByTestId("token-usage-summary").getByLabel("9,007,199,254,741,125"),
+    ).toBeVisible();
   });
 
   test("prepares the first generation and retains saved values through a busy retry and recovery", async ({

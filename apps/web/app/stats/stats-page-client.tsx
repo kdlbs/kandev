@@ -1,6 +1,5 @@
 "use client";
 
-import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { Button } from "@kandev/ui/button";
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,8 +12,12 @@ import type {
   TaskStatsDTO,
   TokenUsageMetrics,
 } from "@/lib/types/http";
-import { OverviewTotals, RepositoriesTable, TasksByTime } from "./overview-repositories";
-import { ActivityHeatmap, CompletedTasksChart } from "./overview-charts";
+import { ActivityHeatmap } from "./overview-activity";
+import { CompletedTasksChart } from "./overview-completed-chart";
+import { RepositoriesTable } from "./overview-repository-table";
+import { TasksByTime } from "./overview-tasks-by-time";
+import { OverviewTotals } from "./overview-totals";
+import { StatsSection } from "./stats-section";
 import {
   ActivitySkeleton,
   CompletedTasksSkeleton,
@@ -58,41 +61,23 @@ function ErrorPanel({
 }) {
   const { t } = useTranslation();
   return (
-    <Card className="rounded-sm" role="status" aria-live="polite">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
-      </CardHeader>
-      <CardContent>
+    <StatsSection title={title}>
+      <div role="status" aria-live="polite">
         <p className="text-sm text-muted-foreground">{message}</p>
         {onRetry && (
           <Button
             type="button"
             variant="outline"
-            size="sm"
-            className="mt-3 min-h-11 cursor-pointer px-3 text-xs [@media(pointer:fine)]:h-7 [@media(pointer:fine)]:min-h-7"
+            className="mt-2 cursor-pointer"
             onClick={onRetry}
             disabled={retrying}
-            aria-label={t("stats:retry")}
           >
             {t("stats:retry")}
           </Button>
         )}
-        {retrying && (
-          <span className="sr-only" role="status" aria-live="polite">
-            {t("stats:retrying")}
-          </span>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function SectionDivider({ id, label }: { id: string; label: string }) {
-  return (
-    <div id={id} className="flex scroll-mt-24 items-center gap-3 pt-2">
-      <div className="text-[11px] uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div className="h-px flex-1 bg-border/60" />
-    </div>
+        {retrying && <span className="sr-only">{t("stats:retrying")}</span>}
+      </div>
+    </StatsSection>
   );
 }
 
@@ -134,20 +119,9 @@ function CompletedPanel({
   const { t } = useTranslation();
   return renderSection(status, {
     skeleton: <CompletedTasksSkeleton />,
-    errorTitle: t("stats:completedTasks"),
+    errorTitle: t("stats:completedTasksOfTotal"),
     onRetry,
-    ready: (data) => (
-      <Card className="h-full rounded-sm">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-medium text-muted-foreground">
-            {t("stats:completedTasks")}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <CompletedTasksChart completedActivity={data} range={range} />
-        </CardContent>
-      </Card>
-    ),
+    ready: (data) => <CompletedTasksChart completedActivity={data} range={range} />,
   });
 }
 
@@ -165,18 +139,7 @@ function ActivityPanel({
     skeleton: <ActivitySkeleton />,
     errorTitle: t("stats:activityLast16Weeks"),
     onRetry,
-    ready: (data) => (
-      <Card className="h-full rounded-sm">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-medium text-muted-foreground">
-            {t("stats:activityLast16Weeks")}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <ActivityHeatmap dailyActivity={data} completedActivity={completed} />
-        </CardContent>
-      </Card>
-    ),
+    ready: (data) => <ActivityHeatmap dailyActivity={data} completedActivity={completed} />,
   });
 }
 
@@ -193,16 +156,9 @@ function RepositoriesPanel({
     errorTitle: t("stats:repositories"),
     onRetry,
     ready: (data) => (
-      <Card className="h-full rounded-sm">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-medium text-muted-foreground">
-            {t("stats:repositories")}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <RepositoriesTable repositories={data} />
-        </CardContent>
-      </Card>
+      <StatsSection title={t("stats:repositories")} className="h-full">
+        <RepositoriesTable repositories={data} />
+      </StatsSection>
     ),
   });
 }
@@ -219,18 +175,7 @@ function TaskTimePanel({
     skeleton: <TaskTimeSkeleton />,
     errorTitle: t("stats:tasksByTime"),
     onRetry,
-    ready: (data) => (
-      <Card className="h-full rounded-sm">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-medium text-muted-foreground">
-            {t("stats:tasksByTime")}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <TasksByTime tasks={data} />
-        </CardContent>
-      </Card>
-    ),
+    ready: (data) => <TasksByTime tasks={data} />,
   });
 }
 
@@ -269,7 +214,7 @@ function StatsContent({
   const completed = completedActivityForDisplay(sections.completed);
   return (
     <div className="min-h-0 flex-1 overflow-auto bg-background">
-      <div className="mx-auto max-w-7xl space-y-4 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:p-6">
+      <div className="mx-auto max-w-7xl space-y-4 p-4 max-md:space-y-6 pb-[max(1rem,env(safe-area-inset-bottom))] md:p-6">
         <OverviewTotals
           global={sections.global}
           git={sections.git}
@@ -278,8 +223,8 @@ function StatsContent({
           onRetryGit={() => onRetrySection("git")}
           onRetryUsage={() => onRetrySection("usage")}
         />
-        <div className="grid min-w-0 gap-4 lg:grid-cols-3">
-          <div className="min-w-0 lg:col-span-2">
+        <div className="grid min-w-0 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+          <div className="min-w-0 xl:col-span-2">
             <CompletedPanel
               status={sections.completed}
               range={range}
@@ -294,15 +239,17 @@ function StatsContent({
             />
           </div>
         </div>
-        <div className="grid min-w-0 gap-4 lg:grid-cols-3">
-          <div className="min-w-0 lg:col-span-2">
+        <div className="grid min-w-0 gap-4 xl:grid-cols-3">
+          <div className="min-w-0 xl:col-span-2">
             <RepositoriesPanel status={sections.repos} onRetry={() => onRetrySection("repos")} />
           </div>
           <div className="min-w-0">
             <TaskTimePanel status={tasks} onRetry={() => onRetrySection("tasks")} />
           </div>
         </div>
-        <SectionDivider id="github" label={t("github:pullRequests")} />
+        <h2 id="github" className="scroll-mt-24 pt-2 text-sm font-semibold">
+          {t("github:pullRequests")}
+        </h2>
         <PRStatsPanel key={`${workspaceId}:${range}`} workspaceId={workspaceId} range={range} />
       </div>
     </div>

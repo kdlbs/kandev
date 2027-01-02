@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import type { ApiRequestOptions } from "@/lib/api/client";
 import type { TokenUsageResponse } from "@/lib/types/http";
 import { retainedReport } from "./token-usage.test-helpers";
+import { renderUsage } from "./token-usage-render.test-helpers";
 
 const http = vi.hoisted(() => ({
   fetchJson: vi.fn<(path: string, options?: ApiRequestOptions) => Promise<TokenUsageResponse>>(),
@@ -37,11 +38,17 @@ const TABLE_ID = "token-usage-table";
 const DEFAULT_SORT = "cost_subcents";
 const DIRECTIONS = ["asc", "desc"] as const;
 const LABEL_SORTS = [
-  { label: "Models", group: "model", sort: "model", control: "label", initial: DEFAULT_SORT },
-  { label: "Tasks", group: "task", sort: "task", control: "label", initial: DEFAULT_SORT },
-  { label: "Sessions", group: "session", sort: "session", control: "label", initial: DEFAULT_SORT },
-  { label: "Days", group: "day", sort: "period", control: "period", initial: "period" },
-  { label: "Months", group: "month", sort: "period", control: "period", initial: "period" },
+  { label: "Models", column: "Model", group: "model", sort: "model", initial: DEFAULT_SORT },
+  { label: "Tasks", column: "Task", group: "task", sort: "task", initial: DEFAULT_SORT },
+  {
+    label: "Sessions",
+    column: "Session",
+    group: "session",
+    sort: "session",
+    initial: DEFAULT_SORT,
+  },
+  { label: "Days", column: "Day", group: "day", sort: "period", initial: "period" },
+  { label: "Months", column: "Month", group: "month", sort: "period", initial: "period" },
 ] as const;
 
 function latestBreakdownQuery() {
@@ -77,6 +84,15 @@ function header(label: string) {
   return within(screen.getByTestId(TABLE_ID)).getByRole("button", { name: label });
 }
 
+function sortOption(label: string, direction: (typeof DIRECTIONS)[number]) {
+  return `${label} ${direction === "desc" ? "↓" : "↑"}`;
+}
+
+function chooseSort(label: string, direction: (typeof DIRECTIONS)[number]) {
+  fireEvent.keyDown(screen.getByLabelText("Sort"), { key: "Enter" });
+  fireEvent.click(screen.getByRole("option", { name: sortOption(label, direction) }));
+}
+
 async function selectView(view: (typeof LABEL_SORTS)[number]) {
   const breakdown = screen.getByTestId("token-usage-breakdown");
   fireEvent.mouseDown(within(breakdown).getByRole("tab", { name: view.label }), {
@@ -92,7 +108,7 @@ beforeEach(async () => {
     const query = new URL(path, "http://usage.test").searchParams;
     return retainedReport(query.get("limit") === "200" ? { total_rows: 201, has_more: true } : {});
   });
-  render(<TokenUsagePageClient workspaceId="a" />);
+  renderUsage(<TokenUsagePageClient workspaceId="a" />);
   await expectRequest(DEFAULT_SORT, "desc");
 });
 afterEach(cleanup);
@@ -118,30 +134,26 @@ describe("desktop usage sort requests", () => {
   it.each(LABEL_SORTS)("preserves the $label label key and page reset", async (view) => {
     await selectView(view);
     await nextPage(view.initial, "desc", view.group);
-    fireEvent.click(header(view.label));
+    fireEvent.click(header(view.column));
     await expectRequest(view.sort, "asc", 0, view.group);
     await nextPage(view.sort, "asc", view.group);
-    fireEvent.click(header(view.label));
+    fireEvent.click(header(view.column));
     await expectRequest(view.sort, "desc", 0, view.group);
   });
 });
 
 describe("phone usage sort requests", () => {
   it.each([
-    ["total_tokens", "total_tokens"],
-    [DEFAULT_SORT, DEFAULT_SORT],
-  ])("preserves the %s key and explicit directions with page reset", async (control, sort) => {
+    ["Total tokens", "total_tokens"],
+    ["Cost", DEFAULT_SORT],
+  ])("uses the %s key and explicit directions with page reset", async (label, sort) => {
     let previousSort = DEFAULT_SORT;
     let previousDirection: string = "desc";
     for (const direction of DIRECTIONS) {
       await nextPage(previousSort, previousDirection);
-      fireEvent.change(screen.getByLabelText("Sort"), {
-        target: { value: `${control}:${direction}` },
-      });
+      chooseSort(label, direction);
       await expectRequest(sort, direction);
-      expect((screen.getByLabelText("Sort") as HTMLSelectElement).value).toBe(
-        `${control}:${direction}`,
-      );
+      expect(screen.getByLabelText("Sort").textContent).toBe(sortOption(label, direction));
       previousSort = sort;
       previousDirection = direction;
     }
@@ -153,9 +165,7 @@ describe("phone usage sort requests", () => {
     let previousDirection: string = "desc";
     for (const direction of DIRECTIONS) {
       await nextPage(previousSort, previousDirection, view.group);
-      fireEvent.change(screen.getByLabelText("Sort"), {
-        target: { value: `${view.control}:${direction}` },
-      });
+      chooseSort(view.column, direction);
       await expectRequest(view.sort, direction, 0, view.group);
       previousSort = view.sort;
       previousDirection = direction;

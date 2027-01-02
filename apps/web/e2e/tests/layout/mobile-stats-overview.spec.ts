@@ -62,7 +62,7 @@ test("keeps Overview values reachable by touch on a phone", async ({
   );
 
   await testPage.getByTestId("stats-actions-menu-trigger").tap();
-  await expect(testPage.getByRole("menuitem", { name: "Copy Stats", exact: true })).toBeEnabled();
+  await expect(testPage.getByRole("menuitem", { name: "Copy", exact: true })).toBeEnabled();
   await testPage.keyboard.press("Escape");
   const totals = testPage.getByTestId("stats-overview-totals");
   await totals.evaluate((element) => element.scrollIntoView({ block: "start", behavior: "auto" }));

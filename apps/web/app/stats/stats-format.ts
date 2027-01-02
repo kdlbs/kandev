@@ -1,5 +1,6 @@
 import { t } from "@/lib/i18n";
 import { intlLocale } from "@/lib/i18n/formats";
+import { formatRate } from "./token-usage-utils";
 
 export type FormattedStatValue = { short: string; exact: string };
 export type StatInteger = number | bigint | string;
@@ -16,17 +17,39 @@ function parseInteger(value: StatInteger): bigint | null {
   }
 }
 
+function unavailableText(): string {
+  return t("common:unavailable");
+}
+
+const COMPACT_FROM = BigInt(10_000);
+
 export function formatStatCount(value: StatInteger): FormattedStatValue {
   const integer = parseInteger(value);
   if (integer === null) return { short: String(value), exact: String(value) };
   const locale = intlLocale();
+  const exact = new Intl.NumberFormat(locale).format(integer);
+  const absolute = integer < BigInt(0) ? -integer : integer;
+  if (absolute < COMPACT_FROM) return { short: exact, exact };
   return {
     short: new Intl.NumberFormat(locale, {
       notation: "compact",
-      maximumFractionDigits: 1,
+      maximumSignificantDigits: 3,
     }).format(integer),
-    exact: new Intl.NumberFormat(locale).format(integer),
+    exact,
   };
+}
+
+export function formatUsageCount(value: bigint | null): FormattedStatValue {
+  if (value !== null) return formatStatCount(value);
+  const unavailable = unavailableText();
+  return { short: unavailable, exact: unavailable };
+}
+
+export function formatUsageShare(value: number | null): string {
+  if (value === null) return unavailableText();
+  return value > 0 && value < 0.005
+    ? t("stats:rateBelowPrecision", { amount: formatStatPercent(0.01) })
+    : formatStatPercent(value);
 }
 
 export function formatStatPercent(value: number): string {
@@ -67,7 +90,7 @@ function formatCurrencySubcents(
 export function formatMoneySubcents(value: StatInteger, currency: string): FormattedStatValue {
   const amount = parseInteger(value);
   if (amount === null || !/^[A-Z]{3}$/.test(currency)) {
-    const unavailable = t("common:unavailable");
+    const unavailable = unavailableText();
     return { short: unavailable, exact: unavailable };
   }
 
@@ -135,12 +158,36 @@ export function formatStatDate(date: Date, options: Intl.DateTimeFormatOptions):
   return new Intl.DateTimeFormat(intlLocale(), options).format(date);
 }
 
-export function formatStatWeekday(day: number): string {
+export function formatStatWeekday(day: number, weekday: "short" | "long" = "short"): string {
   const date = new Date(Date.UTC(2024, 0, 7 + day));
-  return formatStatDate(date, { weekday: "short", timeZone: "UTC" });
+  return formatStatDate(date, { weekday, timeZone: "UTC" });
 }
 
-export function formatStatMonth(month: number): string {
-  const date = new Date(Date.UTC(2024, month, 1));
-  return formatStatDate(date, { month: "short", timeZone: "UTC" });
+/** Formats a `YYYY-MM-DD` or `YYYY-MM` key without shifting it across time zones. */
+export function formatStatPeriod(key: string, withYear = false): string {
+  const match = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(key);
+  if (!match) return key;
+  const [, year, month, day] = match;
+  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day ?? 1)));
+  return formatStatDate(date, {
+    month: "short",
+    ...(day && { day: "numeric" }),
+    ...(withYear && { year: "numeric" }),
+    timeZone: "UTC",
+  });
+}
+
+/** A rate per million tokens, in currency units. */
+export function formatStatRate(
+  value: number | null | undefined,
+  currency: string,
+): FormattedStatValue {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return formatMoneySubcents("", "");
+  }
+  const short = formatMoneySubcents(BigInt(Math.round(value * 10_000)), currency);
+  const exact = formatRate(value, currency, t("common:unavailable"), (key, options) =>
+    t(key, options),
+  );
+  return value !== 0 && Math.abs(value) < 0.005 ? { short: exact, exact } : { ...short, exact };
 }

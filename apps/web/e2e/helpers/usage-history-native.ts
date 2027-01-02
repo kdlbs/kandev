@@ -72,7 +72,7 @@ export async function exerciseNativeRetention(
     const detailsSurface = page.getByTestId(
       touch ? "token-usage-details-sheet" : "token-usage-details-panel",
     );
-    const sources = detailsSurface.getByText("Sources and coverage", { exact: true });
+    const sources = detailsSurface.getByText("Data sources and coverage", { exact: true });
     if (touch) await sources.tap();
     else await sources.click();
     await expect(detailsSurface.getByTestId("token-usage-details")).toBeVisible();

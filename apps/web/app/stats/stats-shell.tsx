@@ -140,8 +140,7 @@ export function StatsShell({
             <Button
               type="button"
               variant="outline"
-              size="sm"
-              className="h-7 cursor-pointer px-2 text-xs pointer-coarse:min-h-11"
+              className="cursor-pointer"
               onClick={onCopy}
               disabled={copyDisabled}
             >

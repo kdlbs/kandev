@@ -74,15 +74,11 @@ UI-01 and UI-05, as described in [the plan](plan.md#ui-mocks).
     "apps/web/lib/browser-demo/stats.ts",
     "apps/web/app/stats/stats-page-client.tsx",
     "apps/web/app/stats/stats-page-client.test.tsx",
-    "apps/web/app/stats/stats-sections.tsx",
-    "apps/web/app/stats/stats-charts.tsx",
     "apps/web/app/stats/stats-data.tsx",
     "apps/web/app/stats/stats-data.test.tsx",
     "apps/web/app/stats/stats-skeletons.tsx",
     "apps/web/app/stats/loading.tsx",
-    "apps/web/app/stats/overview-repositories.tsx",
     "apps/web/app/stats/overview-repository-table.tsx",
-    "apps/web/app/stats/overview-charts.tsx",
     "apps/web/app/stats/overview-series.ts",
     "apps/web/app/stats/overview-series.test.ts",
     "apps/web/e2e/tests/layout/stats-overview-helpers.ts",
@@ -101,12 +97,21 @@ UI-01 and UI-05, as described in [the plan](plan.md#ui-mocks).
     "apps/web/src/locales/pt-pt/stats.json",
     "apps/web/src/locales/zh-cn/stats.json",
     "apps/web/src/locales/zh-hk/stats.json",
-    "apps/web/src/locales/zh-tw/stats.json"
+    "apps/web/src/locales/zh-tw/stats.json",
+    "apps/web/app/stats/overview-totals.tsx",
+    "apps/web/app/stats/overview-activity.tsx",
+    "apps/web/app/stats/overview-completed-chart.tsx",
+    "apps/web/app/stats/overview-tasks-by-time.tsx",
+    "apps/web/app/stats/lines-changed.tsx",
+    "apps/web/app/stats/stats-section.tsx"
   ],
   "scenarios": [
     {
       "id": "activity-horizon",
-      "ac": ["AC-TASKS-DAILY-ACTIVITY-001.4", "AC-TASKS-DAILY-ACTIVITY-001.5"],
+      "ac": [
+        "AC-TASKS-DAILY-ACTIVITY-001.4",
+        "AC-TASKS-DAILY-ACTIVITY-001.5"
+      ],
       "owner": "03-overview",
       "setup": "Messages and turns 111 and 112 days ago",
       "action": "Request days 112, 0, 366, text, and no value",
@@ -116,7 +121,10 @@ UI-01 and UI-05, as described in [the plan](plan.md#ui-mocks).
     },
     {
       "id": "overview-series",
-      "ac": ["AC-UI-STATS-OVERVIEW-002.2", "AC-UI-STATS-OVERVIEW-002.3"],
+      "ac": [
+        "AC-UI-STATS-OVERVIEW-002.2",
+        "AC-UI-STATS-OVERVIEW-002.3"
+      ],
       "owner": "03-overview",
       "setup": "Zero days, a year change, a weekday tie and no completions",
       "action": "Group by day, week and month; build grid weeks",
@@ -150,6 +158,10 @@ UI-01 and UI-05, as described in [the plan](plan.md#ui-mocks).
         "desktop/empty-period"
       ]
     }
+  ],
+  "deleted": [
+    "apps/web/app/stats/stats-charts.tsx",
+    "apps/web/app/stats/stats-sections.tsx"
   ]
 }
 ```
@@ -449,6 +461,93 @@ The most likely failure is a new usage section that blocks Copy or the page when
         "simplicity": "Zero completion periods remain represented without adding empty chart bars.",
         "visual_verdict": "pass",
         "visual": "The empty timeline keeps its date context and does not create visual noise."
+      }
+    }
+  },
+  {
+    "id": "activity-horizon",
+    "attempt": 4,
+    "revision": "86d5c79086a2aef7c57e9b2e02617b1e3de74dec + working tree",
+    "digest": "912c65df3608a6911964292ca25fc86ca9fe8898d53df77e86ce4200edaf593c",
+    "observed": "The Go handler tests passed, including the daily activity horizon.",
+    "resolution": "Quality review after implementation changed the inputs, so this receipt uses fresh runs.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/go.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/go.log": "e7a109513986f7b9efb361fc3c2decb457fe2e61e6fe39a8362ed351d0f2fedd"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "overview-series",
+    "attempt": 4,
+    "revision": "86d5c79086a2aef7c57e9b2e02617b1e3de74dec + working tree",
+    "digest": "912c65df3608a6911964292ca25fc86ca9fe8898d53df77e86ce4200edaf593c",
+    "observed": "The statistics Vitest run passed 183 tests, including the Overview series.",
+    "resolution": "Quality review after implementation changed the inputs, so this receipt uses fresh runs.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/web-vitest.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/web-vitest.log": "d550a36ee08e4bb129398baec67281bb90afec871eae0fb0401f82aee691fc8b"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "overview-journey",
+    "attempt": 4,
+    "revision": "86d5c79086a2aef7c57e9b2e02617b1e3de74dec + working tree",
+    "digest": "912c65df3608a6911964292ca25fc86ca9fe8898d53df77e86ce4200edaf593c",
+    "observed": "Desktop statistics E2E passed 18 tests plus 3 retention journeys, and phone E2E passed 14. Overview specs passed again after the last style change. Views were compared with UI-01 and UI-05.",
+    "resolution": "Quality review after implementation changed the inputs, so this receipt uses fresh runs.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/desktop-e2e.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/mobile-e2e.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/overview-recheck-e2e.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/overview-recheck-mobile-e2e.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/web-vitest.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/ov-d.png": "0be6777eb48cc264dfa57f0bda1053577b50f19ddf8881c2c634bc8e1cf97ce3",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/ov-p.png": "f026a5a7185e4785edf1a07efa0e23c0d5f6731107e7023309ddcbfe0e839576",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/x-cost-fail.png": "5caf2edea20e3ce2e30344e9cb3ce20ea23f530d15b60fc92c1d037c8a8e6519",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/x-empty.png": "d02080a866d654e8f01d22c7001688ae7e0215c122d1322e25d0139b77a8c4cd",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/desktop-e2e.log": "d9ec0afd631e591c82ee2cadc0853a5e29210be8c39fe055ab073737dcbad0b5",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/mobile-e2e.log": "29babc513232f627d9ca42fbe324ea46f21d816afbf9b2d2acc7e7c08d1f64ed",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/overview-recheck-e2e.log": "77766b6cfa70f9a4709414fc2bcdcbb65665e01e2d90b28cc4f1aad748ed679e",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/overview-recheck-mobile-e2e.log": "906e39345c9aa47181f9771caf2a7336e0c26c30b68c9d152f3181c24cddc2f2",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/web-vitest.log": "d550a36ee08e4bb129398baec67281bb90afec871eae0fb0401f82aee691fc8b"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/overview": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/ov-d.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Each figure appears once in a clear section.",
+        "visual_verdict": "pass",
+        "visual": "The sections align in the two to one grid of UI-01."
+      },
+      "phone/overview": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/ov-p.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Every section and repository value is visible without expansion.",
+        "visual_verdict": "pass",
+        "visual": "The single column follows UI-05."
+      },
+      "desktop/cost-failed": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/x-cost-fail.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only the cost total offers Retry.",
+        "visual_verdict": "pass",
+        "visual": "The other totals keep their place."
+      },
+      "desktop/empty-period": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/x-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One sentence says that no task was completed.",
+        "visual_verdict": "pass",
+        "visual": "The axis keeps its place and no bar is drawn."
       }
     }
   }

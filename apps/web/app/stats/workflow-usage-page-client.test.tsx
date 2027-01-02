@@ -225,7 +225,7 @@ describe("Stats > Workflows stale and partial reports", () => {
     view.rerender(<WorkflowUsagePageClient workspaceId="ws" />);
 
     await screen.findByTestId("workflow-stats-stale");
-    fireEvent.click(screen.getByRole("button", { name: "Copy Stats" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     expect(mocks.copy.mock.lastCall?.[0]).toContain("Workflows (30 days)");
     fireEvent.click(screen.getByRole("button", { name: /Review/ }));
     await waitFor(() =>
@@ -239,7 +239,7 @@ describe("Stats > Workflows stale and partial reports", () => {
 
     view.rerender(<WorkflowUsagePageClient workspaceId={undefined} />);
     expect(screen.queryByTestId(STATS_TABLE)).toBeNull();
-    expect(screen.getByRole("button", { name: "Copy Stats" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Copy" }).hasAttribute("disabled")).toBe(true);
   });
 
   it.each([

@@ -98,7 +98,14 @@ UI-02 and UI-07, as described in [the plan](plan.md#ui-mocks).
     "apps/web/src/locales/pt-pt/stats.json",
     "apps/web/src/locales/zh-cn/stats.json",
     "apps/web/src/locales/zh-hk/stats.json",
-    "apps/web/src/locales/zh-tw/stats.json"
+    "apps/web/src/locales/zh-tw/stats.json",
+    "apps/web/app/stats/stats-section.tsx",
+    "apps/web/app/stats/token-usage-axis.ts",
+    "apps/web/app/stats/token-usage-axis.test.ts",
+    "apps/web/app/stats/token-usage-chart-text.tsx",
+    "apps/web/app/stats/token-usage-summary.tsx",
+    "apps/web/app/stats/token-usage-sort.tsx",
+    "apps/web/app/stats/token-usage-render.test-helpers.tsx"
   ],
   "scenarios": [
     {
@@ -330,6 +337,74 @@ The most likely failure is an incomplete amount that is drawn or added as zero. 
         "simplicity": "The totals, chart controls and model breakdown remain reachable in a vertical phone layout.",
         "visual_verdict": "pass",
         "visual": "The phone screenshot shows the stacked totals and chart controls without clipping at the viewport edge."
+      }
+    }
+  },
+  {
+    "id": "usage-series",
+    "attempt": 3,
+    "revision": "86d5c79086a2aef7c57e9b2e02617b1e3de74dec + working tree",
+    "digest": "a9ae636aefad15400e23c8bcdd3625f32f9ff85f8f3dea7af75707ed5244839b",
+    "observed": "The statistics Vitest run passed 183 tests, including date columns, axis ticks and entry colors.",
+    "resolution": "Quality review after implementation changed the inputs, so this receipt uses fresh runs.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/web-vitest.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/web-vitest.log": "d550a36ee08e4bb129398baec67281bb90afec871eae0fb0401f82aee691fc8b"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "usage-page-journey",
+    "attempt": 3,
+    "revision": "86d5c79086a2aef7c57e9b2e02617b1e3de74dec + working tree",
+    "digest": "a9ae636aefad15400e23c8bcdd3625f32f9ff85f8f3dea7af75707ed5244839b",
+    "observed": "Desktop statistics E2E passed 18 tests plus 3 retention journeys, and phone E2E passed 14. Views were compared with UI-02, UI-04 and UI-07.",
+    "resolution": "Quality review after implementation changed the inputs, so this receipt uses fresh runs.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/desktop-e2e.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/mobile-e2e.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/desktop-retention-e2e.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/s-empty-filter.png": "688b2232a5f010dfaf436ff304adc3bb5f5f59dac2ae807b822bd32f79e4a338",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/tu-models-sel.png": "323bef6c0be7b2ded81f8592665734d87e7a9a9a95fc9c7bf7d5c604c39b9c50",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/tu-p.png": "fbb04aa76abb96093776e0c1c565796127c6bcf2f13005f26012f1cc814d5b35",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/tu-partial.png": "d3fce9f29121e9c90d7c1b50da315ed35033b7dc0fb8f805d8fd5e49ff996fa2",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/desktop-e2e.log": "d9ec0afd631e591c82ee2cadc0853a5e29210be8c39fe055ab073737dcbad0b5",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/desktop-retention-e2e.log": "79f6a92652c49964024ec62537e666d03af148b4352ee74b182f64d40781f2da",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/mobile-e2e.log": "29babc513232f627d9ca42fbe324ea46f21d816afbf9b2d2acc7e7c08d1f64ed"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/models": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/tu-models-sel.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Totals, chart, table and details read in that order.",
+        "visual_verdict": "pass",
+        "visual": "Colors match in chart, table and details, as in UI-02."
+      },
+      "desktop/partial-data": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/tu-partial.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One control lists every limitation in plain words.",
+        "visual_verdict": "pass",
+        "visual": "The panel matches UI-07."
+      },
+      "desktop/filter-empty": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/s-empty-filter.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The page names the filter and offers to clear it.",
+        "visual_verdict": "pass",
+        "visual": "The contradicting empty chart is gone."
+      },
+      "phone/models": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/tu-p.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Chart, tabs, filters, sort and rows follow in one column.",
+        "visual_verdict": "pass",
+        "visual": "The page matches UI-04 without sideways scrolling."
       }
     }
   }

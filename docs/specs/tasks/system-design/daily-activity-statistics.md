@@ -56,7 +56,7 @@ days under the [overview design](../../ui/system-design/stats-overview.md).
 ## Delivery and verification
 
 `StatsHandlers` registers the existing daily-activity route and serializes its
-unchanged DTO. `ActivityHeatmap` in `apps/web/app/stats/stats-charts.tsx`
+unchanged DTO. `ActivityHeatmap` in `apps/web/app/stats/overview-activity.tsx`
 computes intensity from turn plus message count and displays the message count
 in its tooltip. Desktop and phone consume this same data; no frontend code,
 layout, interaction, localization, or calendar-label change is needed. This

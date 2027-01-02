@@ -5,9 +5,9 @@ description: "Understand workspace usage totals, retained accounting, attributio
 
 # Token Usage and Retained Costs
 
-**Stats > Token Usage** explains token use and cost for the selected workspace.
+**Stats > Token usage** explains token use and cost for the selected workspace.
 The date range and provider and agent filters apply to the totals, chart, breakdown, details, and
-**Copy Stats**. Table pages change the visible rows. They do not limit those totals.
+**Copy**. Table pages change the visible rows. They do not limit those totals.
 
 ## Exploring token usage
 
@@ -30,8 +30,8 @@ Retained usage history is controlled by the `features.usageHistory` release togg
 and end-to-end profiles. Enabling or disabling it requires a restart.
 
 When it is off, Kandev does not start the retained-history worker, accept new retained rows,
-serve the Token Usage route, or expose the retained usage Host APIs.
-Rows retained before it was turned off stay readable in the database, but the Token Usage page
+serve the Token usage route, or expose the retained usage Host APIs.
+Rows retained before it was turned off stay readable in the database, but the Token usage page
 and new collection are unavailable.
 Task deletion still detaches live links, and workspace or organization deletion still erases retained rows.
 
@@ -189,7 +189,7 @@ You can archive the task while adoption is incomplete.
 
 The phone view provides the same filters, totals, and details.
 Open a row to inspect its categories, sources, attribution, and calendar.
-Use **Copy Stats** for complete filtered totals, including rows outside the current table page.
+Use **Copy** for complete filtered totals, including rows outside the current table page.
 
 ## Storage and performance
 

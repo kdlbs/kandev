@@ -84,7 +84,7 @@ export function WorkflowUsagePageClient({ workspaceId, activeRange }: Props) {
       }
     >
       <div
-        className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-3 md:p-4"
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-4 md:p-6"
         data-testid="workflow-stats"
       >
         {!workspaceId && (

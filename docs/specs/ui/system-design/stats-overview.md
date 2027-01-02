@@ -56,8 +56,9 @@ Copy. Preparing shows a pending value.
 ## Overview layout
 
 Desktop uses the totals strip, then completed tasks beside activity at two to one, then
-Repositories beside Tasks by time at two to one, then pull requests. Smaller widths stack
-these in the same order and totals use two columns.
+Repositories beside Tasks by time at two to one, then pull requests. Small desktops keep
+activity beside completed tasks at equal width and stack the rest. Smaller widths stack all
+sections in the same order, and phone totals use two columns.
 
 `recharts` draws completed tasks, as on Token usage. Bucket membership and labels keep the
 [calendar label contract](stats-calendar-labels.md). Zero draws no bar; the axis keeps its place.
@@ -68,7 +69,7 @@ a localized name with date and counts, and arrow keys move between cells. The bu
 uses completed activity of the selected period, with the earlier weekday winning a tie.
 
 Repositories reuse the existing repository response. Default order is agent time, highest
-first. On phones a row shows name, completed ratio and agent time, and expands for lines changed.
+first. On phones a row shows name, completed ratio, lines changed and agent time.
 
 ## Alternatives considered
 

@@ -90,7 +90,11 @@ UI-02, UI-03, UI-04 and UI-07, as described in [the plan](plan.md#ui-mocks).
     "apps/web/src/locales/pt-pt/stats.json",
     "apps/web/src/locales/zh-cn/stats.json",
     "apps/web/src/locales/zh-hk/stats.json",
-    "apps/web/src/locales/zh-tw/stats.json"
+    "apps/web/src/locales/zh-tw/stats.json",
+    "apps/web/app/stats/token-usage-detail-lists.ts",
+    "apps/web/app/stats/token-usage-chart-text.tsx",
+    "apps/web/app/stats/token-usage-render.test-helpers.tsx",
+    "docs/public/sessions-and-review.md"
   ],
   "scenarios": [
     {
@@ -302,6 +306,72 @@ git diff --check
         "simplicity": "The detail sheet exposes the selected agent’s values and returns focus on close.",
         "visual_verdict": "pass",
         "visual": "The sheet’s spacing and touch controls match the phone composition in UI-04."
+      }
+    }
+  },
+  {
+    "id": "details-requests",
+    "attempt": 3,
+    "revision": "86d5c79086a2aef7c57e9b2e02617b1e3de74dec + working tree",
+    "digest": "93c29985ee54c529457c99c53615aa6c8c0368a3f34f079172b4cc302e6aac3e",
+    "observed": "The statistics Vitest run passed 183 tests, including detail lists, their retry and Escape handling.",
+    "resolution": "Quality review after implementation changed the inputs, so this receipt uses fresh runs.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/web-vitest.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/web-vitest.log": "d550a36ee08e4bb129398baec67281bb90afec871eae0fb0401f82aee691fc8b"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "agents-journey",
+    "attempt": 3,
+    "revision": "86d5c79086a2aef7c57e9b2e02617b1e3de74dec + working tree",
+    "digest": "93c29985ee54c529457c99c53615aa6c8c0368a3f34f079172b4cc302e6aac3e",
+    "observed": "Desktop statistics E2E passed 18 tests plus 3 retention journeys, and phone E2E passed 14. The agents specs used the real backend. Views were compared with UI-03 and UI-04.",
+    "resolution": "Quality review after implementation changed the inputs, so this receipt uses fresh runs.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/desktop-e2e.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/mobile-e2e.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/tu-agents-sel.png": "a050a4530e7d8a825b4cae02160e5b81dfb75fc53d38dc34ee71f745fe15d634",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/tu-models-sel.png": "323bef6c0be7b2ded81f8592665734d87e7a9a9a95fc9c7bf7d5c604c39b9c50",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/tu-p-sheet.png": "317bd058035eef48908f24874233b41a15fe0f0bc6e9d4acf2870223e1ebbabb",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/x-agents-p.png": "f86616c10ac156de35efb4adaf50a201b28ea09f4e3159bfc4e3837fa5e687f2",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/desktop-e2e.log": "d9ec0afd631e591c82ee2cadc0853a5e29210be8c39fe055ab073737dcbad0b5",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/mobile-e2e.log": "29babc513232f627d9ca42fbe324ea46f21d816afbf9b2d2acc7e7c08d1f64ed"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/agents": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/tu-agents-sel.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Agents show their model count beside the name.",
+        "visual_verdict": "pass",
+        "visual": "The chart splits by agent and highlights the selection, as in UI-03."
+      },
+      "desktop/details": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/tu-models-sel.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Cost and shares lead; sources stay behind a disclosure.",
+        "visual_verdict": "pass",
+        "visual": "The panel stands beside chart and table and covers neither."
+      },
+      "phone/agents": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/x-agents-p.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Each row shows name, models, tokens, cache share, cost and share.",
+        "visual_verdict": "pass",
+        "visual": "Rows are flat and touch sized."
+      },
+      "phone/details": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/qa-planner/final/captures/tu-p-sheet.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The sheet has the same content as the panel.",
+        "visual_verdict": "pass",
+        "visual": "It scrolls on its own and keeps a visible close button."
       }
     }
   }

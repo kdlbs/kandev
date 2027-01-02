@@ -52,8 +52,10 @@ vi.mock("@kandev/ui/toggle-group", () => ({
   ToggleGroupItem: ({ children }: Record<string, React.ReactNode>) => <span>{children}</span>,
 }));
 
-vi.mock("./overview-charts", () => ({
+vi.mock("./overview-activity", () => ({
   ActivityHeatmap: () => <div>Activity data</div>,
+}));
+vi.mock("./overview-completed-chart", () => ({
   CompletedTasksChart: () => <div>Completed data</div>,
 }));
 
@@ -180,7 +182,7 @@ describe("StatsPageClient", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(mocks.retrySection).toHaveBeenCalledWith("daily");
-    expect(screen.getByRole("button", { name: "Copy Stats" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button", { name: "Copy" }).hasAttribute("disabled")).toBe(true);
   });
 
   it("disables the retry while the section request is active", () => {
@@ -228,7 +230,7 @@ describe("StatsPageClient", () => {
 
   it("enables Copy Stats only after all current sections are ready", () => {
     const { rerender } = render(<StatsPageClient workspaceId="ws-1" activeRange="month" />);
-    const copyButton = screen.getByRole("button", { name: "Copy Stats" });
+    const copyButton = screen.getByRole("button", { name: "Copy" });
     expect(copyButton.hasAttribute("disabled")).toBe(true);
 
     mocks.sections = readySections();
@@ -247,8 +249,8 @@ describe("StatsPageClient", () => {
     };
     render(<StatsPageClient workspaceId="ws-1" activeRange="month" />);
 
-    expect(screen.getByTestId("stats-overview-totals").textContent).toContain("Totals");
+    expect(screen.getByTestId("stats-overview-totals").textContent).toContain("Sessions");
     expect(screen.getByTestId("stats-overview-totals").textContent).toContain("Unavailable");
-    expect(screen.getByRole("button", { name: "Copy Stats" }).hasAttribute("disabled")).toBe(false);
+    expect(screen.getByRole("button", { name: "Copy" }).hasAttribute("disabled")).toBe(false);
   });
 });

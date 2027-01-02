@@ -2,7 +2,7 @@ import { expect, test } from "../../fixtures/test-base";
 import { waitForHttp } from "../../helpers/causal-waits";
 
 test.describe("Stats section recovery", () => {
-  test("keeps successful sections, retries a failed section, and gates Copy Stats", async ({
+  test("keeps successful sections, retries a failed section, and gates Copy", async ({
     testPage,
     seedData,
   }) => {
@@ -51,7 +51,7 @@ test.describe("Stats section recovery", () => {
       new RegExp(`^/api/v1/workspaces/${seedData.workspaceId}/stats/daily-activity$`),
       { predicate: (response) => response.ok() },
     );
-    await expect(testPage.getByRole("button", { name: "Copy Stats", exact: true })).toBeDisabled();
+    await expect(testPage.getByRole("button", { name: "Copy", exact: true })).toBeDisabled();
     const retry = testPage.getByRole("button", { name: "Retry", exact: true });
     await retry.evaluate((button) => {
       button.addEventListener(
@@ -65,6 +65,6 @@ test.describe("Stats section recovery", () => {
     await retry.click();
     await recoveredDailyRead;
     await expect(activityStatus).toHaveCount(0);
-    await expect(testPage.getByRole("button", { name: "Copy Stats", exact: true })).toBeEnabled();
+    await expect(testPage.getByRole("button", { name: "Copy", exact: true })).toBeEnabled();
   });
 });

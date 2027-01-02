@@ -109,7 +109,8 @@ The client fills every period between the range start and end in the report's ti
 All time it uses the first and last dated row. A pure function builds columns from rows:
 it merges rows by date label, metric and entry, adds known amounts, and marks a column
 incomplete when one is unknown. Exact decimal amounts keep the existing integer helpers.
-With several currencies the cost chart offers one currency at a time.
+With several currencies the cost chart offers one currency at a time. The busiest day has the
+highest cost, or the most tokens when costs have no single currency.
 
 The installed `recharts` draws the stacked columns. Zero and missing amounts draw nothing.
 Colors come from `usage-colors.ts`. Each entry takes the next free color on first display for
@@ -119,7 +120,8 @@ order is cost, highest first.
 ## Details
 
 The panel sits in a second grid column from the full desktop breakpoint and spans chart and
-table. The table hides no column. Below that breakpoint the same content opens in the
+table. When the remaining table is narrower than 32rem, it hides share of cost and share read
+from cache; the details show the shares and token categories of the selected entry. Below that breakpoint the same content opens in the
 existing bottom `Drawer`.
 
 The entry's own values come from its table row and appear at once. Lists load afterwards:

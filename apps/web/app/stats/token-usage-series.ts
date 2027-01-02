@@ -35,6 +35,8 @@ export type TokenUsageSeries = {
 
 export type BusiestUsageDay = {
   period: string;
+  metric: TokenUsageChartMetric;
+  currency: string | null;
   amount: bigint | null;
   incomplete: boolean;
 };
@@ -46,6 +48,8 @@ export type TokenUsageSeriesOptions = {
   start?: string | null;
   end?: string | null;
   entryLimit?: number;
+  /** Entries that own a color. All others are combined as Other. */
+  visibleEntries?: ReadonlySet<string>;
   split?: "model" | "agent";
 };
 
@@ -106,12 +110,7 @@ export function buildTokenUsageSeries(
   const selectedRows = selectRows(rows, options.metric, currency);
   const range = resolveRange(selectedRows, options.start, options.end, options.unit);
   if (!range) return { currency, currencies, entries: [], points: [] };
-  const selectedEntries = selectEntries(
-    selectedRows,
-    options.metric,
-    options.split ?? "model",
-    options.entryLimit,
-  );
+  const selectedEntries = selectEntries(selectedRows, options);
   const accumulators = accumulateSeries(selectedRows, options, range, selectedEntries);
   const points = range.periods.map((period) =>
     makePoint(period, selectedEntries.entries, accumulators.get(period)),
@@ -141,15 +140,12 @@ function selectRows(
   });
 }
 
-function selectEntries(
-  rows: TokenUsageRow[],
-  metric: TokenUsageChartMetric,
-  split: "model" | "agent",
-  requestedLimit?: number,
-): SelectedEntries {
-  const rankedKeys = rankForMetric(rows, metric, split);
-  const limit = Math.max(1, requestedLimit ?? MAX_USAGE_ENTRIES);
-  const visibleKeys = rankedKeys.slice(0, limit);
+function selectEntries(rows: TokenUsageRow[], options: TokenUsageSeriesOptions): SelectedEntries {
+  const split = options.split ?? "model";
+  const owners = options.visibleEntries;
+  const rankedKeys = rankForMetric(rows, options.metric, split);
+  const limit = Math.max(1, options.entryLimit ?? MAX_USAGE_ENTRIES);
+  const visibleKeys = rankedKeys.filter((key) => !owners || owners.has(key)).slice(0, limit);
   const hasOther = rankedKeys.length > visibleKeys.length;
   const firstRows = new Map(rows.map((row) => [entryKey(row, split), row]));
   const entries = visibleKeys.map((key) => entryForKey(key, firstRows.get(key)!, split));
@@ -222,20 +218,31 @@ export function usageShare(numerator: bigint | null, denominator: bigint | null)
   return Number((numerator * MILLION) / denominator) / 1_000_000;
 }
 
+/** Unavailable when the two amounts do not share one currency. */
+export function usageCostShare(row: TokenUsageMetrics, totals: TokenUsageMetrics): number | null {
+  if (!isCurrency(row.currency) || row.currency !== totals.currency) return null;
+  return usageShare(usageAmount(row, "cost_subcents"), usageAmount(totals, "cost_subcents"));
+}
+
+/** Ranked by cost when one currency covers the days, and by tokens otherwise. */
 export function busiestUsageDay(rows: TokenUsageRow[]): BusiestUsageDay | null {
-  const series = buildTokenUsageSeries(rows, { unit: "day", metric: "tokens" });
+  const costs = buildTokenUsageSeries(rows, { unit: "day", metric: "cost" });
+  const metric = costs.currencies.length === 1 ? "cost" : "tokens";
+  const series =
+    metric === "cost" ? costs : buildTokenUsageSeries(rows, { unit: "day", metric: "tokens" });
+  let best: TokenUsageSeriesPoint | null = null;
+  for (const point of series.points) {
+    if (point.total === null) continue;
+    if (!best || point.total > best.total!) best = point;
+  }
   return (
-    series.points
-      .filter((point) => !point.empty && point.total !== null)
-      .sort((left, right) => {
-        if (left.total === right.total) return left.period.localeCompare(right.period);
-        return left.total! > right.total! ? -1 : 1;
-      })
-      .map((point) => ({
-        period: point.period,
-        amount: point.total,
-        incomplete: point.incomplete,
-      }))[0] ?? null
+    best && {
+      period: best.period,
+      metric,
+      currency: metric === "cost" ? series.currency : null,
+      amount: best.total,
+      incomplete: best.incomplete,
+    }
   );
 }
 

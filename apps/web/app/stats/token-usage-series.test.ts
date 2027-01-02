@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { retainedRow } from "./token-usage.test-helpers";
-import { buildTokenUsageSeries, cacheReadShare, usageShare } from "./token-usage-series";
+import {
+  buildTokenUsageSeries,
+  busiestUsageDay,
+  cacheReadShare,
+  usageShare,
+} from "./token-usage-series";
 
 const DECEMBER_31 = "2026-12-31";
 const RANGE_START = "2026-12-30";
@@ -178,6 +183,27 @@ it("splits the chart by canonical agent without merging model attribution", () =
   expect(series.entries.map((entry) => entry.agent)).toEqual(["codex", "claude-code"]);
   expect(series.points[0]?.values[series.entries[0]!.key]?.amount).toBe(BigInt(700));
   expect(series.points[0]?.values[series.entries[1]!.key]?.amount).toBe(BigInt(300));
+});
+
+describe("busiest usage day", () => {
+  const day = (period: string, cost: number, tokens: number, currency = "USD") =>
+    retainedRow({
+      key: `${period}-${currency}`,
+      period,
+      cost_subcents: cost,
+      total_tokens: tokens,
+      currency,
+    });
+
+  it("ranks days by cost in one currency and by tokens across several", () => {
+    const rows = [day("2026-12-01", 900, 10), day("2026-12-02", 100, 50)];
+    expect(busiestUsageDay(rows)).toMatchObject({ period: "2026-12-01", metric: "cost" });
+    expect(busiestUsageDay([...rows, day("2026-12-03", 999, 1, "EUR")])).toMatchObject({
+      period: "2026-12-02",
+      metric: "tokens",
+      currency: null,
+    });
+  });
 });
 
 describe("token usage shares", () => {

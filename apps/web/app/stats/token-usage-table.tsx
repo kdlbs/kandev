@@ -1,5 +1,6 @@
 "use client";
 
+import type { MouseEvent, ReactNode } from "react";
 import { Button } from "@kandev/ui/button";
 import {
   Table,
@@ -10,18 +11,15 @@ import {
   TableHeader,
   TableRow,
 } from "@kandev/ui/table";
-import {
-  IconChevronDown,
-  IconChevronLeft,
-  IconChevronRight,
-  IconChevronUp,
-} from "@tabler/icons-react";
+import { IconArrowDown, IconArrowUp, IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import type { TokenUsageMetrics } from "@/lib/types/http";
 import { usageAmount } from "@/lib/api/domains/token-usage-amounts";
-import { intlLocale } from "@/lib/i18n/formats";
+import { StatValue } from "./stat-value";
+import { formatMoneySubcents, formatUsageCount, formatUsageShare } from "./stats-format";
 import { UsageRowIdentity } from "./token-usage-details";
 import { usageRowLabel } from "./token-usage-metadata";
+import { entrySortKey, TOKEN_USAGE_ENTRY_LABEL_KEYS } from "./token-usage-sort";
 import {
   formatCost,
   formatTokens,
@@ -34,18 +32,17 @@ import {
   cacheReadShare,
   tokenUsageAgentEntryKey,
   tokenUsageEntryKey,
-  usageShare,
+  usageCostShare,
 } from "./token-usage-series";
+import { usageEntryColorClass } from "./usage-entry-colors";
 
 export type TokenUsageTablesProps = {
   rows: TokenUsageAggregate[];
   totals: TokenUsageMetrics;
   view: TokenUsageView;
-  unavailable: string;
   onSort: (key: TokenUsageSortKey, direction?: SortDirection) => void;
   sortKey: TokenUsageSortKey;
   sortDirection: SortDirection;
-  viewLabels: Record<TokenUsageView, string>;
   hasMore: boolean;
   totalRows: number;
   offset: number;
@@ -56,316 +53,223 @@ export type TokenUsageTablesProps = {
   onSelectRow?: (row: TokenUsageAggregate, trigger: HTMLButtonElement) => void;
 };
 
+type UsageRowProps = {
+  row: TokenUsageAggregate;
+  view: TokenUsageView;
+  totals: TokenUsageMetrics;
+  colorIndex?: number;
+  selected: boolean;
+  onSelect: (trigger: HTMLButtonElement) => void;
+};
+
+/** The shares leave first when the details panel narrows the table. */
+const WIDE_TABLE_CELL = "hidden @lg:table-cell";
+
 export function TokenUsageTables(props: TokenUsageTablesProps) {
+  const rowProps = (row: TokenUsageAggregate): UsageRowProps => ({
+    row,
+    view: props.view,
+    totals: props.totals,
+    colorIndex: usageRowColorIndex(row, props.view, props.entryColors),
+    selected: props.selectedRowKey === row.key,
+    onSelect: (trigger) => props.onSelectRow?.(row, trigger),
+  });
   return (
     <div className="space-y-3">
-      <div className="hidden min-w-0 overflow-x-auto md:block">
-        <DesktopUsageTable {...props} />
+      <div className="@container hidden min-w-0 md:block">
+        <DesktopUsageTable {...props} rowProps={rowProps} />
       </div>
-      <div className="space-y-2 md:hidden">
-        <MobileSortControl
-          view={props.view}
-          sortKey={props.sortKey}
-          sortDirection={props.sortDirection}
-          onSort={props.onSort}
-        />
+      <div className="divide-y border-t md:hidden">
         {props.rows.map((row) => (
-          <MobileUsageRow
-            key={row.key}
-            row={row}
-            view={props.view}
-            totals={props.totals}
-            unavailable={props.unavailable}
-            colorIndex={entryColorIndex(row, props.view, props.entryColors)}
-            selected={props.selectedRowKey === row.key}
-            onSelect={(trigger) => props.onSelectRow?.(row, trigger)}
-          />
+          <MobileUsageRow key={row.key} {...rowProps(row)} />
         ))}
-        <MobileTotals row={props.totals} unavailable={props.unavailable} />
+        <MobileTotals totals={props.totals} />
       </div>
-      <UsagePagination {...props} />
+      {(props.hasMore || props.offset > 0) && <UsagePagination {...props} />}
     </div>
   );
 }
 
-function DesktopUsageTable(props: TokenUsageTablesProps) {
+function DesktopUsageTable({
+  rowProps,
+  ...props
+}: TokenUsageTablesProps & { rowProps: (row: TokenUsageAggregate) => UsageRowProps }) {
   const { t } = useTranslation();
+  const sort = {
+    activeKey: props.sortKey,
+    direction: props.sortDirection,
+    onSort: props.onSort,
+  };
   return (
     <Table data-testid="token-usage-table">
       <TableHeader>
-        <TableRow>
+        <TableRow className="hover:bg-transparent">
           <SortableHead
-            label={props.viewLabels[props.view]}
-            sortKey={props.view === "daily" || props.view === "monthly" ? "period" : "label"}
-            activeKey={props.sortKey}
-            direction={props.sortDirection}
-            onSort={props.onSort}
+            {...sort}
+            label={t(TOKEN_USAGE_ENTRY_LABEL_KEYS[props.view])}
+            sortKey={entrySortKey(props.view)}
           />
-          {props.view === "agents" && <TableHead>{t("stats:modelCount")}</TableHead>}
-          <SortableHead
-            label={t("stats:cost")}
-            sortKey="cost_subcents"
-            activeKey={props.sortKey}
-            direction={props.sortDirection}
-            onSort={props.onSort}
-            numeric
-          />
-          <TableHead className="text-right">{t("stats:costShare")}</TableHead>
-          <TableHead className="text-right">{t("stats:cacheReadShare")}</TableHead>
-          <SortableHead
-            label={t("stats:totalTokens")}
-            sortKey="total_tokens"
-            activeKey={props.sortKey}
-            direction={props.sortDirection}
-            onSort={props.onSort}
-            numeric
-          />
+          <SortableHead {...sort} label={t("stats:cost")} sortKey="cost_subcents" numeric />
+          <TableHead className={`w-[26%] text-right font-normal ${WIDE_TABLE_CELL}`}>
+            {t("stats:costShare")}
+          </TableHead>
+          <TableHead className={`w-[14%] text-right font-normal ${WIDE_TABLE_CELL}`}>
+            {t("stats:fromCache")}
+          </TableHead>
+          <SortableHead {...sort} label={t("stats:totalTokens")} sortKey="total_tokens" numeric />
         </TableRow>
       </TableHeader>
       <TableBody>
         {props.rows.map((row) => (
-          <DesktopUsageRow
-            key={row.key}
-            row={row}
-            view={props.view}
-            totals={props.totals}
-            unavailable={props.unavailable}
-            colorIndex={entryColorIndex(row, props.view, props.entryColors)}
-            selected={props.selectedRowKey === row.key}
-            onSelect={(trigger) => props.onSelectRow?.(row, trigger)}
-          />
+          <DesktopUsageRow key={row.key} {...rowProps(row)} />
         ))}
       </TableBody>
-      <TableFooter>
-        <TableRow data-testid="token-usage-total-row">
-          <TableCell className="font-medium" colSpan={props.view === "agents" ? 2 : 1}>
-            {t("stats:allFilteredRecords")}
-          </TableCell>
-          <TableCell className="text-right tabular-nums">
-            {formatCost(
-              usageAmount(props.totals, "cost_subcents"),
-              props.totals.currency,
-              props.unavailable,
-            )}
-          </TableCell>
-          <TableCell className="text-right tabular-nums">
-            {formatShare(
-              usageShare(
-                usageAmount(props.totals, "cost_subcents"),
-                usageAmount(props.totals, "cost_subcents"),
-              ),
-              props.unavailable,
-            )}
-          </TableCell>
-          <TableCell className="text-right tabular-nums">
-            {formatShare(cacheReadShare(props.totals), props.unavailable)}
-          </TableCell>
-          <TableCell className="text-right tabular-nums">
-            {formatTokens(usageAmount(props.totals, "total_tokens"), props.unavailable)}
-          </TableCell>
+      <TableFooter className="bg-transparent font-semibold">
+        <TableRow data-testid="token-usage-total-row" className="hover:bg-transparent">
+          <TableCell>{t("stats:total")}</TableCell>
+          <NumberCell>
+            <StatValue value={costValue(props.totals)} />
+          </NumberCell>
+          <TableCell className={WIDE_TABLE_CELL} />
+          <NumberCell wide>{formatUsageShare(cacheReadShare(props.totals))}</NumberCell>
+          <NumberCell>
+            <StatValue value={formatUsageCount(usageAmount(props.totals, "total_tokens"))} />
+          </NumberCell>
         </TableRow>
       </TableFooter>
     </Table>
   );
 }
 
-function DesktopUsageRow({
-  row,
-  view,
-  totals,
-  unavailable,
-  colorIndex,
-  selected,
-  onSelect,
-}: {
-  row: TokenUsageAggregate;
-  view: TokenUsageView;
-  totals: TokenUsageMetrics;
-  unavailable: string;
-  colorIndex?: number;
-  selected: boolean;
-  onSelect: (trigger: HTMLButtonElement) => void;
-}) {
-  const { t } = useTranslation();
+function NumberCell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   return (
-    <TableRow data-testid="token-usage-row" aria-selected={selected}>
-      <TableCell>
+    <TableCell className={`text-right tabular-nums ${wide ? WIDE_TABLE_CELL : ""}`}>
+      {children}
+    </TableCell>
+  );
+}
+
+function DesktopUsageRow({ row, view, totals, colorIndex, selected, onSelect }: UsageRowProps) {
+  const label = useRowLabel(row, view);
+  const share = usageCostShare(row, totals);
+  const selectRow = (event: MouseEvent<HTMLTableRowElement>) => {
+    const trigger = event.currentTarget.querySelector("button");
+    if (trigger) onSelect(trigger);
+  };
+  return (
+    <TableRow
+      data-testid="token-usage-row"
+      aria-selected={selected}
+      className="cursor-pointer aria-selected:bg-primary/15"
+      onClick={selectRow}
+    >
+      <TableCell className="w-full max-w-0">
         <button
           type="button"
-          className="flex min-h-11 min-w-0 cursor-pointer items-center gap-2 text-left font-medium underline-offset-2 hover:underline md:min-h-7"
+          className="flex min-w-0 max-w-full cursor-pointer items-center rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
           aria-pressed={selected}
-          aria-label={t("stats:usageRowDetailsLabel", {
-            label: usageRowLabel(row, view, t),
-            cost: formatCost(usageAmount(row, "cost_subcents"), row.currency, unavailable),
-            tokens: formatTokens(usageAmount(row, "total_tokens"), unavailable),
-          })}
-          onClick={(event) => onSelect(event.currentTarget)}
+          aria-label={label}
         >
           <UsageRowIdentity row={row} view={view} link={false} colorIndex={colorIndex} />
         </button>
       </TableCell>
-      {view === "agents" && (
-        <TableCell className="tabular-nums">
-          {formatTokens(row.model_count ?? null, unavailable)}
-        </TableCell>
-      )}
-      <TableCell className="text-right tabular-nums">
-        {formatCost(usageAmount(row, "cost_subcents"), row.currency, unavailable)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {formatShare(costShare(row, totals), unavailable)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {formatShare(cacheReadShare(row), unavailable)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {formatTokens(usageAmount(row, "total_tokens"), unavailable)}
-      </TableCell>
+      <NumberCell>
+        <StatValue value={costValue(row)} inert />
+      </NumberCell>
+      <NumberCell wide>
+        <span className="flex items-center justify-end gap-3">
+          {share !== null && <ShareBar share={share} colorIndex={colorIndex} />}
+          <span className="min-w-10">{formatUsageShare(share)}</span>
+        </span>
+      </NumberCell>
+      <NumberCell wide>{formatUsageShare(cacheReadShare(row))}</NumberCell>
+      <NumberCell>
+        <StatValue value={formatUsageCount(usageAmount(row, "total_tokens"))} inert />
+      </NumberCell>
     </TableRow>
   );
 }
 
-function MobileSortControl({
-  view,
-  sortKey,
-  sortDirection,
-  onSort,
-}: {
-  view: TokenUsageView;
-  sortKey: TokenUsageSortKey;
-  sortDirection: SortDirection;
-  onSort: (key: TokenUsageSortKey, direction?: SortDirection) => void;
-}) {
-  const { t } = useTranslation();
-  let sortLabelKey: string = view;
-  if (view === "daily") sortLabelKey = "days";
-  if (view === "monthly") sortLabelKey = "months";
-  const sortLabel = t(`stats:${sortLabelKey}`);
-  const sortField: TokenUsageSortKey = view === "daily" || view === "monthly" ? "period" : "label";
-  const options: Array<{ key: TokenUsageSortKey; label: string }> = [
-    { key: sortField, label: sortLabel },
-    { key: "total_tokens", label: t("stats:totalTokens") },
-    { key: "cost_subcents", label: t("stats:cost") },
-  ];
+function ShareBar({ share, colorIndex }: { share: number; colorIndex?: number }) {
   return (
-    <div className="flex items-center justify-end gap-2">
-      <label htmlFor="token-usage-mobile-sort" className="text-xs text-muted-foreground">
-        {t("stats:usageSort")}
-      </label>
-      <select
-        id="token-usage-mobile-sort"
-        className="h-11 rounded-sm border bg-background px-2 text-xs"
-        value={`${sortKey}:${sortDirection}`}
-        onChange={(event) => {
-          const [key, direction] = event.target.value.split(":") as [
-            TokenUsageSortKey,
-            SortDirection,
-          ];
-          onSort(key, direction);
-        }}
-      >
-        {options.map((option) => (
-          <option key={`${option.key}:desc`} value={`${option.key}:desc`}>
-            {option.label} ↓
-          </option>
-        ))}
-        {options.map((option) => (
-          <option key={`${option.key}:asc`} value={`${option.key}:asc`}>
-            {option.label} ↑
-          </option>
-        ))}
-      </select>
-    </div>
+    <span className="h-1 w-16 shrink-0 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+      <span
+        className={`block h-full rounded-full ${colorIndex === undefined ? "bg-primary" : usageEntryColorClass(colorIndex)}`}
+        style={{ width: `${Math.min(100, share * 100)}%` }}
+      />
+    </span>
   );
 }
 
-function MobileUsageRow({
-  row,
-  view,
-  totals,
-  unavailable,
-  colorIndex,
-  selected,
-  onSelect,
-}: {
-  row: TokenUsageAggregate;
-  view: TokenUsageView;
-  totals: TokenUsageMetrics;
-  unavailable: string;
-  colorIndex?: number;
-  selected: boolean;
-  onSelect: (trigger: HTMLButtonElement) => void;
-}) {
+function useRowLabel(row: TokenUsageAggregate, view: TokenUsageView): string {
   const { t } = useTranslation();
+  const unavailable = t("common:unavailable");
+  return t("stats:usageRowDetailsLabel", {
+    label: usageRowLabel(row, view, t),
+    cost: formatCost(usageAmount(row, "cost_subcents"), row.currency, unavailable),
+    tokens: formatTokens(usageAmount(row, "total_tokens"), unavailable),
+  });
+}
+
+function useTokensAndCache(metrics: TokenUsageMetrics): string {
+  const { t } = useTranslation();
+  const tokens = t("stats:tokensAmount", {
+    amount: formatUsageCount(usageAmount(metrics, "total_tokens")).short,
+  });
+  const share = cacheReadShare(metrics);
+  if (share === null) return tokens;
+  return t("stats:tokensAndCache", { tokens, share: formatUsageShare(share) });
+}
+
+function MobileUsageRow({ row, view, totals, colorIndex, selected, onSelect }: UsageRowProps) {
+  const label = useRowLabel(row, view);
+  const summary = useTokensAndCache(row);
   return (
     <button
       type="button"
-      className={`block min-w-0 w-full cursor-pointer rounded-sm border p-3 text-left ${selected ? "border-primary bg-muted/40" : ""}`}
+      className="flex w-full min-w-0 cursor-pointer items-center gap-2 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:bg-primary/15"
       data-testid="token-usage-mobile-row"
       aria-pressed={selected}
-      aria-label={t("stats:usageRowDetailsLabel", {
-        label: usageRowLabel(row, view, t),
-        cost: formatCost(usageAmount(row, "cost_subcents"), row.currency, unavailable),
-        tokens: formatTokens(usageAmount(row, "total_tokens"), unavailable),
-      })}
+      aria-label={label}
       onClick={(event) => onSelect(event.currentTarget)}
     >
-      <div className="flex min-w-0 items-start justify-between gap-3">
-        <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 text-sm">
           <UsageRowIdentity row={row} view={view} link={false} colorIndex={colorIndex} />
         </span>
-        <span className="shrink-0 text-right text-xs tabular-nums">
-          <span className="block font-medium">
-            {formatCost(usageAmount(row, "cost_subcents"), row.currency, unavailable)}
-          </span>
-          <span className="block text-muted-foreground">
-            {formatTokens(usageAmount(row, "total_tokens"), unavailable)}
-          </span>
+        <span
+          className={`mt-0.5 block text-xs text-muted-foreground ${colorIndex === undefined ? "" : "pl-4"}`}
+        >
+          {summary}
         </span>
-      </div>
-      {view === "agents" && (
-        <div className="mt-2 text-xs text-muted-foreground">
-          {t("stats:modelCount")}: {formatTokens(row.model_count ?? null, unavailable)}
-        </div>
-      )}
-      <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-muted-foreground">
-        <span>
-          {t("stats:costShare")}: {formatShare(costShare(row, totals), unavailable)}
+      </span>
+      <span className="shrink-0 text-right tabular-nums">
+        <span className="block text-sm">{costValue(row).short}</span>
+        <span className="mt-0.5 block text-xs text-muted-foreground">
+          {formatUsageShare(usageCostShare(row, totals))}
         </span>
-        <span>
-          {t("stats:cacheReadShare")}: {formatShare(cacheReadShare(row), unavailable)}
-        </span>
-      </div>
-      <span className="mt-1 block text-xs text-muted-foreground">{t("stats:usageDetails")}</span>
+      </span>
+      <IconChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
     </button>
   );
 }
 
-function MobileTotals({ row, unavailable }: { row: TokenUsageMetrics; unavailable: string }) {
+function MobileTotals({ totals }: { totals: TokenUsageMetrics }) {
   const { t } = useTranslation();
+  const summary = useTokensAndCache(totals);
   return (
     <div
-      className="grid grid-cols-2 gap-2 border-t px-1 pt-3 text-xs"
+      className="flex min-w-0 items-start justify-between gap-3 py-2.5 pr-6"
       data-testid="token-usage-mobile-totals"
     >
-      <span className="col-span-2 font-medium">{t("stats:allFilteredRecords")}</span>
-      <span>
-        {t("stats:cost")}:{" "}
-        {formatCost(usageAmount(row, "cost_subcents"), row.currency, unavailable)}
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold">{t("stats:total")}</span>
+        <span className="mt-0.5 block text-xs text-muted-foreground">{summary}</span>
       </span>
-      <span>
-        {t("stats:cacheReadShare")}: {formatShare(cacheReadShare(row), unavailable)}
-      </span>
-      <span>
-        {t("stats:totalTokens")}: {formatTokens(usageAmount(row, "total_tokens"), unavailable)}
-      </span>
-      <span>
-        {t("stats:costShare")}:{" "}
-        {formatShare(
-          usageShare(usageAmount(row, "cost_subcents"), usageAmount(row, "cost_subcents")),
-          unavailable,
-        )}
-      </span>
+      <StatValue
+        value={costValue(totals)}
+        className="shrink-0 text-sm font-semibold tabular-nums"
+      />
     </div>
   );
 }
@@ -386,23 +290,19 @@ function SortableHead({
   numeric?: boolean;
 }) {
   const active = activeKey === sortKey;
+  const Arrow = direction === "asc" ? IconArrowUp : IconArrowDown;
   return (
     <TableHead
-      className={numeric ? "text-right" : undefined}
+      className={`font-normal ${numeric ? "w-[15%] text-right" : ""}`}
       aria-sort={active ? `${direction}ending` : "none"}
     >
       <button
         type="button"
-        className="inline-flex min-h-7 cursor-pointer items-center gap-1 [@media(pointer:coarse)]:min-h-11"
+        className="inline-flex min-h-7 cursor-pointer items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
         onClick={() => onSort(sortKey)}
       >
         {label}
-        {active &&
-          (direction === "asc" ? (
-            <IconChevronUp className="size-3" />
-          ) : (
-            <IconChevronDown className="size-3" />
-          ))}
+        {active && <Arrow className="size-3" aria-hidden="true" />}
       </button>
     </TableHead>
   );
@@ -428,7 +328,7 @@ function UsagePagination({
         variant="outline"
         size="icon"
         aria-label={t("stats:previousPage")}
-        className="h-11 w-11 cursor-pointer md:h-7 md:w-7"
+        className="cursor-pointer"
         onClick={() => onPageChange(Math.max(0, offset - limit))}
         disabled={offset <= 0}
       >
@@ -439,7 +339,7 @@ function UsagePagination({
         variant="outline"
         size="icon"
         aria-label={t("stats:nextPage")}
-        className="h-11 w-11 cursor-pointer md:h-7 md:w-7"
+        className="cursor-pointer"
         onClick={() => onPageChange(offset + limit)}
         disabled={!hasMore}
       >
@@ -449,20 +349,11 @@ function UsagePagination({
   );
 }
 
-function costShare(row: TokenUsageAggregate, totals: TokenUsageMetrics): number | null {
-  if (!row.currency || row.currency === "mixed" || row.currency !== totals.currency) return null;
-  return usageShare(usageAmount(row, "cost_subcents"), usageAmount(totals, "cost_subcents"));
+function costValue(metrics: TokenUsageMetrics) {
+  return formatMoneySubcents(usageAmount(metrics, "cost_subcents") ?? "", metrics.currency);
 }
 
-function formatShare(value: number | null, unavailable: string): string {
-  return value === null
-    ? unavailable
-    : new Intl.NumberFormat(intlLocale(), { style: "percent", maximumFractionDigits: 1 }).format(
-        value,
-      );
-}
-
-function entryColorIndex(
+export function usageRowColorIndex(
   row: TokenUsageAggregate,
   view: TokenUsageView,
   colors: ReadonlyMap<string, number>,

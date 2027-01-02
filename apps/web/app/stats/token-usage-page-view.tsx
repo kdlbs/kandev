@@ -6,12 +6,10 @@ import { usePlugins } from "@/hooks/domains/plugins/use-plugins";
 import type { TokenUsageResponse } from "@/lib/types/http";
 import { isUsagePreparing } from "./token-usage-data";
 import { StatsShell } from "./stats-shell";
+import { TokenUsageBreakdown } from "./token-usage-sections";
+import { TokenUsagePartialData, TokenUsageSummary } from "./token-usage-summary";
 import {
-  TokenUsageBreakdown,
-  TokenUsagePartialData,
-  TokenUsageSummary,
-} from "./token-usage-sections";
-import {
+  TokenUsageChartLoading,
   TokenUsageEmpty,
   TokenUsageError,
   TokenUsageLoading,
@@ -313,21 +311,27 @@ function TokenUsageContentLayout({
         metrics={data.totals}
         busiestDay={busiestUsageDay(trendData?.rows ?? [])}
       />
+      <TokenUsagePartialData
+        limitations={limitations}
+        lastUpdated={data.last_updated}
+        onOpenDetails={onOpenPartialDetails}
+      />
       <div
-        className={`grid items-start gap-4 ${detailsOpen ? "xl:grid-cols-[minmax(0,1fr)_22rem]" : ""}`}
+        className={`grid items-start gap-4 ${detailsOpen ? "lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_21rem]" : ""}`}
         data-testid="token-usage-content-grid"
       >
         <div className="min-w-0 space-y-4">
-          <TokenUsagePartialData limitations={limitations} onOpenDetails={onOpenPartialDetails} />
-          <TokenUsageTrendState
-            state={trendState}
-            fallback={data}
-            onRetry={onRetry}
-            range={range}
-            entryColors={entryColors}
-            split={view === "agents" ? "agent" : "model"}
-            selectedEntryKey={selectedEntryKey}
-          />
+          {(data.total_rows > 0 || !data.has_range_data) && (
+            <TokenUsageTrendState
+              state={trendState}
+              fallback={data}
+              onRetry={onRetry}
+              range={range}
+              entryColors={entryColors}
+              split={view === "agents" ? "agent" : "model"}
+              selectedEntryKey={selectedEntryKey}
+            />
+          )}
           <TokenUsageBreakdown
             response={data}
             view={view}
@@ -364,7 +368,6 @@ function TokenUsageContentLayout({
             limitations={limitations}
             open
             onClose={onCloseDetails}
-            returnFocus={() => undefined}
           />
         )}
       </div>
@@ -408,11 +411,11 @@ function TokenUsageTrendState({
   selectedEntryKey: string | null;
 }) {
   const { t } = useTranslation();
-  if (state.status === "loading") return <TokenUsageLoading />;
+  if (state.status === "loading") return <TokenUsageChartLoading />;
   if (state.status === "error") {
     return <TokenUsageError message={state.message} onRetry={onRetry} />;
   }
-  if (state.status !== "ready") return <TokenUsageLoading />;
+  if (state.status !== "ready") return <TokenUsageChartLoading />;
   const data = state.data;
   if (isUsagePreparing(data)) {
     return <TokenUsagePreparing onRetry={onRetry} refreshing={state.refreshing} />;

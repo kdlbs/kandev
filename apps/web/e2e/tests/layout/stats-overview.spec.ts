@@ -34,12 +34,12 @@ test.describe("Statistics Overview", () => {
     await Promise.all([dailyRead, failedCostRead]);
 
     const totals = testPage.getByTestId("stats-overview-totals");
-    await expect(totals).toContainText("6 / 10");
+    await expect(totals).toContainText("of 10");
     await expect(totals).toContainText("2h");
     await expect(totals).toContainText("+280");
     await expect(totals).toContainText("−42");
     await expect(totals).toContainText("Unavailable");
-    await expect(testPage.getByRole("button", { name: "Copy Stats", exact: true })).toBeEnabled();
+    await expect(testPage.getByRole("button", { name: "Copy", exact: true })).toBeEnabled();
     await prCapture.screenshot("stats-overview-cost-failed", {
       caption: "Statistics Overview with a failed optional cost read",
     });

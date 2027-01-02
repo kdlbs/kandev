@@ -146,12 +146,8 @@
   "sidebar:controlCircuits.scope.unknown": "French uses the same word or technical term for this UI label.",
   "startup:duration.minutes_one": "French uses the same word or technical term for this UI label.",
   "startup:duration.minutes_other": "French uses the same word or technical term for this UI label.",
-  "stats:repoSessionsCount_one": "French uses the same word or technical term for this UI label.",
-  "stats:repoSessionsCount_other": "French uses the same word or technical term for this UI label.",
   "stats:sessions": "French uses the same word or technical term for this UI label.",
   "stats:signal": "French uses the same word or technical term for this UI label.",
-  "stats:subtitleSessionCount_one": "French uses the same word or technical term for this UI label.",
-  "stats:subtitleSessionCount_other": "French uses the same word or technical term for this UI label.",
   "system:databaseCleanup.options": "French uses the same word or technical term for this UI label.",
   "system:databaseCleanup.optionsTypes_one": "French uses the same word or technical term for this UI label.",
   "system:databaseCleanup.optionsTypes_other": "French uses the same word or technical term for this UI label.",
@@ -270,5 +266,7 @@
   "needsYouInbox:kind.question": "French uses the same word or technical term for this UI label.",
   "needsYouInbox:questionCount_one": "French uses the same word or technical term for this UI label.",
   "needsYouInbox:questionCount_other": "French uses the same word or technical term for this UI label.",
-  "needsYouInbox:sources.questions": "French uses the same word or technical term for this UI label."
+  "needsYouInbox:sources.questions": "French uses the same word or technical term for this UI label.",
+  "stats:total": "Same word in French",
+  "stats:sessionColumn": "Same word in French"
 }

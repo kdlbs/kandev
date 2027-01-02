@@ -11,14 +11,13 @@ describe("assignUsageEntryColors", () => {
     expect(filtered.get("model-b")).toBe(initial.get("model-b"));
   });
 
-  it("assigns each available color once and leaves overflow for Other", () => {
+  it("assigns each available color once and gives every overflow entry the neutral slot", () => {
     const keys = Array.from({ length: 10 }, (_, index) => `model-${index}`);
     const colors = assignUsageEntryColors(keys);
 
-    expect(new Set(colors.values()).size).toBe(8);
-    expect(colors.get("model-7")).toBe(7);
-    expect(colors.has("model-8")).toBe(true);
-    expect(colors.has("model-9")).toBe(true);
+    expect(keys.slice(0, 8).map((key) => colors.get(key))).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(colors.get("model-8")).toBe(8);
+    expect(colors.get("model-9")).toBe(8);
     expect(assignUsageEntryColors(["model-9"], colors).get("model-9")).toBe(colors.get("model-9"));
   });
 });

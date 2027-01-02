@@ -18,8 +18,7 @@ test.describe("Phone token usage agents exploration", () => {
       await testPage.goto(`/stats/token-usage?workspaceId=${seedData.workspaceId}&range=all`);
 
       const breakdown = testPage.getByTestId("token-usage-breakdown");
-      await breakdown.getByRole("combobox", { name: "View", exact: true }).tap();
-      await testPage.getByRole("option", { name: "Agents", exact: true }).tap();
+      await breakdown.getByRole("tab", { name: "Agents", exact: true }).tap();
       const rows = breakdown.getByTestId("token-usage-mobile-row");
       await expect(rows).toHaveCount(2);
       const claudeRow = rows.filter({ hasText: "Claude" });
@@ -29,19 +28,18 @@ test.describe("Phone token usage agents exploration", () => {
       const tasks = details.getByRole("region", { name: "Most expensive tasks" });
       const models = details.getByRole("region", { name: "Models used" });
       await expect(tasks.getByRole("link", { name: fixture.claudeTaskTitle })).toBeVisible();
-      await expect(models).toContainText("claude-sonnet-5 · anthropic");
+      await expect(models).toContainText(/claude-sonnet-5\s*anthropic/);
       await expect(
         testPage.getByTestId("token-usage-trend").locator('ul[aria-label="Agents"]'),
       ).toContainText(/Claude/i);
-      await expect(details).toContainText("Cost share");
-      await expect(details).toContainText("Token share");
+      await expect(details).toContainText("50% of cost, 50% of tokens");
       await expect(details).toContainText("Reasoning");
       await prCapture.screenshot("stats-usage-agents-phone-details", {
         caption: "Token usage Agent details in the phone sheet",
       });
 
       const bodyScrollY = await testPage.evaluate(() => window.scrollY);
-      await details.getByText("Sources and coverage", { exact: true }).tap();
+      await details.getByText("Data sources and coverage", { exact: true }).tap();
       const scrollArea = details.getByTestId("token-usage-details-scroll");
       const dimensions = await scrollArea.evaluate((element) => ({
         scrollHeight: element.scrollHeight,
