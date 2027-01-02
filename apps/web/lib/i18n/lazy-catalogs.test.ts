@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readLocaleCookie } from "./cookie";
 
 /**
  * The eager-`en` / lazy-everything-else split.
@@ -43,7 +44,7 @@ describe("catalog loading", () => {
     expect(i18n.hasResourceBundle("en", SETTINGS_NS)).toBe(true);
     expect(i18n.t(`${SETTINGS_NS}:${DISPLAY_LANGUAGE}`)).toBe("Display language");
 
-    for (const locale of ["pt-pt", "zh-cn", "zh-tw", "zh-hk", "fr", "pseudo"]) {
+    for (const locale of ["pt-pt", "zh-cn", "zh-tw", "zh-hk", "fr", "ru", "pseudo"]) {
       expect(
         i18n.hasResourceBundle(locale, SETTINGS_NS),
         `${locale} must not be in the initial bundle`,
@@ -110,6 +111,13 @@ describe("catalog loading", () => {
 });
 
 describe("preloadLocale", () => {
+  it("has the Russian catalog ready for the first render", async () => {
+    const { i18n, preloadLocale } = await freshI18n();
+    await preloadLocale("ru");
+    expect(i18n.language).toBe("ru");
+    expect(i18n.t(`${SETTINGS_NS}:${DISPLAY_LANGUAGE}`)).toBe("Язык интерфейса");
+  });
+
   it("makes the boot locale active with its real messages", async () => {
     const { i18n, preloadLocale } = await freshI18n();
 
@@ -158,33 +166,32 @@ describe("preloadLocale", () => {
  * selected, so the wrong language survives a reload too.
  */
 describe("concurrent activation", () => {
-  it("ignores a stale activation that resolves after a newer one", async () => {
-    // The race only exists because the catalog is fetched. Delaying zh-cn's
-    // chunk forces the ordering a fast local run never produces: the user's
-    // FIRST pick resolves LAST. Without the sequence guard the late zh-cn
-    // continuation wins and persists a cookie the user did not choose.
-    vi.doMock("../../src/locales/zh-cn/settings.json", async () => {
-      const actual = await vi.importActual<Record<string, unknown>>(
-        "../../src/locales/zh-cn/settings.json",
-      );
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      return actual;
+  it.each([
+    ["zh-cn", "pt-pt"],
+    ["ru", "en"],
+  ])("ignores a late %s activation after choosing %s", async (first, last) => {
+    const path = `../../src/locales/${first}/settings.json`;
+    const gate = Promise.withResolvers<void>();
+    vi.doMock(path, async () => {
+      await gate.promise;
+      return vi.importActual<Record<string, unknown>>(path);
     });
+    try {
+      const { i18n, activateLocale } = await freshI18n();
+      const stale = activateLocale(first);
+      await activateLocale(last);
+      gate.resolve();
 
-    const { i18n, activateLocale } = await freshI18n();
-
-    const stale = activateLocale("zh-cn");
-    const current = activateLocale("pt-pt");
-    const [staleResult] = await Promise.all([stale, current]);
-
-    expect(i18n.language).toBe("pt-pt");
-    // The abandoned call reports the winner, not what it was asked for. The
-    // switcher does `setLocale(await activateLocale(value))` and the stale call
-    // settles LAST, so returning "zh-cn" here would leave the dropdown reading
-    // 简体中文 over a Portuguese app — the race surviving in the one place the
-    // user looks to confirm it did not happen.
-    expect(staleResult).toBe("pt-pt");
-    vi.doUnmock("../../src/locales/zh-cn/settings.json");
+      // The switcher uses the return value too, so the late call must report the winner.
+      expect(await stale).toBe(last);
+      expect(i18n.hasResourceBundle(first, SETTINGS_NS)).toBe(true);
+      expect(i18n.language).toBe(last);
+      expect(document.documentElement.lang).toBe(last);
+      expect(readLocaleCookie()).toBe(last);
+    } finally {
+      gate.resolve();
+      vi.doUnmock(path);
+    }
   });
 
   it("still activates normally when calls do not overlap", async () => {

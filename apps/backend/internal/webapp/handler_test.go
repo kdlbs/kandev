@@ -8,6 +8,25 @@ import (
 	"testing/fstest"
 )
 
+// @covers AC-PLATFORM-I18N-001.15
+func TestRussianMissingIndexUsesRequestLanguage(t *testing.T) {
+	t.Parallel()
+	handler := NewHandler(fstest.MapFS{})
+	for _, tc := range []struct{ header, want string }{
+		{"ru-RU", "Веб-приложение Kandev недоступно."},
+		{"en", "The Kandev web app is unavailable."},
+		{"unknown", "The Kandev web app is unavailable."},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("Accept-Language", tc.header)
+		resp := httptest.NewRecorder()
+		handler.ServeHTTP(resp, req)
+		if resp.Code != http.StatusServiceUnavailable || strings.TrimSpace(resp.Body.String()) != tc.want {
+			t.Errorf("Accept-Language %q: got %d %q, want 503 %q", tc.header, resp.Code, resp.Body, tc.want)
+		}
+	}
+}
+
 func TestHandlerServesStaticAssetBeforeRouteClassification(t *testing.T) {
 	t.Parallel()
 

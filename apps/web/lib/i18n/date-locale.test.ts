@@ -75,6 +75,7 @@ describe("resolveDateLocale", () => {
     ["ja", "ja"],
     ["ko", "ko"],
     ["fr", "fr"],
+    ["ru", "ru"],
   ])("maps %j to the %j date-fns locale", async (locale, code) => {
     const resolved = await resolveDateLocale(locale as "en");
     expect(resolved.code).toBe(code);
@@ -165,5 +166,16 @@ describe("dateLocale", () => {
     expect(dateLocale().code).toBe("fr");
     expect(formatTimeDistance(ago(HOUR))).toBe("il y a environ 1 heure");
     expect(formatTimeDistance(ago(3 * DAY))).toBe("il y a 3 jours");
+  });
+
+  it("inflects Russian distances once ru is active", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    await activateLocale("ru");
+    await primeDateLocale("ru");
+
+    expect(dateLocale().code).toBe("ru");
+    expect(formatTimeDistance(ago(21 * MINUTE))).toBe("21 минуту назад");
+    expect(formatTimeDistance(ago(3 * DAY))).toBe("3 дня назад");
   });
 });

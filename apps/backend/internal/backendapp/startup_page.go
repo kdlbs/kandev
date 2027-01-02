@@ -208,10 +208,10 @@ func formatTimingDuration(locale string, ms int64) string {
 // client-side re-poll can need. Keeping it explicit (rather than embedding
 // the whole catalog) means the translations island carries only what this
 // page uses.
-func startupPageKeys() []string {
+func startupPageKeys(locale string) []string {
 	keys := []string{
 		"startup.page.title", "startup.page.waiting", "startup.page.lastKnown",
-		"startup.page.timings", "startup.page.interrupted", "startup.duration.milliseconds_one", "startup.duration.milliseconds_other",
+		"startup.page.timings", "startup.page.interrupted",
 		"startup.page.progressUnavailable", "startup.page.countedProgress",
 		"startup.page.countingProgress", "startup.page.countingBytes",
 		"startup.page.countedBytes", "startup.page.elapsed", "startup.page.eta",
@@ -219,14 +219,20 @@ func startupPageKeys() []string {
 		"startup.phase.opening_database", "startup.phase.backing_up_database",
 		"startup.phase.applying_migrations", "startup.phase.initializing_services",
 		"startup.phase.recovering_sessions", "startup.phase.ready",
-		"startup.duration.seconds_one", "startup.duration.seconds_other",
-		"startup.duration.minutes_one", "startup.duration.minutes_other",
 	}
+	plurals := []string{"startup.duration.milliseconds", "startup.duration.seconds", "startup.duration.minutes"}
 	for _, unit := range []startup.Unit{
 		startup.UnitRows, startup.UnitMessages, startup.UnitTurns,
 		startup.UnitSessions, startup.UnitBytes, startup.UnitStores,
 	} {
-		keys = append(keys, "startup.unit."+string(unit)+"_one", "startup.unit."+string(unit)+"_other")
+		plurals = append(plurals, "startup.unit."+string(unit))
+	}
+	russian := i18n.Normalize(locale) == "ru"
+	for _, base := range plurals {
+		keys = append(keys, base+"_one", base+"_other")
+		if russian {
+			keys = append(keys, base+"_few", base+"_many")
+		}
 	}
 	for _, spec := range startup.Registry() {
 		keys = append(keys, spec.LabelKey)
@@ -235,8 +241,9 @@ func startupPageKeys() []string {
 }
 
 func translationsFor(locale string) map[string]string {
-	out := make(map[string]string, len(startupPageKeys()))
-	for _, key := range startupPageKeys() {
+	keys := startupPageKeys(locale)
+	out := make(map[string]string, len(keys))
+	for _, key := range keys {
 		out[key] = i18n.T(locale, key)
 	}
 	return out
@@ -390,8 +397,10 @@ const startupPageScript = `
     });
   }
 
+  var russianPlurals = document.documentElement.lang === "ru" ? new Intl.PluralRules("ru") : null;
   function pluralLookup(base, count) {
-    var key = base + (count === 1 ? "_one" : "_other");
+    var category = russianPlurals ? russianPlurals.select(count) : (count === 1 ? "one" : "other");
+    var key = base + "_" + category;
     return t[key] || t[base] || "";
   }
 

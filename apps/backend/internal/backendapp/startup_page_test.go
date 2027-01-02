@@ -25,6 +25,51 @@ func TestBuildStartupPageViewNoStep(t *testing.T) {
 	}
 }
 
+// @covers AC-PLATFORM-I18N-001.13 AC-PLATFORM-I18N-001.15
+func TestRussianStartupPageAndPollingTranslations(t *testing.T) {
+	snap := startup.Snapshot{
+		Phase:     startup.RecoveringSessions,
+		ElapsedMS: 21000,
+		Step: &startup.StepSnapshot{
+			LabelKey:  "startup.step.queue_reconciliation",
+			Measure:   startup.MeasureCounting,
+			Unit:      startup.UnitMessages,
+			Done:      int64Ptr(21),
+			ElapsedMS: 11000,
+		},
+	}
+	view := buildStartupPageView("ru", snap)
+	if view.Title != "Запуск Kandev" || view.Elapsed != "Прошло: 21 секунда" || view.Step.Progress != "21 сообщение" || view.Step.Elapsed != "Прошло: 11 секунд" {
+		t.Errorf("title %q, elapsed %q, step %#v", view.Title, view.Elapsed, view.Step)
+	}
+	snap.Step.Measure, snap.Step.Done, snap.Step.Total = startup.MeasureCounted, int64Ptr(22), int64Ptr(25)
+	if got := buildStartupPageView("ru", snap).Step.Progress; got != "22 / 25 сообщений" {
+		t.Errorf("counted progress = %q", got)
+	}
+	var island struct {
+		Translations map[string]string `json:"translations"`
+	}
+	if err := json.Unmarshal([]byte(view.DataJSON), &island); err != nil {
+		t.Fatal(err)
+	}
+	for _, base := range []string{
+		"duration.milliseconds", "duration.seconds", "duration.minutes",
+		"unit.rows", "unit.messages", "unit.turns", "unit.sessions", "unit.bytes", "unit.stores",
+	} {
+		for _, suffix := range []string{"_one", "_few", "_many", "_other"} {
+			key := "startup." + base + suffix
+			if text := island.Translations[key]; text == "" || text == key {
+				t.Errorf("missing polling translation for %s", key)
+			}
+		}
+	}
+	for _, locale := range []string{"en", "pseudo"} {
+		if _, ok := translationsFor(locale)["startup.unit.messages_few"]; ok {
+			t.Errorf("%s sent a Russian-only form", locale)
+		}
+	}
+}
+
 func TestBuildStartupPageViewOpaqueStep(t *testing.T) {
 	snap := startup.Snapshot{
 		Phase: startup.ApplyingMigrations,

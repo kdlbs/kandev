@@ -83,7 +83,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	indexHTML, err := fs.ReadFile(h.assets, h.indexPath)
 	if err != nil {
-		http.Error(w, i18n.T(DefaultLocale, "webapp.shellUnavailable"), http.StatusServiceUnavailable)
+		http.Error(w, i18n.T(i18n.FromRequest(r), "webapp.shellUnavailable"), http.StatusServiceUnavailable)
 		return
 	}
 	options := bootOptionsFromHTML(indexHTML)

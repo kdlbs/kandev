@@ -17,15 +17,12 @@ func TestSidebarTaskViewQueryValidation(t *testing.T) {
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("valid query rejected: %v", err)
 	}
-	korean := valid
-	korean.Locale = "ko"
-	if err := korean.Validate(); err != nil {
-		t.Fatalf("korean query rejected: %v", err)
-	}
-	french := valid
-	french.Locale = "fr"
-	if err := french.Validate(); err != nil {
-		t.Fatalf("french query rejected: %v", err)
+	for _, locale := range []string{"ko", "fr", "ru"} {
+		localized := valid
+		localized.Locale = locale
+		if err := localized.Validate(); err != nil {
+			t.Errorf("query for %q rejected: %v", locale, err)
+		}
 	}
 	for _, direction := range []string{"asc", "desc"} {
 		runningFirst := valid

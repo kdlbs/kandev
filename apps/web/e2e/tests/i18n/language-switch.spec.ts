@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { APPEARANCE_URL, testRussianSwitcher } from "../../helpers/russian-locale";
 
 /**
  * i18n language switcher + pseudo-locale.
@@ -11,12 +12,12 @@ import { test, expect } from "../../fixtures/test-base";
  * See docs/specs/platform/requirements/i18n.md and docs/i18n.md.
  */
 
-const APPEARANCE_URL = "/settings/preferences/appearance";
-
 /** Latin letters carrying diacritics, as produced by scripts/generate-pseudo-locale.mjs. */
 const ACCENTED = /[À-ɏ]/;
 
 test.describe("i18n language switcher", () => {
+  testRussianSwitcher("desktop");
+
   test("defaults to English with lang=en", async ({ testPage, prCapture }) => {
     await testPage.goto(APPEARANCE_URL);
 
