@@ -95,7 +95,9 @@ describe("useUnarchiveTask", () => {
     });
 
     expect(mocks.toast).toHaveBeenCalledWith(
-      expect.objectContaining({ description: "Cleanup is still in progress. Try again shortly." }),
+      expect.objectContaining({
+        description: "Archive cleanup is still running. Try again in a moment.",
+      }),
     );
     expect(settled).toHaveBeenCalledWith("task-1", false);
     expect(result.current.pendingTaskIds.has("task-1")).toBe(false);

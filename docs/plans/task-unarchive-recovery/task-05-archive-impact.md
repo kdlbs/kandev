@@ -21,8 +21,6 @@ system_design:
   - ../../specs/tasks/system-design/archive-confirmation.md
 ---
 
-
-
 # Task 05: Show what an archive will lose or block
 
 ## Summary
@@ -69,6 +67,7 @@ UI-04 shows the desktop dialog and UI-05 the phone sheet (002.1, 002.3, 002.5, 0
     "apps/web/hooks/use-archive-preflight.ts",
     "apps/web/hooks/use-archive-preflight.test.ts",
     "apps/web/components/task/task-archive-impact.tsx",
+    "apps/web/components/confirmation/mobile-confirmation-content.tsx",
     "apps/web/components/task/task-archive-impact.test.tsx",
     "apps/web/components/task/task-archive-confirmation.tsx",
     "apps/web/components/task/task-archive-confirm-dialog.tsx",
@@ -107,9 +106,7 @@ UI-04 shows the desktop dialog and UI-05 the phone sheet (002.1, 002.3, 002.5, 0
     },
     {
       "id": "route",
-      "ac": [
-        "AC-TASKS-ARCHIVE-CONFIRMATION-002.6"
-      ],
+      "ac": ["AC-TASKS-ARCHIVE-CONFIRMATION-002.6"],
       "owner": "05-archive-impact",
       "setup": "a user with access and one without",
       "action": "GET the route",
@@ -119,9 +116,7 @@ UI-04 shows the desktop dialog and UI-05 the phone sheet (002.1, 002.3, 002.5, 0
     },
     {
       "id": "non-blocking",
-      "ac": [
-        "AC-TASKS-ARCHIVE-CONFIRMATION-002.4"
-      ],
+      "ac": ["AC-TASKS-ARCHIVE-CONFIRMATION-002.4"],
       "owner": "05-archive-impact",
       "setup": "pending, failed, empty, and late responses, and a changed task",
       "action": "open, close, and reopen the confirmation",
@@ -141,10 +136,7 @@ UI-04 shows the desktop dialog and UI-05 the phone sheet (002.1, 002.3, 002.5, 0
       "action": "open the confirmation, select and clear the subtask option, then cancel",
       "expected": "the repository, file count, and subtask statement; the statement hides while selected; no horizontal scroll",
       "check": "archive-impact.spec.ts and mobile-archive-impact.spec.ts",
-      "surfaces": [
-        "desktop/archive-dialog",
-        "phone/archive-sheet"
-      ]
+      "surfaces": ["desktop/archive-dialog", "phone/archive-sheet"]
     }
   ]
 }
@@ -184,6 +176,7 @@ make build-backend build-web-e2e
 - `apps/web/hooks/use-archive-preflight.test.ts`
 - `apps/web/components/task/task-archive-impact.tsx`
 - `apps/web/components/task/task-archive-impact.test.tsx`
+- `apps/web/components/confirmation/mobile-confirmation-content.tsx`
 - `apps/web/components/task/task-archive-confirmation.tsx`
 - `apps/web/components/task/task-archive-confirm-dialog.tsx`
 - `apps/web/e2e/tests/task/archive-impact.spec.ts`
@@ -488,6 +481,94 @@ None.
         "visual_verdict": "pass",
         "visual": "The content scrolls within the sheet while Archive and Cancel remain visible; repository names, counts, and the blocked-subtask message remain legible as in UI-05."
       }
+    }
+  },
+  {
+    "id": "service",
+    "attempt": 4,
+    "revision": "82e6a4fa93db5845b197b3d9ee84eaede9c0a2e3+dirty",
+    "digest": "d4f2d05fcfc8be9abe6b4e2afe47cf1ef23ab238e70182bfe3425865a3a4bed6",
+    "command": "Review checks; see the hashed logs.",
+    "observed": "Focused preflight and orphan tests passed. A real three-repository task reported dirty counts, omitted the clean one, and marked the unreadable one unknown.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-service.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-probe-real.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rechecked after the review corrections to this package.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-service.log": "7dc0786898d7c78070a90d741413d71a9a7d9d09477795cc6a59aaeb70375808",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-probe-real.log": "77854b003533bf5d30149a987f3ed820e238b089359daebea074e5c5a5060345"
+    }
+  },
+  {
+    "id": "route",
+    "attempt": 4,
+    "revision": "82e6a4fa93db5845b197b3d9ee84eaede9c0a2e3+dirty",
+    "digest": "d4f2d05fcfc8be9abe6b4e2afe47cf1ef23ab238e70182bfe3425865a3a4bed6",
+    "command": "Review checks; see the hashed logs.",
+    "observed": "Route tests passed. A real request returned no-store and an unknown task returned 404.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-handlers.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-probe-real.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rechecked after the review corrections to this package.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-handlers.log": "e7fec70425b70621d1e0752e865b7f849e71b7c633e0938bfbac39e2cec4fe32",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-probe-real.log": "77854b003533bf5d30149a987f3ed820e238b089359daebea074e5c5a5060345"
+    }
+  },
+  {
+    "id": "non-blocking",
+    "attempt": 4,
+    "revision": "82e6a4fa93db5845b197b3d9ee84eaede9c0a2e3+dirty",
+    "digest": "d4f2d05fcfc8be9abe6b4e2afe47cf1ef23ab238e70182bfe3425865a3a4bed6",
+    "command": "Review checks; see the hashed logs.",
+    "observed": "Pending, failed, empty, and late responses did not block Archive. Details use markup that is valid inside a paragraph.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-web-unit.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rechecked after the review corrections to this package.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-web-unit.log": "9ec0ba43f58caf8ab3edb82ccab762c9ed9b7d8fa13c586bb77b8f9fbf26cea3"
+    }
+  },
+  {
+    "id": "confirmations",
+    "attempt": 4,
+    "revision": "82e6a4fa93db5845b197b3d9ee84eaede9c0a2e3+dirty",
+    "digest": "d4f2d05fcfc8be9abe6b4e2afe47cf1ef23ab238e70182bfe3425865a3a4bed6",
+    "command": "Review checks; see the hashed logs.",
+    "observed": "Desktop and phone listed files and the blocked subtask, including short landscape. The dialog description is exposed to assistive technology again.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rechecked after the review corrections to this package.",
+    "review": {
+      "desktop/archive-dialog": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop-impact.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Files, blocked subtasks and the option read top to bottom before the action.",
+        "visual_verdict": "pass",
+        "visual": "Spacing, bold heading and muted unknown entry match UI-04."
+      },
+      "phone/archive-sheet": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone-impact.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same order as desktop, with Archive and Cancel always visible.",
+        "visual_verdict": "pass",
+        "visual": "Matches UI-05. At 568x320 the actions sit side by side and the details remain readable."
+      }
+    },
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop.log": "42cb16b9023dc1ab0c6b3e7f4c9617454d26eef37f7c8ba2f98d98981a736a2e",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone.log": "d695f9e735d4ada7d43d0ed1d41d77ea6c9b3aa3d0d126d7599113def65b9b8a",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop-impact.png": "41bbcb96bae3dbf5cc66d191f8b38d467fe3a879fee03a04631b639aebd9cb48",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone-impact.png": "e16028bfebea3194bd31844814bc1728de4b059af35057aabaebb0a471abb23e"
     }
   }
 ]

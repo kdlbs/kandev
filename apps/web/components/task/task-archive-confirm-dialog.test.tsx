@@ -84,6 +84,22 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("TaskArchiveConfirmDialog presentation", () => {
+  it("describes the dialog with the cleanup warning", () => {
+    renderDialog(
+      <TaskArchiveConfirmDialog
+        open
+        onOpenChange={() => {}}
+        taskId="task-1"
+        executorType="worktree"
+        onConfirm={() => {}}
+      />,
+    );
+
+    const describedBy = screen.getByRole("alertdialog").getAttribute("aria-describedby");
+    const description = document.getElementById(describedBy ?? "");
+    expect(description?.textContent).toContain("Archiving deletes Git worktrees");
+  });
+
   it("contains long confirmation content in a scrolling body with touch-safe actions", () => {
     renderDialog(
       <TaskArchiveConfirmDialog

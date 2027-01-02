@@ -29,10 +29,6 @@ system_design:
   - ../../specs/tasks/system-design/task-unarchive.md
 ---
 
-
-
-
-
 # Task 06: Prove archive and restore across repositories, and update the docs
 
 ## Summary
@@ -80,6 +76,8 @@ One desktop and one phone journey archive a multi-repository task, restore it at
     "apps/backend/internal/orchestrator/session_branch_recovery.go",
     "apps/backend/internal/orchestrator/session_branch_recovery_test.go",
     "apps/web/hooks/use-unarchive-task.ts",
+    ".changelog/pr-6609.json",
+    "apps/web/components/confirmation/mobile-confirmation-content.tsx",
     "apps/web/hooks/use-unarchive-task.test.tsx",
     "apps/web/lib/tasks/unarchive-feedback.ts",
     "apps/web/lib/tasks/unarchive-feedback.test.ts",
@@ -193,10 +191,7 @@ One desktop and one phone journey archive a multi-repository task, restore it at
     },
     {
       "id": "docs",
-      "ac": [
-        "AC-TASKS-UNARCHIVE-001.1",
-        "AC-TASKS-UNARCHIVE-003.1"
-      ],
+      "ac": ["AC-TASKS-UNARCHIVE-001.1", "AC-TASKS-UNARCHIVE-003.1"],
       "owner": "06-multi-repo-journey",
       "setup": "the updated guide",
       "action": "read the Archive, unarchive, and delete section",
@@ -527,6 +522,92 @@ make build-backend build-web-e2e
     },
     "verdict": "pass",
     "resolution": "Re-ran this scenario against the current contributor inputs and linked design; all assertions passed."
+  },
+  {
+    "id": "integrated",
+    "attempt": 4,
+    "revision": "82e6a4fa93db5845b197b3d9ee84eaede9c0a2e3+dirty",
+    "digest": "9c8427d576777b1c8af4fdb9fe8770c368746662e2ff9abf28da0cb777115121",
+    "command": "Review checks; see the hashed logs.",
+    "observed": "Both layouts restored parent and child and resumed each repository on its branch and commit. A separate probe passed two archive cycles with three unpushed branches.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-probe-cycles.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rechecked after the review corrections to this package.",
+    "review": {
+      "desktop/result": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop-result.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One toast counts the restored subtask.",
+        "visual_verdict": "pass",
+        "visual": "Title and sentence match UI-01 and fit the toast."
+      },
+      "desktop/tasks": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop-tasks.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The restored parent and child are listed without another step.",
+        "visual_verdict": "pass",
+        "visual": "Rows are legible with no clipping."
+      },
+      "desktop/session": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop-session.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The session resumes ready for a new message.",
+        "visual_verdict": "pass",
+        "visual": "Conversation and controls fit the viewport."
+      },
+      "phone/result": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone-result.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One toast counts the restored subtask.",
+        "visual_verdict": "pass",
+        "visual": "Title and sentence match UI-01 and fit the toast."
+      },
+      "phone/tasks": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone-tasks.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The restored parent and child are listed without another step.",
+        "visual_verdict": "pass",
+        "visual": "Rows are legible with no clipping."
+      },
+      "phone/session": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone-session.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The session resumes ready for a new message.",
+        "visual_verdict": "pass",
+        "visual": "Conversation and controls fit the viewport."
+      }
+    },
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop.log": "42cb16b9023dc1ab0c6b3e7f4c9617454d26eef37f7c8ba2f98d98981a736a2e",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone.log": "d695f9e735d4ada7d43d0ed1d41d77ea6c9b3aa3d0d126d7599113def65b9b8a",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-probe-cycles.log": "27ec6c5bd8d2697557e07a9e6fb3606275389c016313a7d3fed311ed2b25b77c",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop-result.png": "1d772819b7bf605f4572dbda598c36c5d1a73cbcf7eb546920cfa506cf349e0e",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop-tasks.png": "10edff607e663a96eef56a2edcffe37ee84d44c8329381c80de2c5f7a9cd7a04",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop-session.png": "740455b7db55b9192089f8ae68906ee6a1078c04d0b030c54cfab9b9be3ffa02",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone-result.png": "4d48ca08f69fe8fe32fb639a44daf40cc405a78b8953cd8b2037f61d2490ac15",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone-tasks.png": "5a768217f2b394b98050cf10f980dc715b251ff4d582216ad2ed26ca68b2b919",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone-session.png": "3a07be8617b650c60cc1ba7268f32a8fd6c25d723b8c970622f977ccb8bec849"
+    }
+  },
+  {
+    "id": "docs",
+    "attempt": 4,
+    "revision": "82e6a4fa93db5845b197b3d9ee84eaede9c0a2e3+dirty",
+    "digest": "9c8427d576777b1c8af4fdb9fe8770c368746662e2ff9abf28da0cb777115121",
+    "command": "Review checks; see the hashed logs.",
+    "observed": "Documentation validation passed and the guide needed no change.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-docs.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rechecked after the review corrections to this package.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-docs.log": "bca20080dd088379170f271af688ef9ee72aadaf19fc6dd4fa16ce522322e0ae"
+    }
   }
 ]
 ```

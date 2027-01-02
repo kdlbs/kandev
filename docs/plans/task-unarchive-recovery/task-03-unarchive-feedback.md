@@ -24,7 +24,6 @@ system_design:
   - ../../specs/tasks/system-design/task-unarchive.md
 ---
 
-
 # Task 03: Share one unarchive action and show the full result
 
 ## Summary
@@ -505,6 +504,78 @@ client types against their final responses, and run the browser scenario on them
         "visual_verdict": "pass",
         "visual": "The toast text and close control fit the phone viewport; no stored-file path is shown, matching the UI-01 hierarchy."
       }
+    }
+  },
+  {
+    "id": "toast",
+    "attempt": 5,
+    "revision": "82e6a4fa93db5845b197b3d9ee84eaede9c0a2e3+dirty",
+    "digest": "a8f3e0780b35f889d155aa57e19618937a50ba7e118dffde183cf070d0e1886f",
+    "command": "Review checks; see the hashed logs.",
+    "observed": "Warning order, names, and the three-branch limit passed. Warnings stay for ten seconds.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-web-unit.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rechecked after the review corrections to this package.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-web-unit.log": "9ec0ba43f58caf8ab3edb82ccab762c9ed9b7d8fa13c586bb77b8f9fbf26cea3"
+    }
+  },
+  {
+    "id": "hook",
+    "attempt": 5,
+    "revision": "82e6a4fa93db5845b197b3d9ee84eaede9c0a2e3+dirty",
+    "digest": "a8f3e0780b35f889d155aa57e19618937a50ba7e118dffde183cf070d0e1886f",
+    "command": "Review checks; see the hashed logs.",
+    "observed": "One request per task, settled state, and the approved cleanup message passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-web-unit.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-typecheck.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-i18n.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rechecked after the review corrections to this package.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-web-unit.log": "9ec0ba43f58caf8ab3edb82ccab762c9ed9b7d8fa13c586bb77b8f9fbf26cea3",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-typecheck.log": "d0ed09c97be8ae181a6aea34ee2ac12a304270fdb426d5c0f34706cff356ef7f",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-i18n.log": "a0e4b0b1c3f4786731ff8d42a0da308e1374ae5c9b0f9e06b4bb25c4924b3a79"
+    }
+  },
+  {
+    "id": "detail-toast",
+    "attempt": 5,
+    "revision": "82e6a4fa93db5845b197b3d9ee84eaede9c0a2e3+dirty",
+    "digest": "a8f3e0780b35f889d155aa57e19618937a50ba7e118dffde183cf070d0e1886f",
+    "command": "Review checks; see the hashed logs.",
+    "observed": "Desktop and phone showed the file warning and removed the archived controls.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop-toast.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone-toast.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rechecked after the review corrections to this package.",
+    "review": {
+      "desktop/detail": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop-toast.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One title and one warning line.",
+        "visual_verdict": "pass",
+        "visual": "The warning is legible and stays inside the toast."
+      },
+      "phone/detail": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone-toast.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One title and one warning line.",
+        "visual_verdict": "pass",
+        "visual": "The warning is legible and stays inside the toast."
+      }
+    },
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop-toast.log": "9b19cad9379d44480e318312055e564f27687b684f1185bb9feb418d3b7699f6",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone-toast.log": "87f553f95c187334abf61ebb9f2b361bfda227ec683daf83f595aaf3d8a6565d",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-desktop-toast.png": "8937894db4287ff9847f9d4a99f80d1a319d84817fc368a3b533f91765dd138b",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/review-phone-toast.png": "c4ae1ef7bce456f7a789a618115d5129862284d454d54ee661ad4e4a886d606a"
     }
   }
 ]

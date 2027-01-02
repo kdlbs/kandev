@@ -104,7 +104,7 @@ function ArchiveDialogDescription({
   const { t } = useTranslation();
   if (!isBulkOperation) {
     return (
-      <div>
+      <div className="space-y-3">
         <ArchiveCleanup key={targetKey} executorType={executorType} />
         <TaskArchiveImpact preflight={preflight} showBlockedSubtasks={!cascade} />
       </div>
@@ -355,7 +355,7 @@ export function TaskArchiveConfirmDialog({
         </AlertDialogHeader>
         <div data-testid="task-confirmation-body" className={TASK_CONFIRM_BODY_CLASS}>
           <AlertDialogDescription asChild className="text-left text-sm leading-6">
-            {description}
+            <div>{description}</div>
           </AlertDialogDescription>
           {options}
         </div>

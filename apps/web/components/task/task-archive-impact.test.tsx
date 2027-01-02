@@ -36,6 +36,16 @@ describe("TaskArchiveImpact", () => {
     ).toBeTruthy();
   });
 
+  it("uses only markup that is valid inside a confirmation paragraph", () => {
+    const preflight: ArchivePreflightResult = { status: "resolved", data: response };
+    render(<TaskArchiveImpact preflight={preflight} showBlockedSubtasks />);
+
+    const impact = screen.getByTestId("task-archive-impact");
+    expect(impact.matches("span")).toBe(true);
+    expect(impact.querySelectorAll("div, p, ul, li")).toHaveLength(0);
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  });
+
   it("hides only the blocked subtask text when cascade is selected", () => {
     const preflight: ArchivePreflightResult = { status: "resolved", data: response };
     render(<TaskArchiveImpact preflight={preflight} showBlockedSubtasks={false} />);

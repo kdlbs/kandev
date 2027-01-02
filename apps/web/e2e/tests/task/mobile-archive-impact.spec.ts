@@ -99,6 +99,24 @@ test("phone archive sheet shows repository impact and blocked subtasks", async (
     caption: "Phone archive sheet lists affected repositories and a blocked subtask.",
   });
 
+  const portrait = testPage.viewportSize();
+  if (!portrait) throw new Error("phone viewport is unavailable");
+  await testPage.setViewportSize({ width: 568, height: 320 });
+  const body = dialog.getByTestId("mobile-confirmation-body");
+  await expect.poll(async () => (await body.boundingBox())?.height ?? 0).toBeGreaterThan(70);
+  await expect(dialog.getByRole("button", { name: "Archive task", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  await dialog.getByText("could not be checked").scrollIntoViewIfNeeded();
+  await expect(dialog.getByText("could not be checked")).toBeInViewport({ ratio: 1 });
+  await prCapture.screenshot("phone-archive-impact-landscape", {
+    caption: "Short landscape keeps the archive details readable above side-by-side actions.",
+  });
+  await testPage.setViewportSize(portrait);
+
   await dialog.getByTestId("archive-cascade-checkbox").tap();
   await expect(dialog.getByTestId("task-archive-impact")).not.toContainText(
     "1 subtask uses this workspace and has not started.",

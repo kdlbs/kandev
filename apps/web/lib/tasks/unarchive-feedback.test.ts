@@ -39,6 +39,7 @@ describe("unarchiveToastPayload", () => {
     );
     expect(payload.title).toBe("Task unarchived");
     expect(payload.variant).toBe("success");
+    expect(payload.duration).toBeUndefined();
     expect(payload.description).toBe("The task has been restored.");
   });
 
@@ -76,6 +77,7 @@ describe("unarchiveToastPayload", () => {
 
     expect(payload.title).toBe("Task and 1 subtask unarchived");
     expect(payload.variant).toBeUndefined();
+    expect(payload.duration).toBe(10_000);
     expect(payload.description.split("\n")).toEqual([
       "Some related data could not be restored.",
       "Stored workspace files could not be restored.",

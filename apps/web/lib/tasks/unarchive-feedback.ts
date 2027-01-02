@@ -5,7 +5,10 @@ export type UnarchiveToastPayload = {
   title: string;
   description: string;
   variant?: "success";
+  duration?: number;
 };
+
+const warningToastDurationMs = 10_000;
 
 const branchStatusOrder = ["changed", "missing", "unknown"] as const;
 type WarningBranchStatus = (typeof branchStatusOrder)[number];
@@ -52,7 +55,9 @@ export function unarchiveToastPayload(result: UnarchiveTaskResponse): UnarchiveT
     if (branches.length > 0) warnings.push(branchWarning(branches, status));
   }
 
-  if (warnings.length > 0) return { title, description: warnings.join("\n") };
+  if (warnings.length > 0) {
+    return { title, description: warnings.join("\n"), duration: warningToastDurationMs };
+  }
 
   return {
     title,
