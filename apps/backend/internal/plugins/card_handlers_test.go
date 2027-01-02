@@ -306,7 +306,7 @@ func TestCardRefreshHandlerTimezoneAndActions(t *testing.T) {
 		"state?workspace_id=ws-1&timezone=Mars%2FOlympus", nil)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	state := decodeCardValue[CardState](t, rec)
-	view, ok := cardByID(state, candidate.ID)
+	_, ok := cardByID(state, candidate.ID)
 	require.True(t, ok, "an unknown browser timezone cannot hide cards")
 	require.Equal(t, 1, writes)
 
@@ -315,7 +315,7 @@ func TestCardRefreshHandlerTimezoneAndActions(t *testing.T) {
 	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	state = decodeCardValue[CardState](t, rec)
-	view, ok = cardByID(state, candidate.ID)
+	view, ok := cardByID(state, candidate.ID)
 	require.True(t, ok)
 	require.True(t, view.Refresh.Paused)
 	require.Equal(t, cardRefreshPauseUser, view.Refresh.PauseReason)

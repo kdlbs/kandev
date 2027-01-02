@@ -94,6 +94,7 @@ func (s *CardStore) Reorder(author Author, req CardReorderRequest) (CardState, e
 
 // SetHomeHidden hides a page card from Home or returns it to Home.
 // Only cards with a sidebar page may be hidden from Home.
+//nolint:cyclop // Validates page ownership, live limits, and idempotency before toggling Home visibility.
 func (s *CardStore) SetHomeHidden(author Author, req CardHomeHiddenRequest) (CardState, error) {
 	if err := validateDraftAuthor(author); err != nil {
 		return CardState{}, err

@@ -1,3 +1,4 @@
+//revive:disable:file-length-limit // Checker contract tests stay grouped with the rules they verify.
 package plugins
 
 import (

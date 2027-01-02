@@ -1,3 +1,4 @@
+//revive:disable:file-length-limit // Card state transitions, rollback, and persistence share one lock boundary.
 package plugins
 
 import (
@@ -210,7 +211,7 @@ func liveOrWaiting(entry cardEntry) bool {
 }
 
 func homeLiveOrWaiting(entry cardEntry) bool {
-	return liveOrWaiting(entry) && !(entry.HomeHidden && entry.Page)
+	return liveOrWaiting(entry) && (!entry.HomeHidden || !entry.Page)
 }
 
 func countLiveOrWaiting(entries []cardEntry) int {
@@ -510,6 +511,7 @@ func dropEmptyIfMultiple(r *cardRecord) {
 
 // Apply records a pending change for a checked draft. It never changes what is
 // live; the author's browser does that with Confirm.
+//nolint:cyclop // Applies one validated pending change under the card store lock with replay checks.
 func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyRequest) (CardState, error) {
 	if err := validateDraftAuthor(author); err != nil {
 		return CardState{}, err
@@ -696,6 +698,7 @@ func (s *CardStore) Rollback(author Author, req CardRollbackRequest) (CardState,
 	return record.state(), nil
 }
 
+//nolint:cyclop // Rollback enforces page-undo, live-limit, and selection invariants together.
 func (s *CardStore) applyCardRollback(record *cardRecord, author Author, req CardRollbackRequest, entry cardEntry) error {
 	if record.PageUndo != nil {
 		record.Page, record.CanUndo = record.PageUndo.Page, record.PageUndo.CanUndo
@@ -717,7 +720,7 @@ func (s *CardStore) applyCardRollback(record *cardRecord, author Author, req Car
 		if countLiveOrWaiting(record.entries) >= cardMaxPages {
 			return cardPageLimitError()
 		}
-		if !(entry.HomeHidden && entry.Page) && countHomeLiveOrWaiting(record.entries) >= cardMaxLive {
+		if (!entry.HomeHidden || !entry.Page) && countHomeLiveOrWaiting(record.entries) >= cardMaxLive {
 			return cardLimitError()
 		}
 	}

@@ -22,7 +22,7 @@ const (
 
 var (
 	ErrCardRefreshAccessDenied = errors.New("card refresh access is denied")
-	ErrCardRefreshHomeHidden   = errors.New("Home cards are not visible in this workspace")
+	ErrCardRefreshHomeHidden   = errors.New("home cards are not visible in this workspace")
 )
 
 // CardRefreshChecker verifies the stored chat and reports whether it is running
@@ -67,6 +67,7 @@ func NewCardRefreshRunner(store *CardStore, deps CardRefreshDeps) *CardRefreshRu
 
 // RunDue checks and starts all schedules that are due at now. A due marker is
 // persisted before Send starts, so a process restart cannot resend it.
+//nolint:cyclop // Coordinates due selection, chat dedup, busy checks, and marker persistence.
 func (r *CardRefreshRunner) RunDue(ctx context.Context, now time.Time) {
 	if r == nil || r.store == nil || r.deps == nil || ctx.Err() != nil {
 		return

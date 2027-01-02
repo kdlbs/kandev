@@ -129,6 +129,7 @@ func (h *Handlers) handleChangePluginCardData(ctx context.Context, msg *ws.Messa
 	return h.pluginDataResponse(msg, result, callErr)
 }
 
+//nolint:cyclop // Each card data field is validated and parsed into one typed change request.
 func parsePluginCardDataChange(fields map[string]json.RawMessage) (plugins.CardDataChangeRequest, error) {
 	id, err := pluginStringField(fields, "id", true)
 	if err != nil {
@@ -277,6 +278,7 @@ func (h *Handlers) handleCreatePlugin(ctx context.Context, msg *ws.Message) (*ws
 	return h.finishHomeCardCheck(ctx, msg, author, requestID, draft.ID, created, checked, checkErr, false)
 }
 
+//nolint:cyclop // Authoring check combines validation, draft lookup, and response mapping in one handler.
 func (h *Handlers) handleCheckPlugin(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
 	fields, author, response, err := pluginAuthoringContext(ctx, msg, h.pluginAuthorizer)
 	if response != nil || err != nil {

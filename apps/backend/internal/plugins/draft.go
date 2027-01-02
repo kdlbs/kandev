@@ -281,6 +281,7 @@ func draftCreatePayloadHash(req DraftCreateRequest, title, mode, source string) 
 }
 
 // CreateDraft creates one draft from a starter recipe.
+//nolint:cyclop // Validates author, request idempotency, starter recipe, and draft quota together.
 func (s *DraftStore) CreateDraft(_ context.Context, author Author, req DraftCreateRequest) (any, error) {
 	if err := validateDraftAuthor(author); err != nil {
 		return nil, err
