@@ -95,6 +95,7 @@ func TestClassify_OpenCodeGoUsageLimitRejectsUnrelatedText(t *testing.T) {
 		stderr   string
 	}{
 		{name: "product only", provider: "opencode-acp", stderr: "Internal error: OpenCode Go"},
+		{name: "fenced branded weekly limit", provider: "opencode-acp", stderr: "```text\nInternal error: OpenCode Go weekly usage limit reached.\n```"},
 		{name: "quoted Go usage limit", provider: "opencode-acp", stderr: "The agent explained: Go usage limit exceeded on the free plan"},
 		{name: "incomplete Go usage limit", provider: "opencode-acp", stderr: "Go usage limit"},
 		{

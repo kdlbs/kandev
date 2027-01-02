@@ -22,13 +22,14 @@ owns this backend change. Routing policy, UI, accounting and live prompts stay u
 
 ## Technical approach
 
-Extend the OpenCode period rule with one optional product prefix. Keep the
-existing cadence list, rule identity, structured precedence and reset handling.
+Extend the OpenCode period rule with one optional product prefix and ignore
+Markdown fenced examples. Keep the existing cadence list, rule identity,
+structured precedence and reset handling.
 
 ## Tests
 
 AC-AGENTS-OPENCODE-CREDIT-001.10 uses the captured prompt and controls at
-the classifier boundary. No new UI or viewport behavior is specified.
+the classifier boundary, including fenced and ordinary branded notices. No new UI or viewport behavior is specified.
 
 ## Work orders
 
@@ -41,5 +42,11 @@ Require the complete diagnostic at the start of a line.
 
 ## Verification results
 
-Both weekly prompt cases failed before the change and passed afterward.
-The full routingerr package passed.
+- `go test -trimpath -count=1 -v ./internal/agent/runtime/routingerr -run '^TestClassify_OpenCodeGoUsageLimit'` passed.
+- `go test -trimpath -count=1 ./internal/agent/runtime/routingerr` passed.
+- `python3 scripts/list-docs.py validate` passed.
+- `python3 scripts/lint-spec-files.py --all` passed.
+- `gofmt -l` for both changed Go files returned no files.
+- `git diff --check` passed.
+- The PR changelog entry validated against the base and head.
+- The implementation handoff check passed before PR publication.

@@ -72,7 +72,7 @@ and users can repair inactive billing.
   recovery instructions, Kandev shall classify it as a hard, high-confidence
   quota failure eligible for fallback. The product name alone and RPC code
   `-32603` alone shall provide no quota evidence. Preserve any explicit reset
-  hint and leave it unset when absent.
+  hint and leave it unset when absent. Examples inside Markdown fenced blocks shall not count as diagnostic evidence.
 
 ## Out of scope
 
