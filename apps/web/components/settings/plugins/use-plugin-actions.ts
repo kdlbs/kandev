@@ -57,11 +57,24 @@ function withStatus(plugin: PluginRecord, status: PluginStatus): PluginRecord {
   return { ...plugin, status };
 }
 
-async function loadIfActive(record: PluginRecord, storeApi: StoreApi<AppState>) {
+/**
+ * Loads a plugin's UI bundle into the running app, if it declares one.
+ * Unloads any previous registrations first so a failed v2 reload cannot leave
+ * stale v1 UI active against the upgraded backend.
+ */
+async function loadIfActive(
+  record: PluginRecord,
+  storeApi: StoreApi<AppState>,
+  evictCache: boolean,
+) {
   if (record.status !== "active") return;
   const active = toActivePlugin(record);
   if (!active) return;
-  // The host keys imports by versioned URL and retires the previous runtime only after publication.
+  if (evictCache) {
+    unloadPlugin(record.id, { evictCache: true, transition: "reload" });
+  } else {
+    unloadPlugin(record.id, { transition: "reload" });
+  }
   await loadPlugins([active], (pluginId) => buildHostApi(pluginId, storeApi));
 }
 
@@ -81,7 +94,7 @@ function useEnableDisableActions(upsertPlugin: (p: PluginRecord) => void) {
       await enablePlugin(plugin.id);
       const updated = withStatus(plugin, "active");
       upsertPlugin(updated);
-      await loadIfActive(updated, storeApi);
+      await loadIfActive(updated, storeApi, false);
     } catch (err) {
       try {
         const refreshed = await getPlugin(plugin.id, { cache: "no-store" });
@@ -207,7 +220,7 @@ function useInstallAction(upsertPlugin: (p: PluginRecord) => void) {
       return;
     }
     upsertPlugin(plugin);
-    await loadIfActive(plugin, storeApi);
+    await loadIfActive(plugin, storeApi, true);
     if (warning) {
       toast.warning(warning);
     } else {

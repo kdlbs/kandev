@@ -111,7 +111,7 @@ beforeEach(() => {
 });
 
 describe("usePluginActions — install/update", () => {
-  it("hands the versioned update to the host without retiring the published runtime", async () => {
+  it("unloads the plugin's previous registrations before reloading it, so a failed v2 load cannot leave stale v1 UI active", async () => {
     const plugin = activeRecord();
     installPluginFromUrl.mockResolvedValue({ plugin });
 
@@ -122,7 +122,14 @@ describe("usePluginActions — install/update", () => {
     });
 
     await waitFor(() => expect(loadPlugins).toHaveBeenCalledTimes(1));
-    expect(unloadPlugin).not.toHaveBeenCalled();
+    expect(unloadPlugin).toHaveBeenCalledWith(plugin.id, {
+      evictCache: true,
+      transition: "reload",
+    });
+
+    const unloadOrder = unloadPlugin.mock.invocationCallOrder[0];
+    const loadOrder = loadPlugins.mock.invocationCallOrder[0];
+    expect(unloadOrder).toBeLessThan(loadOrder);
     expect(loadPlugins).toHaveBeenCalledWith(
       [expect.objectContaining({ bundleUrl: "/api/plugins/acme-tools/bundle?v=2.0.0" })],
       expect.any(Function),
@@ -141,7 +148,15 @@ describe("usePluginActions — enable", () => {
     });
 
     await waitFor(() => expect(loadPlugins).toHaveBeenCalledTimes(1));
-    expect(unloadPlugin).not.toHaveBeenCalled();
+    expect(unloadPlugin).toHaveBeenCalledWith(plugin.id, { transition: "reload" });
+    expect(unloadPlugin).not.toHaveBeenCalledWith(plugin.id, {
+      evictCache: true,
+      transition: "reload",
+    });
+
+    const unloadOrder = unloadPlugin.mock.invocationCallOrder[0];
+    const loadOrder = loadPlugins.mock.invocationCallOrder[0];
+    expect(unloadOrder).toBeLessThan(loadOrder);
     expect(loadPlugins).toHaveBeenCalledWith(
       [expect.objectContaining({ bundleUrl: "/api/plugins/acme-tools/bundle?v=2.0.0" })],
       expect.any(Function),
