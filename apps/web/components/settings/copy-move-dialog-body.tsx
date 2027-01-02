@@ -1,25 +1,16 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
-import { IconX } from "@tabler/icons-react";
-import { Button } from "@kandev/ui/button";
-import {
-  DialogClose,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
 import { Input } from "@kandev/ui/input";
+import { Button } from "@kandev/ui/button";
 import { Label } from "@kandev/ui/label";
 import { RadioGroup, RadioGroupItem } from "@kandev/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import type { CopyMoveMode, SecretDestination } from "./copy-move-secret-dialog";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 
-/** Renders the Copy/Move dialog body: mode selector, destination picker, target name, and footer actions. */
+/** Renders the Copy/Move dialog fields: mode, destination, and target name. */
 export function CopyMoveDialogBody({
-  secretName,
   originToken,
   mode,
   onModeChange,
@@ -36,13 +27,8 @@ export function CopyMoveDialogBody({
   setNameError,
   conflict,
   nameTooLong,
-  formError,
-  canSubmit,
   busy,
-  onSubmit,
-  onClose,
 }: {
-  secretName: string;
   originToken: string;
   mode: CopyMoveMode;
   onModeChange: (mode: CopyMoveMode) => void;
@@ -59,109 +45,33 @@ export function CopyMoveDialogBody({
   setNameError: (error: string | null) => void;
   conflict: boolean;
   nameTooLong: boolean;
-  formError: string | null;
-  canSubmit: boolean;
   busy: boolean;
-  onSubmit: () => void;
-  onClose: () => void;
 }) {
   const { t } = useTranslation();
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle className="min-w-0 break-words">
-          {t("settings:copyMoveSecretNamed", { name: secretName })}
-        </DialogTitle>
-        <DialogDescription>{t("settings:copyMoveDialogHint")}</DialogDescription>
-      </DialogHeader>
-
-      {/* The middle section scrolls on short viewports; the header and the
-          footer stay pinned so actions are never pushed off-screen. */}
-      <div className="-m-0.5 p-0.5 min-h-0 space-y-4 overflow-y-auto">
-        <TransferModeField mode={mode} onModeChange={onModeChange} originToken={originToken} />
-
-        <DestinationField
-          destinations={destinations}
-          workspaceNameById={workspaceNameById}
-          destination={destination}
-          onDestinationChange={onDestinationChange}
-          destinationsLoading={destinationsLoading}
-          destinationsError={destinationsError}
-          onRetryDestinations={onRetryDestinations}
-          disabled={busy}
-        />
-        <TargetNameField
-          name={name}
-          onNameChange={onNameChange}
-          nameError={nameError}
-          setNameError={setNameError}
-          conflict={conflict}
-          nameTooLong={nameTooLong}
-          disabled={busy}
-        />
-        {formError !== null && (
-          <p className="text-xs text-destructive" role="alert">
-            {formError}
-          </p>
-        )}
-      </div>
-      <TransferDialogFooter
-        mode={mode}
-        canSubmit={canSubmit}
-        busy={busy}
-        onSubmit={onSubmit}
-        onClose={onClose}
-      />
-    </>
-  );
-}
-
-/** Renders the dialog footer with cancel, submit, and close actions for a copy/move transfer. */
-function TransferDialogFooter({
-  mode,
-  canSubmit,
-  busy,
-  onSubmit,
-  onClose,
-}: {
-  mode: CopyMoveMode;
-  canSubmit: boolean;
-  busy: boolean;
-  onSubmit: () => void;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <DialogFooter>
-      <Button
-        type="button"
-        variant="outline"
-        onClick={onClose}
+    <div className="space-y-4">
+      <TransferModeField mode={mode} onModeChange={onModeChange} originToken={originToken} />
+      <DestinationField
+        destinations={destinations}
+        workspaceNameById={workspaceNameById}
+        destination={destination}
+        onDestinationChange={onDestinationChange}
+        destinationsLoading={destinationsLoading}
+        destinationsError={destinationsError}
+        onRetryDestinations={onRetryDestinations}
         disabled={busy}
-        className={controlSizingClassName("standard", "cursor-pointer")}
-      >
-        {t("settings:cancel")}
-      </Button>
-      <Button
-        type="button"
-        onClick={onSubmit}
-        disabled={!canSubmit}
-        className={controlSizingClassName("standard", "cursor-pointer")}
-      >
-        {mode === "copy" ? t("settings:copySecretAction") : t("settings:moveSecretAction")}
-      </Button>
-      <DialogClose asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t("common:close")}
-          disabled={busy}
-          className={controlSizingClassName("icon", "absolute top-2 right-2 cursor-pointer")}
-        >
-          <IconX className="h-4 w-4" />
-        </Button>
-      </DialogClose>
-    </DialogFooter>
+      />
+      <TargetNameField
+        name={name}
+        onNameChange={onNameChange}
+        nameError={nameError}
+        setNameError={setNameError}
+        conflict={conflict}
+        nameTooLong={nameTooLong}
+        disabled={busy}
+      />
+      <span className="sr-only">{t("settings:copyMoveDialogHint")}</span>
+    </div>
   );
 }
 

@@ -981,7 +981,6 @@
   "deleteProfileRowDescription": "Ţàśķś ćàń ńō ĺōńĝēŕ śţàŕţ ŵĩţĥ ĩţ",
   "environmentSetupLastRunFailed": "Ţĥē ĺàśţ śēţũƥ ćōũĺď ńōţ śţàŕţ",
   "environmentSetupLastRunFailedDescription": "Ţàśķś śţĩĺĺ ũśē ţĥē śàvēď śćŕĩƥţś. Àń àĝēńţ ćàń ƒĩńď ŵĥàţ ĩś ḿĩśśĩńĝ.",
-  "environmentSetupMoreOptionsWithWorkspace": "Ḿōŕē ōƥţĩōńś: ŵōŕķśƥàćē, ēxţŕà ĩńśţŕũćţĩōńś",
   "environmentSetupReviewPrepareTitle": "Ũƥďàţē ţĥē ƥŕēƥàŕē śćŕĩƥţ?",
   "prepareScriptRowDefault": "Ďēƒàũĺţ śćŕĩƥţ. Ŕũńś ƀēƒōŕē ţĥē àĝēńţ śţàŕţś.",
   "cleanupScriptRowDefault": "Ďēƒàũĺţ śćŕĩƥţ. Ŕũńś àƒţēŕ ţĥē śēśśĩōń ēńďś.",
@@ -994,5 +993,6 @@
   "spritesTestStepCreate": "Ćŕēàţē à ţēḿƥōŕàŕŷ śàńďƀōx",
   "spritesTestStepCommand": "Ŕũń à ćōḿḿàńď",
   "spritesTestStepDelete": "Ďēĺēţē ţĥē ţēḿƥōŕàŕŷ śàńďƀōx",
-  "spritesTestStepUnknown": "Ũńķńōŵń ţēśţ śţēƥ"
+  "spritesTestStepUnknown": "Ũńķńōŵń ţēśţ śţēƥ",
+  "environmentSetupUseBranch": "Ũśē \"{{branch}}\""
 }

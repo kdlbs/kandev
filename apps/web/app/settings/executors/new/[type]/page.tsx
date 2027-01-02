@@ -10,7 +10,6 @@ import { runWithNavigationBlockerBypassed } from "@/lib/routing/navigation-guard
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent } from "@kandev/ui/card";
-import { Separator } from "@kandev/ui/separator";
 import { useAppStoreApi } from "@/components/state-provider";
 import { fetchExecutor } from "@/lib/api/domains/executor-api";
 import { useSecrets } from "@/hooks/domains/settings/use-secrets";
@@ -24,6 +23,7 @@ import { EXECUTOR_ICON_MAP, getExecutorLabel } from "@/lib/executor-icons";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { serializeSettingsRevision } from "@/components/settings/settings-save-revision";
+import type { SettingsInvalidField } from "@/components/settings/settings-save-provider";
 import { ExecutorOwnerChoice } from "@/components/settings/executor-ownership";
 import { ProfileDetailsCard } from "@/components/settings/profile-edit/profile-details-card";
 import { upsertExecutorProfile } from "@/components/settings/profile-edit/profile-edit-page-chrome";
@@ -46,6 +46,7 @@ import { SpritesApiKeyCard } from "@/components/settings/profile-edit/sprites-ap
 import { DockerNetworkCard } from "@/components/settings/profile-edit/docker-network-card";
 import { buildProfileConfig } from "@/components/settings/profile-edit/build-create-profile-config";
 import { dockerNetworksInvalidReasonKey } from "@/components/settings/profile-edit/build-docker-network-config";
+import { dockerNetworkInvalidFields } from "@/components/settings/profile-edit/profile-edit-form-helpers";
 import { useDockerNetworksFormState } from "@/components/settings/profile-edit/use-docker-networks-form-state";
 import { SpriteResourcesCard } from "@/components/settings/profile-edit/sprite-resources-card";
 import { parseSpriteResources } from "@/components/settings/profile-edit/sprite-resources";
@@ -134,7 +135,6 @@ function CreateProfileHeader({ type, typeInfo }: { type: string; typeInfo: Execu
           {t("executors:backToExecutors")}
         </Button>
       </div>
-      <Separator />
     </>
   );
 }
@@ -465,6 +465,36 @@ function getCreateDisabledReasonKey(
   return dockerNetworksInvalidReasonKey(form);
 }
 
+function getCreateInvalidFields(
+  form: ReturnType<typeof useCreateProfileFormState>,
+  spritesTokenMissing: boolean,
+  t: (key: string) => string,
+): SettingsInvalidField[] {
+  const fields: SettingsInvalidField[] = [];
+  if (!form.name.trim()) {
+    fields.push({ elementId: "profile-name", message: t("executors:enterAProfileName") });
+  }
+  if (form.mcpPolicyErrorKey) {
+    fields.push({ elementId: "mcp-policy", message: t(form.mcpPolicyErrorKey) });
+  }
+  if (spritesTokenMissing) {
+    fields.push({
+      elementId: "profile-sprites-api-key",
+      message: t("executors:addASpritesApiKeyBeforeCreating"),
+    });
+  }
+  if (form.isDocker) {
+    if (!form.imageTag.trim()) {
+      fields.push({
+        elementId: "image-tag",
+        message: t("executors:enterAnImageTagBeforeCreating"),
+      });
+    }
+    fields.push(...dockerNetworkInvalidFields(form, t));
+  }
+  return fields;
+}
+
 function buildCreateProfilePayload(form: ReturnType<typeof useCreateProfileFormState>) {
   return {
     ...(form.owner ? { owner_user_id: form.owner } : {}),
@@ -519,14 +549,18 @@ function CreateProfileForm({
   const { saving, error, handleSave } = useCreateProfileSave(executorId, executorType);
   const spritesTokenMissing = form.isSprites && !form.spritesSecretId;
   const disabledReasonKey = getCreateDisabledReasonKey(form, spritesTokenMissing, saving);
+  const invalidFields = getCreateInvalidFields(form, spritesTokenMissing, t);
   const savePayload = buildCreateProfilePayload(form);
   const saveRevision = serializeSettingsRevision(savePayload);
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: `executor-profile:new:${executorId}`,
     revision: saveRevision,
     isDirty: true,
-    canSave: !disabledReasonKey,
-    invalidReason: disabledReasonKey ? t(disabledReasonKey) : undefined,
+    canSave: !disabledReasonKey && invalidFields.length === 0,
+    invalidReason:
+      invalidFields.length === 0 && disabledReasonKey ? t(disabledReasonKey) : undefined,
+    invalidFields,
     save: () => handleSave(savePayload),
     discard: () => {
       form.setOwner("");

@@ -8,7 +8,6 @@ import { useRouter } from "@/lib/routing/client-router";
 import { runWithNavigationBlockerBypassed } from "@/lib/routing/navigation-guard";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
-import { Separator } from "@kandev/ui/separator";
 import { KubernetesConnectionCard } from "@/components/settings/kubernetes-connection-card";
 import { kubernetesCreateErrorMessage } from "@/components/settings/kubernetes-create-error";
 import { KubernetesDiagnosticsCard } from "@/components/settings/kubernetes-diagnostics-card";
@@ -38,14 +37,18 @@ import {
 } from "@/components/settings/kubernetes-config";
 import {
   getKubernetesCreateContributorState,
+  kubernetesExecutorInvalidFields,
+  kubernetesProfileInvalidFields,
   kubernetesProfileInvalidReason,
 } from "@/components/settings/kubernetes-validation";
+import type { SettingsInvalidField } from "@/components/settings/settings-save-provider";
 import {
   useKubernetesAdminAccess,
   useKubernetesDiagnostics,
   useKubernetesExecutorResource,
 } from "@/hooks/domains/settings/use-kubernetes-settings";
 import { getExecutorIcon, getExecutorLabel } from "@/lib/executor-icons";
+import { SettingsPageHeader } from "@/components/settings/settings-typography";
 import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
 
 const EXECUTORS_ROUTE = "/settings/executors";
@@ -114,7 +117,7 @@ function useKubernetesCreateSave({
   return { error, setError, save };
 }
 
-export function KubernetesCreatePage() {
+function useKubernetesCreatePageState() {
   const { t } = useTranslation();
   const router = useRouter();
   const {
@@ -133,7 +136,7 @@ export function KubernetesCreatePage() {
   const [owner, setOwner] = useState("");
   const [profile, setProfile] = useState<KubernetesProfileConfigForm>(profileBaseline);
   const payload = buildKubernetesCreatePayload(executor, profile, profileName, owner, remote);
-  const invalidReason = kubernetesCreateInvalidReason({
+  const { invalidFields, invalidReason } = kubernetesCreateValidation({
     remote,
     executor,
     profileName,
@@ -141,7 +144,10 @@ export function KubernetesCreatePage() {
     canManage,
     t,
   });
-  const contributorState = getKubernetesCreateContributorState(canManage, invalidReason);
+  const contributorState = getKubernetesCreateContributorState(
+    canManage,
+    invalidReason || (invalidFields.length ? "invalid" : undefined),
+  );
   const revision = serializeSettingsRevision(payload);
   const { error, setError, save } = useKubernetesCreateSave({
     payload,
@@ -150,7 +156,6 @@ export function KubernetesCreatePage() {
     router,
     t,
   });
-
   const discard = useCallback(() => {
     setExecutor({ ...executorBaseline });
     setProfileName("");
@@ -160,20 +165,65 @@ export function KubernetesCreatePage() {
     diagnostics.clear();
     setError(null);
   }, [diagnostics, executorBaseline, profileBaseline, remote]);
-
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: "kubernetes-executor:create",
     revision,
     isDirty: contributorState.isDirty,
-    canSave: contributorState.canSave,
-    invalidReason,
+    canSave: contributorState.canSave && invalidFields.length === 0,
+    invalidReason: invalidFields.length ? undefined : invalidReason,
+    invalidFields,
     save,
     discard,
   });
+  return {
+    t,
+    router,
+    secrets,
+    secretsLoading,
+    secretsFailed,
+    canManage,
+    diagnostics,
+    remote,
+    executorBaseline,
+    executor,
+    setExecutor,
+    profileName,
+    setProfileName,
+    owner,
+    setOwner,
+    profile,
+    setProfile,
+    profileBaseline,
+    payload,
+    error,
+  };
+}
 
+export function KubernetesCreatePage() {
+  const state = useKubernetesCreatePageState();
+  const {
+    t,
+    secrets,
+    secretsLoading,
+    secretsFailed,
+    canManage,
+    diagnostics,
+    remote,
+    executorBaseline,
+    executor,
+    setExecutor,
+    profileName,
+    setProfileName,
+    owner,
+    setOwner,
+    profile,
+    profileBaseline,
+    setProfile,
+    payload,
+    error,
+  } = state;
   const runTest = () => {
-    // Diagnostic scope excludes the Remote Credentials draft; only connection
-    // and workload settings are validated by the cluster probe.
     void diagnostics
       .run({
         config: payload.config,
@@ -181,9 +231,9 @@ export function KubernetesCreatePage() {
       })
       .catch(() => undefined);
   };
-  const errorMessage = kubernetesCreateErrorMessage(error, t);
+  const errorMessage = error ? kubernetesCreateErrorMessage(error, t) : null;
   return (
-    <div className="min-w-0 space-y-8 overflow-x-clip">
+    <div className="min-w-0 space-y-6 overflow-x-clip">
       <KubernetesCreateHeader />
       {!canManage && <KubernetesReadOnlyNotice />}
       <ExecutorOwnerChoice value={owner} onChange={setOwner} creating baseline="" />
@@ -194,12 +244,16 @@ export function KubernetesCreatePage() {
         readOnly={!canManage}
       />
       <SecretOptionsStatus loading={secretsLoading} failed={secretsFailed} />
-      <fieldset disabled={!canManage} className="min-w-0 space-y-8">
-        <ProfileDetailsCard name={profileName} baselineName="" onNameChange={setProfileName} />
-        <RemoteCredentialsCard {...remoteCredentialsCardProps("k8s", remote)} secrets={secrets} />
-        <KubernetesWorkloadCard form={profile} baseline={profileBaseline} onChange={setProfile} />
-        <KubernetesWorkspaceCard form={profile} baseline={profileBaseline} onChange={setProfile} />
-      </fieldset>
+      <KubernetesCreateFields
+        canManage={canManage}
+        profileName={profileName}
+        onProfileNameChange={setProfileName}
+        remote={remote}
+        secrets={secrets}
+        profile={profile}
+        profileBaseline={profileBaseline}
+        onProfileChange={setProfile}
+      />
       <KubernetesDiagnosticsCard
         testing={diagnostics.testing}
         result={diagnostics.result}
@@ -208,11 +262,7 @@ export function KubernetesCreatePage() {
         canManage={canManage}
         includesProfile
       />
-      {Boolean(error) && (
-        <p role="alert" className="break-words text-sm text-destructive">
-          {errorMessage}
-        </p>
-      )}
+      {errorMessage && <KubernetesCreateError message={errorMessage} />}
     </div>
   );
 }
@@ -223,6 +273,43 @@ function llmProxySaveFailure(
 ): Error | null {
   if (!validation) return null;
   return new Error(t(`executors:llmProxyError_${validation}`));
+}
+
+function kubernetesCreateValidation(args: {
+  remote: CreateRemoteCredentialsState;
+  executor: KubernetesExecutorForm;
+  profileName: string;
+  profile: KubernetesProfileConfigForm;
+  canManage: boolean;
+  t: (key: string) => string;
+}) {
+  const invalidFields = kubernetesCreateInvalidFields(args);
+  const invalidReason = kubernetesCreateInvalidReason(args);
+  return { invalidFields, invalidReason };
+}
+
+function kubernetesCreateInvalidFields({
+  remote,
+  executor,
+  profileName,
+  profile,
+  canManage,
+  t,
+}: {
+  remote: CreateRemoteCredentialsState;
+  executor: KubernetesExecutorForm;
+  profileName: string;
+  profile: KubernetesProfileConfigForm;
+  canManage: boolean;
+  t: (key: string) => string;
+}): SettingsInvalidField[] {
+  if (!canManage || !remote.gitIdentityLoaded || remote.llmProxyValidation) return [];
+  const executorFields = kubernetesExecutorInvalidFields(executor, canManage, t);
+  if (executorFields.length) return executorFields;
+  if (!profileName.trim()) {
+    return [{ elementId: "profile-name", message: t("executors:profileNameIsRequired") }];
+  }
+  return kubernetesProfileInvalidFields(profile, t);
 }
 
 function kubernetesCreateInvalidReason({
@@ -247,36 +334,77 @@ function kubernetesCreateInvalidReason({
   return createInvalidReason(executor, profileName, profile, canManage, t);
 }
 
+function KubernetesCreateFields({
+  canManage,
+  profileName,
+  onProfileNameChange,
+  remote,
+  secrets,
+  profile,
+  profileBaseline,
+  onProfileChange,
+}: {
+  canManage: boolean;
+  profileName: string;
+  onProfileNameChange: (name: string) => void;
+  remote: CreateRemoteCredentialsState;
+  secrets: ReturnType<typeof useSecrets>["items"];
+  profile: KubernetesProfileConfigForm;
+  profileBaseline: KubernetesProfileConfigForm;
+  onProfileChange: (profile: KubernetesProfileConfigForm) => void;
+}) {
+  return (
+    <fieldset disabled={!canManage} className="min-w-0 space-y-8">
+      <ProfileDetailsCard name={profileName} baselineName="" onNameChange={onProfileNameChange} />
+      <RemoteCredentialsCard {...remoteCredentialsCardProps("k8s", remote)} secrets={secrets} />
+      <KubernetesWorkloadCard
+        form={profile}
+        baseline={profileBaseline}
+        onChange={onProfileChange}
+      />
+      <KubernetesWorkspaceCard
+        form={profile}
+        baseline={profileBaseline}
+        onChange={onProfileChange}
+      />
+    </fieldset>
+  );
+}
+
+function KubernetesCreateError({ message }: { message: string }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="break-words text-sm text-destructive">
+      {message}
+    </p>
+  );
+}
+
 function KubernetesCreateHeader() {
   const { t } = useTranslation();
   const router = useRouter();
   return (
-    <>
-      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        <div className="min-w-0">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <KubernetesIcon className="h-5 w-5 text-muted-foreground" />
-            <h2 className="min-w-0 break-words text-2xl font-bold">
-              {t("executors:kubernetesCreateTitle")}
-            </h2>
-            <Badge variant="outline" className="text-[10px]">
-              {getExecutorLabel("k8s")}
-            </Badge>
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t("executors:kubernetesCreateDescription")}
-          </p>
-        </div>
+    <SettingsPageHeader
+      title={
+        <span className="flex min-w-0 flex-wrap items-center gap-2">
+          <KubernetesIcon className="h-5 w-5 text-muted-foreground" />
+          <span className="min-w-0 break-words">{t("executors:kubernetesCreateTitle")}</span>
+          <Badge variant="outline" className="text-[10px]">
+            {getExecutorLabel("k8s")}
+          </Badge>
+        </span>
+      }
+      description={t("executors:kubernetesCreateDescription")}
+      actions={
         <Button
           variant="outline"
           onClick={() => router.push(EXECUTORS_ROUTE)}
-          className={settingsActionClassName("w-full cursor-pointer text-sm md:w-auto md:text-xs")}
+          className={settingsActionClassName("w-full cursor-pointer md:w-auto")}
         >
           {t("executors:backToExecutors")}
         </Button>
-      </div>
-      <Separator />
-    </>
+      }
+    />
   );
 }
 

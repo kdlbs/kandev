@@ -186,5 +186,9 @@
   "workflowStep": "Этап рабочего процесса",
   "workflowStepHelp": "Начальный этап новых задач.",
   "workspaceHelp": "Созданные этим правилом отслеживания задачи попадут в выбранную рабочую область.",
-  "yourSentryAuthTokenIsInvalid": "Токен аутентификации Sentry недействителен или отозван. Подключитесь заново, чтобы просмотреть проблему."
+  "yourSentryAuthTokenIsInvalid": "Токен аутентификации Sentry недействителен или отозван. Подключитесь заново, чтобы просмотреть проблему.",
+  "watchSelectInstance": "Выберите экземпляр Sentry.",
+  "watchSelectOrganization": "Выберите организацию.",
+  "watchSelectAtLeastOneProject": "Выберите хотя бы один проект.",
+  "watchSaveFailed": "Не удалось сохранить наблюдатель Sentry. Повторите попытку."
 }

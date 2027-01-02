@@ -1,12 +1,14 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SettingsNativeSelect } from "@/components/settings/settings-native-select";
 import { Button } from "@kandev/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import { Input } from "@kandev/ui/input";
-import { SettingsField, SettingsErrorText } from "@/components/settings/settings-typography";
+import { SettingsField } from "@/components/settings/settings-typography";
 import type { OrgUnit } from "@/lib/api/domains/org-units-api";
 import type { SsoRoleRule } from "@/lib/api/domains/auth-api";
 import { SSO_UNIT_ROLES } from "./sso-policy-utils";
@@ -61,81 +63,22 @@ export function SsoRuleEditor({ initial, units, fullPage, onDone, onCancel }: Pr
     onDone({ id: initial?.id ?? generateUUID(), group: group.trim(), unit_id: unitId, role });
   };
 
-  const Heading = fullPage ? DialogTitle : "h2";
-  return (
-    <RuleEditorSurface fullPage={fullPage} onCancel={onCancel} groupRef={groupRef}>
-      <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-3">
-        {fullPage && (
-          <Button variant="ghost" className="px-2" onClick={onCancel} data-testid="sso-rule-back">
-            {t("common:back")}
-          </Button>
-        )}
-        <Heading className="text-base font-semibold">{t("settings:ssoEditRule")}</Heading>
-      </div>
-      <RuleEditorFields
+  if (fullPage) {
+    return (
+      <SsoRuleDialog
         group={group}
         unitId={unitId}
         role={role}
         units={units}
         error={error}
-        fullPage={fullPage}
         groupRef={groupRef}
         unitRef={unitRef}
         setGroup={setGroup}
         setUnitId={setUnitId}
         setRole={setRole}
+        submit={submit}
+        onCancel={onCancel}
       />
-      <div
-        className={
-          fullPage
-            ? "flex shrink-0 flex-wrap gap-2 border-t border-border px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
-            : "flex flex-wrap justify-end gap-2"
-        }
-      >
-        <Button onClick={submit} data-testid="sso-rule-done">
-          {t("settings:ssoDone")}
-        </Button>
-        <Button variant="ghost" onClick={onCancel} data-testid="sso-rule-cancel">
-          {t("common:cancel")}
-        </Button>
-      </div>
-    </RuleEditorSurface>
-  );
-}
-
-function RuleEditorSurface({
-  fullPage,
-  onCancel,
-  groupRef,
-  children,
-}: Pick<Props, "fullPage" | "onCancel"> & {
-  groupRef: React.RefObject<HTMLInputElement | null>;
-  children: React.ReactNode;
-}) {
-  const { t } = useTranslation();
-  if (fullPage) {
-    return (
-      <Dialog
-        open
-        onOpenChange={(open) => {
-          if (!open) onCancel();
-        }}
-      >
-        <DialogContent
-          data-testid="sso-rule-editor"
-          showCloseButton={false}
-          enterConfirms={false}
-          aria-describedby={undefined}
-          className="flex h-dvh min-h-0 max-w-none flex-col gap-0 rounded-none border-0 bg-background p-0 sm:max-w-none"
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            groupRef.current?.focus();
-          }}
-          onCloseAutoFocus={(event) => event.preventDefault()}
-        >
-          {children}
-        </DialogContent>
-      </Dialog>
     );
   }
   return (
@@ -150,8 +93,104 @@ function RuleEditorSurface({
         }
       }}
     >
-      {children}
+      <h2 className="text-base font-semibold">{t("settings:ssoEditRule")}</h2>
+      <RuleEditorFields
+        group={group}
+        unitId={unitId}
+        role={role}
+        units={units}
+        error={error}
+        fullPage={false}
+        groupRef={groupRef}
+        unitRef={unitRef}
+        setGroup={setGroup}
+        setUnitId={setUnitId}
+        setRole={setRole}
+      />
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button onClick={submit} data-testid="sso-rule-done">
+          {t("settings:ssoDone")}
+        </Button>
+        <Button variant="ghost" onClick={onCancel} data-testid="sso-rule-cancel">
+          {t("common:cancel")}
+        </Button>
+      </div>
     </section>
+  );
+}
+
+function SsoRuleDialog({
+  group,
+  unitId,
+  role,
+  units,
+  error,
+  groupRef,
+  unitRef,
+  setGroup,
+  setUnitId,
+  setRole,
+  submit,
+  onCancel,
+}: {
+  group: string;
+  unitId: string;
+  role: string;
+  units: OrgUnit[];
+  error: string | null;
+  groupRef: React.RefObject<HTMLInputElement | null>;
+  unitRef: React.RefObject<HTMLSelectElement | null>;
+  setGroup: (value: string) => void;
+  setUnitId: (value: string) => void;
+  setRole: (value: string) => void;
+  submit: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <SettingsDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+      title={t("settings:ssoEditRule")}
+      contentTestId="sso-rule-editor"
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            className={settingsActionClassName("cursor-pointer")}
+            onClick={onCancel}
+            data-testid="sso-rule-cancel"
+          >
+            {t("common:cancel")}
+          </Button>
+          <Button
+            type="button"
+            className={settingsActionClassName("cursor-pointer")}
+            onClick={submit}
+            data-testid="sso-rule-done"
+          >
+            {t("settings:ssoDone")}
+          </Button>
+        </>
+      }
+    >
+      <RuleEditorFields
+        group={group}
+        unitId={unitId}
+        role={role}
+        units={units}
+        error={error}
+        fullPage={false}
+        groupRef={groupRef}
+        unitRef={unitRef}
+        setGroup={setGroup}
+        setUnitId={setUnitId}
+        setRole={setRole}
+      />
+    </SettingsDialog>
   );
 }
 
@@ -231,9 +270,9 @@ function RuleEditorFields({
         </SettingsNativeSelect>
       </SettingsField>
       {error && (
-        <SettingsErrorText role="alert" aria-live="assertive">
+        <SettingsFieldError role="alert" aria-live="assertive">
           {error}
-        </SettingsErrorText>
+        </SettingsFieldError>
       )}
     </div>
   );

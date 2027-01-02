@@ -1,5 +1,4 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InstallReview } from "@/lib/api/domains/canvas-distribution-api";
 
@@ -46,25 +45,6 @@ vi.mock("@/hooks/domains/canvas/use-canvas-install", () => ({
   useCanvasInstall: () => install,
 }));
 vi.mock("./marketplace-preview-gallery", () => ({ MarketplacePreviewGallery: () => null }));
-vi.mock("@kandev/ui/dialog", () => ({
-  Dialog: ({ children, open }: { children?: ReactNode; open?: boolean }) =>
-    open ? <>{children}</> : null,
-  DialogContent: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  DialogDescription: ({ children }: { children?: ReactNode }) => <p>{children}</p>,
-  DialogFooter: ({ children }: { children?: ReactNode }) => <footer>{children}</footer>,
-  DialogHeader: ({ children }: { children?: ReactNode }) => <header>{children}</header>,
-  DialogTitle: ({ children }: { children?: ReactNode }) => <h2>{children}</h2>,
-}));
-vi.mock("@kandev/ui/drawer", () => ({
-  Drawer: ({ children, open }: { children?: ReactNode; open?: boolean }) =>
-    open ? <>{children}</> : null,
-  DrawerContent: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  DrawerDescription: ({ children }: { children?: ReactNode }) => <p>{children}</p>,
-  DrawerFooter: ({ children }: { children?: ReactNode }) => <footer>{children}</footer>,
-  DrawerHeader: ({ children }: { children?: ReactNode }) => <header>{children}</header>,
-  DrawerTitle: ({ children }: { children?: ReactNode }) => <h2>{children}</h2>,
-}));
-
 import { CanvasInstallDialog } from "./canvas-install-dialog";
 
 afterEach(() => cleanup());

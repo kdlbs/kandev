@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -30,6 +31,28 @@ type UpdateAgentProfileMcpConfigRequest struct {
 type UpdateAgentProfileMcpConfigPatchRequest struct {
 	Enabled *bool
 	Servers *map[string]mcpconfig.ServerDef
+}
+
+func profileMcpConfigToModel(
+	profileID string,
+	req UpdateAgentProfileMcpConfigRequest,
+) (*models.AgentProfileMcpConfig, error) {
+	encodedServers, err := json.Marshal(req.Servers)
+	if err != nil {
+		return nil, fmt.Errorf("encode MCP servers: %w", err)
+	}
+	var servers map[string]interface{}
+	if err := json.Unmarshal(encodedServers, &servers); err != nil {
+		return nil, fmt.Errorf("decode MCP servers: %w", err)
+	}
+	if servers == nil {
+		servers = map[string]interface{}{}
+	}
+	meta := cloneStringInterfaceMap(req.Meta)
+	if meta == nil {
+		meta = map[string]interface{}{}
+	}
+	return &models.AgentProfileMcpConfig{ProfileID: profileID, Enabled: req.Enabled, Servers: servers, Meta: meta}, nil
 }
 
 func (c *Controller) GetAgentProfileMcpConfig(ctx context.Context, profileID string) (*dto.AgentProfileMcpConfigDTO, error) {

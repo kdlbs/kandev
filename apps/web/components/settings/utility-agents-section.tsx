@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   listUtilityAgents,
@@ -12,7 +12,7 @@ import { fetchUserSettings, updateUserSettings } from "@/lib/api/domains/setting
 import { mapUserSettingsResponse } from "@/lib/ssr/user-settings";
 import { compareUserSettingsRevisions } from "@/lib/settings/user-settings-revision";
 import { SettingsPageHeader } from "@/components/settings/settings-typography";
-import { Separator } from "@kandev/ui/separator";
+import { SettingsOperationError } from "@/components/settings/settings-error";
 import { UtilityAgentDialog } from "@/components/settings/utility-agent-dialog";
 import { ConfigChatAgentSection } from "@/components/settings/config-chat-agent-section";
 import {
@@ -104,10 +104,14 @@ export function UtilityAgentsSection() {
   const [defaultProfileId, setDefaultProfileId] = useState("");
   const [savedDefaultProfileId, setSavedDefaultProfileId] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<{ title: string; cause?: string } | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingAgent, setEditingAgent] = useState<UtilityAgent | null>(null);
 
   const fetchData = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
       const [agentsRes, settingsRes] = await Promise.all([
         listUtilityAgents({ cache: "no-store" }),
@@ -118,9 +122,10 @@ export function UtilityAgentsSection() {
       const profileId = settingsRes.settings.default_utility_agent_profile_id || "";
       setDefaultProfileId(profileId);
       setSavedDefaultProfileId(profileId);
-    } catch {
+    } catch (error) {
       setAgents([]);
       setSavedAgents([]);
+      setLoadError(error instanceof Error && error.message ? error.message : "");
     } finally {
       setLoading(false);
     }
@@ -184,25 +189,48 @@ export function UtilityAgentsSection() {
   const closeDialog = () => {
     setDialogOpen(false);
     setEditingAgent(null);
-    void listUtilityAgents({ cache: "no-store" }).then((response) => {
-      setAgents((current) =>
-        replaceCustomUtilityAgents(
-          current,
-          response.agents.filter((agent) => !agent.builtin),
-        ),
-      );
-      setSavedAgents(response.agents);
-    });
+    void listUtilityAgents({ cache: "no-store" })
+      .then((response) => {
+        setAgents((current) =>
+          replaceCustomUtilityAgents(
+            current,
+            response.agents.filter((agent) => !agent.builtin),
+          ),
+        );
+        setSavedAgents(response.agents);
+      })
+      .catch((error) => {
+        setActionError({
+          title: t("settings:utilityRefreshFailed"),
+          cause: error instanceof Error ? error.message : undefined,
+        });
+      });
   };
-  if (loading) return null;
-  return (
-    <div className="space-y-8">
-      <SettingsPageHeader
-        title={t("settings:utilityAgents")}
-        description={t("settings:utilityAgentsPageDescription")}
+  const deleteAgent = async (agent: UtilityAgent) => {
+    setActionError(null);
+    try {
+      await deleteUtilityAgent(agent.id);
+      setAgents((items) => items.filter((item) => item.id !== agent.id));
+      setSavedAgents((items) => items.filter((item) => item.id !== agent.id));
+    } catch (error) {
+      setActionError({
+        title: t("settings:utilityDeleteFailed"),
+        cause: error instanceof Error ? error.message : undefined,
+      });
+    }
+  };
+  let content: ReactNode = null;
+  if (loadError !== null) {
+    content = (
+      <SettingsOperationError
+        title={t("settings:utilityLoadFailed")}
+        cause={loadError || undefined}
+        onRetry={() => void fetchData()}
       />
-      <Separator />
-      <div className="space-y-4">
+    );
+  } else if (!loading) {
+    content = (
+      <div className="space-y-6">
         <DefaultModelSection
           profiles={profiles}
           profileId={defaultProfileId}
@@ -213,12 +241,7 @@ export function UtilityAgentsSection() {
         <PerActionOverridesSection
           builtins={builtins}
           profiles={profiles}
-          defaultLabel={
-            defaultProfileId
-              ? profiles.find((profile) => profile.id === defaultProfileId)?.label ||
-                defaultProfileId
-              : t("settings:default")
-          }
+          defaultLabel={t("settings:utilityUseDefaultProfile")}
           onProfileChange={(agent, value) => updateBuiltinDraft(agent, value, setAgents)}
           onEdit={(agent) => {
             setEditingAgent(agent);
@@ -237,17 +260,23 @@ export function UtilityAgentsSection() {
             setEditingAgent(agent);
             setDialogOpen(true);
           }}
-          onDelete={async (agent) => {
-            try {
-              await deleteUtilityAgent(agent.id);
-              setAgents((items) => items.filter((item) => item.id !== agent.id));
-              setSavedAgents((items) => items.filter((item) => item.id !== agent.id));
-            } catch (error) {
-              console.error("Failed to delete utility agent", error);
-            }
-          }}
+          onDelete={(agent) => void deleteAgent(agent)}
+          error={
+            actionError && (
+              <SettingsOperationError title={actionError.title} cause={actionError.cause} />
+            )
+          }
         />
       </div>
+    );
+  }
+  return (
+    <div className="space-y-6">
+      <SettingsPageHeader
+        title={t("settings:utilityAgents")}
+        description={t("settings:utilityAgentsPageDescription")}
+      />
+      {content}
       <UtilityAgentDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}

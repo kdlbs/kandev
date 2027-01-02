@@ -362,8 +362,8 @@ and local ZCode credentials.
    and refresh its capabilities.
 4. Choose any model the bridge advertises, including models from custom
    providers. Check the provider when names repeat. **GLM-5.3** and
-   **GLM-5.3-Flash** are separate choices. Under **Fallback settings**,
-   enable **Require exact model** to
+   **GLM-5.3-Flash** are separate choices. Under **If the model is unavailable**,
+   select **Stop with an error** to
    stop the task if ZCode cannot confirm your selection.
 5. Save the profile and select it when starting a task.
 
@@ -1091,7 +1091,16 @@ An **ACP** agent is driven over the Agent Client Protocol instead, so it does ge
 
 ## Create and configure a profile
 
-Select an agent, create a profile, then open **Settings > Agents > _Agent_ > _Profile_**. The page shows the resolved command preview and only the settings supported by that agent.
+Select an agent, create a profile, then open **Settings > Agents > _Agent_ > _Profile_**. The page shows only the settings supported by that agent, in this order:
+
+- the profile name;
+- **Model**, with the start model, mode, and the **If the model is unavailable** choice;
+- **Permissions**;
+- **Launch options**. Rows such as MCP servers, environment variables, CLI flags, AI provider, command prefix, and command preview show their current value and open in place. A row you have changed shows that it is unsaved, even while closed.
+
+**Enabled** and **Duplicate** are at the top of the page, and **Delete profile** is in the **...** menu beside them. On phones, **Duplicate** is also in that menu and **Enabled** is a row below the name.
+
+**Duplicate**, on the profile page or in the agent's profile list, opens a dialog where you set the copy's name, start model, and mode. Everything else is copied, including permissions, CLI flags, environment variables, and MCP configuration. From the profile page, unsaved changes go to the copy and the original stays as saved. Workspace MCP server selections are not copied; Kandev asks you to save or discard unsaved ones before it leaves the page.
 
 On **Settings > Agents**, administrators can reorder an agent's profiles using its drag handle with a pointer or touch. For keyboard control, focus the handle, press **Space** to pick up the profile, use the arrow keys to move it, and press **Space** again to save (or **Escape** to cancel). The order is saved for that agent, shared with other open Settings pages, and used in the Settings navigation tree. Creating or duplicating a profile places it first in that agent's Settings list.
 
@@ -1101,8 +1110,7 @@ This order applies only to Settings. Task creation, in-task agents, handoff, and
 | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Name                                   | Label shown in workflow, session, and automation selectors.                                                                                                                                                                                                                                                                                        |
 | Model                                  | Requested through ACP when the agent supports model selection. Leaving it unset uses the agent's default where the form allows that.                                                                                                                                                                                                               |
-| Require exact model                    | Per-profile opt-in. When enabled, Kandev stops before inference unless the executor advertises and accepts the saved model. It disables fallback controls without erasing their saved values.                                                                                                                                                      |
-| Fallback settings                      | Compatible profiles can use an advertised explicit fallback or automatic provider-default continuation. If the saved model is absent and exactly one bracketed variation is advertised, Kandev can use that variation with a warning.                                                                                                              |
+| If the model is unavailable            | **Use the executor default** (the default), **Use another model** that you pick, **Choose automatically**, or **Stop with an error**. Stopping keeps your saved fallback choice for later. If the saved model is absent and exactly one bracketed variation is advertised, Kandev can use that variation with a warning.                           |
 | Mode                                   | Requested through the installed agent's advertised ACP session control before the first prompt. Kandev prefers its mode config option and supports legacy `session/set_mode`. An explicit mode must be confirmed by the agent or startup holds the prompt. Applying a mode does not write Claude settings or redirect its configuration directory. |
 | Configuration options                  | Dynamic ACP values requested with `session/set_config_option`.                                                                                                                                                                                                                                                                                     |
 | CLI flags                              | Enabled entries are tokenized and appended to the ACP launch command.                                                                                                                                                                                                                                                                              |
@@ -1460,12 +1468,12 @@ profile selectors.
 At task launch, the selected executor's ACP catalog is authoritative. Kandev
 sends the requested model only when the executor advertises it. Profiles are
 compatible by default, so an unavailable saved model can use an advertised
-explicit fallback, one unique bracketed variation, or the executor's current
+explicit fallback (**Use another model**), one unique bracketed variation, or the executor's current
 or default model. Kandev records one warning with the requested and effective
-models when it continues with a different model. Automatic fallback allows
+models when it continues with a different model. **Choose automatically** allows
 provider-default continuation and ignores the saved explicit fallback.
 
-Enable **Require exact model** when the profile must keep the saved model. The
+Select **Stop with an error** when the profile must keep the saved model. The
 executor must advertise and accept that model before the first prompt. An empty
 or unsupported catalog, an unavailable model, or a failed apply stops the
 session before inference. Kandev never sends an unadvertised model and never
@@ -1615,7 +1623,7 @@ Wrapping alone does not establish a sandbox policy. The wrapper owns its access 
 
 ## Environment variables and secrets
 
-Create reusable secrets at **Settings > Global Secrets** (`/settings/general/secrets`), then select a secret reference in a profile environment entry. Secret names are 1–100 characters and values are 1–10,000 characters. Editing a secret with a blank value keeps the saved value.
+Create reusable secrets at **Settings > Global Secrets** (`/settings/secrets`), then select a secret reference in a profile environment entry. Secret names are 1–100 characters and values are 1–10,000 characters. Editing a secret with a blank value keeps the saved value.
 
 Kandev has two secret scopes:
 

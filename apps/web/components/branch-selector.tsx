@@ -38,6 +38,9 @@ export type BranchSelectorProps = {
   dropdownLabel?: string;
   touchTarget?: boolean;
   triggerId?: string;
+  onOpenChange?: (open: boolean) => void;
+  allowCustomValue?: boolean;
+  customValueLabel?: (value: string) => string;
 };
 
 export const BranchSelector = memo(function BranchSelector({
@@ -60,6 +63,9 @@ export const BranchSelector = memo(function BranchSelector({
   dropdownLabel = t("task:baseBranch2"),
   touchTarget = false,
   triggerId,
+  onOpenChange,
+  allowCustomValue,
+  customValueLabel,
 }: BranchSelectorProps) {
   const headerAction = onRefresh ? (
     <BranchRefreshButton
@@ -90,6 +96,9 @@ export const BranchSelector = memo(function BranchSelector({
       loading={loading}
       touchTarget={touchTarget}
       triggerId={triggerId}
+      onOpenChange={onOpenChange}
+      allowCustomValue={allowCustomValue}
+      customValueLabel={customValueLabel}
     />
   );
 });

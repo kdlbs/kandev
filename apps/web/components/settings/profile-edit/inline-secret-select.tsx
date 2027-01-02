@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { OrgSecretMetadata } from "../secret-options-status";
 import { orgSecretLabel } from "@/lib/secrets-metadata";
 
@@ -13,11 +14,7 @@ import { createSecret } from "@/lib/api/domains/secrets-api";
 import { useAppStore } from "@/components/state-provider";
 import type { SecretListItem } from "@/lib/types/http-secrets";
 import { useTranslation } from "react-i18next";
-import {
-  SettingsField,
-  SettingsErrorText,
-  SettingsFieldLabel,
-} from "@/components/settings/settings-field";
+import { SettingsField, SettingsFieldLabel } from "@/components/settings/settings-field";
 import { settingsControlClassName } from "@/components/settings/settings-control";
 
 const NONE_VALUE = "__none__";
@@ -33,6 +30,7 @@ type InlineSecretSelectProps = {
   isDirty?: boolean;
   /** Names the select when a surrounding row shows the visible label. */
   ariaLabel?: string;
+  triggerId?: string;
 };
 
 export function InlineSecretSelect({
@@ -43,6 +41,7 @@ export function InlineSecretSelect({
   placeholder,
   isDirty = false,
   ariaLabel,
+  triggerId,
 }: InlineSecretSelectProps) {
   const { t } = useTranslation();
   const [creating, setCreating] = useState(false);
@@ -60,6 +59,7 @@ export function InlineSecretSelect({
       {label && <SettingsFieldLabel>{label}</SettingsFieldLabel>}
       <Select value={secretId ?? NONE_VALUE} onValueChange={handleValueChange}>
         <SelectTrigger
+          id={triggerId}
           className={settingsControlClassName("w-full cursor-pointer")}
           data-settings-dirty={isDirty}
           aria-label={ariaLabel}
@@ -148,7 +148,7 @@ function InlineCreateForm({
           className={settingsControlClassName("text-sm min-h-[60px]")}
         />
       </SettingsField>
-      {error && <SettingsErrorText>{error}</SettingsErrorText>}
+      {error && <SettingsFieldError>{error}</SettingsFieldError>}
       <div className="flex items-center gap-2 justify-end">
         <Button
           variant="outline"

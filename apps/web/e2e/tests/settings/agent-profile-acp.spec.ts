@@ -85,9 +85,12 @@ test.describe("Agent profile — ACP-first", () => {
 
     expect(selectorBox).not.toBeNull();
     expect(popoverBox).not.toBeNull();
-    // Radix may nudge the content by a few pixels to satisfy collision padding;
-    // the regression is the old end alignment, which placed it ~50px inward.
-    expect(Math.abs(popoverBox!.x - selectorBox!.x)).toBeLessThanOrEqual(12);
+    // The content starts at the field, or stops at the viewport edge when it would overflow.
+    const startAligned = Math.min(
+      selectorBox!.x,
+      testPage.viewportSize()!.width - popoverBox!.width,
+    );
+    expect(Math.abs(popoverBox!.x - startAligned)).toBeLessThanOrEqual(12);
   });
 
   test("profile name edits persist across reload", async ({ testPage, apiClient, seedData }) => {
@@ -119,7 +122,7 @@ test.describe("Agent profile — ACP-first", () => {
       const saveButton = testPage.getByRole("button", { name: /^Save( changes)?$/i }).first();
       await expect(saveButton).toBeEnabled({ timeout: 10_000 });
       await saveButton.click();
-      await expect(testPage.getByText(/unsaved changes/i)).toBeHidden({ timeout: 15_000 });
+      await expect(testPage.getByText(/unsaved changes/i)).toHaveCount(0, { timeout: 15_000 });
 
       // Reload and assert the new name persisted — this exercises the
       // round-trip through the new profile DTO shape (model + mode +
@@ -222,7 +225,7 @@ test.describe("Agent profile — ACP-first", () => {
       await dwell(testPage, 500, "negative-assertion", "initial profile resolve must settle");
       const initialResolveCount = resolveRequestCount;
       const siblingTop = await testPage
-        .getByTestId("profile-disclosure-stack")
+        .getByTestId("profile-unavailable-choice")
         .evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
 
       await selector.click();
@@ -251,7 +254,7 @@ test.describe("Agent profile — ACP-first", () => {
       await expect(selector).toHaveAttribute("data-loading", "true");
       await expect(selector.getByTestId("model-config-resolution-loading")).toBeVisible();
       const loadingSiblingTop = await testPage
-        .getByTestId("profile-disclosure-stack")
+        .getByTestId("profile-unavailable-choice")
         .evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
       expect(Math.abs(loadingSiblingTop - siblingTop)).toBeLessThanOrEqual(1);
       const selectedModelRow = testPage.getByTestId("model-config-selected-row");
@@ -303,7 +306,7 @@ test.describe("Agent profile — ACP-first", () => {
       const saveButton = testPage.getByRole("button", { name: /^Save( changes)?$/i }).first();
       await expect(saveButton).toBeEnabled({ timeout: 10_000 });
       await saveButton.click();
-      await expect(testPage.getByText(/unsaved changes/i)).toBeHidden({ timeout: 15_000 });
+      await expect(testPage.getByText(/unsaved changes/i)).toHaveCount(0, { timeout: 15_000 });
 
       await expect
         .poll(

@@ -981,7 +981,6 @@
   "deleteProfileRowDescription": "As tarefas deixam de poder iniciar com ele",
   "environmentSetupLastRunFailed": "Não foi possível iniciar a última configuração",
   "environmentSetupLastRunFailedDescription": "As tarefas continuam a usar os scripts guardados. Um agente pode descobrir o que falta.",
-  "environmentSetupMoreOptionsWithWorkspace": "Mais opções: espaço de trabalho, instruções adicionais",
   "environmentSetupReviewPrepareTitle": "Atualizar o script de preparação?",
   "prepareScriptRowDefault": "Script predefinido. É executado antes de o agente iniciar.",
   "cleanupScriptRowDefault": "Script predefinido. É executado após o fim da sessão.",
@@ -994,5 +993,6 @@
   "spritesTestStepCreate": "Criar sandbox temporário",
   "spritesTestStepCommand": "Executar um comando",
   "spritesTestStepDelete": "Eliminar o sandbox temporário",
-  "spritesTestStepUnknown": "Passo de teste desconhecido"
+  "spritesTestStepUnknown": "Passo de teste desconhecido",
+  "environmentSetupUseBranch": "Usar \"{{branch}}\""
 }

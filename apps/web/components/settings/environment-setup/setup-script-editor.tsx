@@ -2,15 +2,8 @@
 
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
 import { Button } from "@kandev/ui/button";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import type {
   EnvironmentSetupRevision,
@@ -48,34 +41,18 @@ export function SetupScriptEditor({
     [workspace.availableRepositories, content.repositories],
   );
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        showCloseButton={false}
-        className="bottom-0 top-auto left-0 right-0 flex h-[100dvh] max-h-[100dvh] w-full max-w-full translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:max-w-4xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg"
-        data-testid="environment-setup-script-editor"
-      >
-        <DialogHeader className="border-b px-4 py-3 text-left">
-          <DialogTitle>{t("executors:environmentSetupEditorTitle")}</DialogTitle>
-          <DialogDescription>{t("executors:environmentSetupEditorDescription")}</DialogDescription>
-        </DialogHeader>
-        <ScriptEditorBody
-          workspaces={workspace.workspaces}
-          workspaceId={workspace.workspaceId}
-          onWorkspaceChange={workspace.changeWorkspace}
-          sharedScript={content.sharedScript}
-          onSharedScriptChange={content.setSharedScript}
-          addable={addable}
-          onAddRepository={content.addRepository}
-          repositories={content.repositories}
-          onUpdateRepository={content.updateRepository}
-          onRemoveRepository={content.removeRepository}
-          requiredSecrets={content.requiredSecrets}
-          onSecretsChange={content.setRequiredSecrets}
-          error={content.error}
-          initialTarget={initialTarget}
-          missingRepositoryScript={missingRepositoryScript}
-        />
-        <DialogFooter className="border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <SettingsDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next || !content.busy) onOpenChange(next);
+      }}
+      disableClose={content.busy}
+      title={t("executors:environmentSetupEditorTitle")}
+      description={t("executors:environmentSetupEditorDescription")}
+      size="wide"
+      contentTestId="environment-setup-script-editor"
+      footer={
+        <>
           <Button
             type="button"
             variant="outline"
@@ -94,8 +71,26 @@ export function SetupScriptEditor({
           >
             {t("executors:environmentSetupSaveProposal")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <ScriptEditorBody
+        workspaces={workspace.workspaces}
+        workspaceId={workspace.workspaceId}
+        onWorkspaceChange={workspace.changeWorkspace}
+        sharedScript={content.sharedScript}
+        onSharedScriptChange={content.setSharedScript}
+        addable={addable}
+        onAddRepository={content.addRepository}
+        repositories={content.repositories}
+        onUpdateRepository={content.updateRepository}
+        onRemoveRepository={content.removeRepository}
+        requiredSecrets={content.requiredSecrets}
+        onSecretsChange={content.setRequiredSecrets}
+        error={content.error}
+        initialTarget={initialTarget}
+        missingRepositoryScript={missingRepositoryScript}
+      />
+    </SettingsDialog>
   );
 }

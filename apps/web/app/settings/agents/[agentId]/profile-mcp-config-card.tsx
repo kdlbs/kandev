@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, type MutableRefObject } from "react";
+import { useDisclosureSummary } from "@/components/settings/settings-disclosure-row";
 import { useTranslation } from "react-i18next";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import { Alert, AlertDescription, AlertTitle } from "@kandev/ui/alert";
@@ -49,6 +51,16 @@ type ProfileMcpConfigCardProps = {
     error?: string | null;
   }) => void;
   onToastError: (error: unknown) => void;
+  /** Receives the unsaved configuration so a duplicate can include it. */
+  pendingRef?: MutableRefObject<PendingMcpConfig | null>;
+};
+
+/** An unsaved MCP configuration; `error` says why it cannot be used yet. */
+export type PendingMcpConfig = {
+  enabled: boolean;
+  servers: string;
+  meta: Record<string, unknown>;
+  error: string | null;
 };
 
 // i18n-exempt: MCP server config the user copies verbatim, including the example header value.
@@ -411,6 +423,36 @@ export function ProfileMcpConfigCard(props: ProfileMcpConfigCardProps) {
   return <LegacyProfileMcpConfigCard {...props} />;
 }
 
+function usePublishPendingMcp(
+  pendingRef: ProfileMcpConfigCardProps["pendingRef"],
+  supportsMcp: boolean,
+  state: ReturnType<typeof resolveMcpConfigState>,
+  meta: Record<string, unknown>,
+) {
+  useEffect(() => {
+    if (!pendingRef) return;
+    pendingRef.current =
+      supportsMcp && state.isEditableProfile && state.currentDirty
+        ? {
+            enabled: state.currentEnabled,
+            servers: state.currentServers,
+            meta,
+            error: state.currentError,
+          }
+        : null;
+  });
+}
+
+/** The closed MCP row of a draft profile shows whether its config is on. */
+function useDraftSummary(state: ReturnType<typeof resolveMcpConfigState>) {
+  const { t } = useTranslation();
+  let summary: string | undefined;
+  if (state.isDraft) {
+    summary = state.currentEnabled ? t("system:retentionEnabledValue") : t("agents:launchNone");
+  }
+  useDisclosureSummary(summary);
+}
+
 function LegacyProfileMcpConfigCard({
   profileId,
   supportsMcp,
@@ -420,6 +462,7 @@ function LegacyProfileMcpConfigCard({
   draftState,
   onDraftStateChange,
   onToastError,
+  pendingRef,
 }: ProfileMcpConfigCardProps) {
   const { t } = useTranslation();
   const {
@@ -428,6 +471,7 @@ function LegacyProfileMcpConfigCard({
     mcpBaselineEnabled,
     mcpBaselineServers,
     mcpError,
+    mcpMeta,
     mcpConflict,
     setMcpEnabled,
     handleMcpServersChange,
@@ -445,6 +489,8 @@ function LegacyProfileMcpConfigCard({
     mcpError,
   });
   const canManage = useIsAdmin();
+  useDraftSummary(state);
+  usePublishPendingMcp(pendingRef, supportsMcp, state, mcpMeta);
   useSettingsSaveContributor({
     id: `agent-profile-mcp:${profileId}`,
     revision: JSON.stringify({

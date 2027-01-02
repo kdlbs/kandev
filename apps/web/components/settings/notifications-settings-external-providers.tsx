@@ -408,6 +408,7 @@ function AppriseProviderForm({
         data-settings-dirty={nameIsDirty}
       />
       <Textarea
+        id="notification-apprise-url"
         value={urls}
         onChange={(event) => onUrlsChange(event.target.value)}
         onInput={onInput}

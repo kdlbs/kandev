@@ -9,6 +9,7 @@ import {
   installCopilotPluginProbeRoutes,
   requireCopilotPluginFixture,
 } from "../../helpers/copilot-plugin-fixture";
+import { openProfileRow } from "../../helpers/agent-profile-page";
 
 const longName =
   "installed marketplace plugin with a long translated name that should wrap on a phone";
@@ -36,6 +37,7 @@ test("phone users can select, save, reset, and clear Copilot profile plugins", a
     });
     await testPage.goto(`/settings/agents/${fixture.agentName}/profiles/${fixture.profileId}`);
     const selector = testPage.getByTestId("copilot-plugins-selection");
+    await openProfileRow(testPage, "profile-copilot-plugins-row", { touch: true });
     await expect(selector).toBeVisible({ timeout: 15_000 });
     const checkbox = selector.getByRole("checkbox", { name: `Select ${longName}` });
     const row = selector.locator(
@@ -71,6 +73,7 @@ test("phone users can select, save, reset, and clear Copilot profile plugins", a
       .toEqual([COPILOT_RECOVERY_PLUGIN_ID]);
 
     await testPage.reload();
+    await openProfileRow(testPage, "profile-copilot-plugins-row", { touch: true });
     await expect(selector).toBeVisible({ timeout: 15_000 });
     await expect(checkbox).toBeChecked({ timeout: 15_000 });
     await expect(selector.getByTestId("copilot-plugins-start-blocked")).toHaveCount(0);
@@ -135,6 +138,7 @@ test("phone users can probe model capabilities and options with a supported plug
     const capabilityStatus = testPage.getByTestId("profile-capability-status");
     const modelOptionsStatus = testPage.getByTestId("model-config-resolution-error");
 
+    await openProfileRow(testPage, "profile-copilot-plugins-row", { touch: true });
     await expect(pluginSection).toBeVisible({ timeout: 15_000 });
     await expect(spark).toHaveCount(1);
     await expect(spark).toBeChecked();
@@ -217,6 +221,7 @@ test("phone users can remove a saved selection when the runtime is unsupported",
     await testPage.goto(`/settings/agents/${fixture.agentName}/profiles/${fixture.profileId}`);
     const selector = testPage.getByTestId("copilot-plugins-selection");
     const spark = selector.getByRole("checkbox", { name: "Select spark" });
+    await openProfileRow(testPage, "profile-copilot-plugins-row", { touch: true });
     await expect(selector).toBeVisible({ timeout: 15_000 });
     await expect(testPage.getByTestId("copilot-plugins-unsupported")).toBeVisible();
     await expect(testPage.getByTestId("copilot-plugins-unsupported")).toContainText(
@@ -255,6 +260,7 @@ test("phone users can remove a saved selection when the runtime is unsupported",
       .toEqual([]);
 
     await testPage.reload();
+    await openProfileRow(testPage, "profile-copilot-plugins-row", { touch: true });
     await expect(selector).toBeVisible({ timeout: 15_000 });
     await expect(testPage.getByTestId("copilot-plugins-unsupported")).toBeVisible();
     await expect(selector.getByRole("checkbox", { name: "Select plugin" })).toHaveCount(0);
@@ -289,6 +295,7 @@ test("phone users can recover a policy-blocked profile capability probe", async 
     const modelPicker = testPage.getByRole("button", { name: "Profile start model settings" });
     const capabilityStatus = testPage.getByTestId("profile-capability-status");
 
+    await openProfileRow(testPage, "profile-copilot-plugins-row", { touch: true });
     await expect(pluginSection).toBeVisible({ timeout: 15_000 });
     await expect(spark).toHaveCount(1);
     await expect(spark).toBeChecked();
@@ -325,6 +332,7 @@ test("phone users can recover a policy-blocked profile capability probe", async 
 
     recovery.allowRecovery();
     await testPage.reload();
+    await openProfileRow(testPage, "profile-copilot-plugins-row", { touch: true });
     await expect(pluginSection).toBeVisible({ timeout: 15_000 });
     await expect(pluginSection.getByRole("checkbox", { name: "Select spark" })).toHaveCount(0);
     await expect(capabilityStatus).toHaveAttribute("data-status", "ready", { timeout: 20_000 });
@@ -385,6 +393,7 @@ test("phone users see model-option policy recovery after capability discovery su
     const capabilityStatus = testPage.getByTestId("profile-capability-status");
     const modelOptionsStatus = testPage.getByTestId("model-config-resolution-error");
 
+    await openProfileRow(testPage, "profile-copilot-plugins-row", { touch: true });
     await expect(pluginSection).toBeVisible({ timeout: 15_000 });
     await expect(spark).toHaveCount(1);
     await expect(spark).toBeChecked();
@@ -420,6 +429,7 @@ test("phone users see model-option policy recovery after capability discovery su
 
     recovery.allowRecovery();
     await testPage.reload();
+    await openProfileRow(testPage, "profile-copilot-plugins-row", { touch: true });
     await expect(pluginSection).toBeVisible({ timeout: 15_000 });
     await expect(spark).not.toBeChecked();
     await expect(capabilityStatus).toHaveAttribute("data-status", "ready", { timeout: 20_000 });

@@ -227,5 +227,7 @@
   "clearViewAsDefault": "取消 {{name}} 的預設視圖",
   "defaultViewDeleteFailed": "無法刪除已儲存的 Jira 視圖。請重試。",
   "defaultViewSaveFailed": "無法儲存 Jira 預設視圖。請重試。",
-  "setViewAsDefault": "將 {{name}} 設為預設視圖"
+  "setViewAsDefault": "將 {{name}} 設為預設視圖",
+  "watchJqlRequired": "請輸入 JQL 查詢。",
+  "watchSaveFailed": "無法儲存 Jira 監視器。請重試。"
 }

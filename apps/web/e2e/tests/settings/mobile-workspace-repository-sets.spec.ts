@@ -105,7 +105,7 @@ test.describe("Mobile workspace repository sets", () => {
     }
   });
 
-  test("opens the inline editor as a contained full-height drawer", async ({
+  test("opens the inline editor as a contained mobile drawer", async ({
     testPage,
     apiClient,
     seedData,
@@ -138,8 +138,13 @@ test.describe("Mobile workspace repository sets", () => {
     const surface = testPage.getByTestId("repository-set-editor-surface");
     await expect(surface).toBeVisible();
     await waitForFiniteAnimations(surface);
-    await expect(surface).toHaveClass(/h-\[100dvh\]/);
-    await expect.poll(async () => (await surface.boundingBox())?.height).toBeCloseTo(844, 0);
+    await expect(surface).toHaveClass(/max-h-\[100dvh\]/);
+    await expect
+      .poll(async () => {
+        const box = await surface.boundingBox();
+        return box !== null && box.height > 0 && box.height <= 844;
+      })
+      .toBe(true);
     await expect(testPage.getByTestId("repository-set-editor-form")).toHaveClass(
       /min-h-0.*overflow-y-auto/,
     );
@@ -179,8 +184,7 @@ test.describe("Mobile workspace repository sets", () => {
       testPage.getByTestId(`repository-set-base-${seedData.repositoryId}`),
     ).toBeVisible();
     await prCapture.screenshot("mobile-repository-set-editor", {
-      caption:
-        "The mobile repository set editor uses a full-height drawer with a fixed action bar.",
+      caption: "The mobile repository set editor uses a contained drawer with a fixed action bar.",
     });
 
     for (const control of [

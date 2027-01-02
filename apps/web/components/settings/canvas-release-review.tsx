@@ -1,18 +1,11 @@
 "use client";
 
+import { SettingsNativeSelect } from "@/components/settings/settings-native-select";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import {
   approveCanvasRelease,
   listCanvasReleases,
@@ -168,10 +161,9 @@ function CanvasReleaseSelector({
   return (
     <label className="mt-3 grid gap-1">
       <span className="text-muted-foreground">{t("canvases:selectRelease")}</span>
-      <select
+      <SettingsNativeSelect
         aria-label={t("canvases:selectRelease")}
         disabled={disabled}
-        className="min-h-10 rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring sm:min-h-8"
         value={selectedReleaseId ?? ""}
         onChange={(event) => onChange(event.target.value)}
       >
@@ -188,7 +180,7 @@ function CanvasReleaseSelector({
             })}
           </option>
         ))}
-      </select>
+      </SettingsNativeSelect>
     </label>
   );
 }
@@ -208,10 +200,7 @@ function CanvasReleaseReviewBody({
 }) {
   const { t } = useTranslation();
   return (
-    <div
-      data-testid="canvas-release-review-scroll"
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6"
-    >
+    <div className="space-y-4" data-testid="canvas-release-review-scroll">
       {loading && <p role="status">{t("canvases:loadingReleases")}</p>}
       {error && (
         <p role="alert" className="text-sm text-destructive">
@@ -229,7 +218,6 @@ function CanvasReleaseReviewBody({
 }
 
 function CanvasReleaseFooter({
-  isMobile,
   selectedRelease,
   pending,
   canRollback,
@@ -239,7 +227,6 @@ function CanvasReleaseFooter({
   onClose,
   onAction,
 }: {
-  isMobile: boolean;
   selectedRelease: CanvasRelease | null;
   pending: boolean;
   canRollback: boolean;
@@ -251,13 +238,7 @@ function CanvasReleaseFooter({
 }) {
   const { t } = useTranslation();
   return (
-    <DialogFooter
-      className={
-        isMobile
-          ? "shrink-0 grid grid-cols-2 border-t border-border/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-          : "shrink-0 flex-row border-t border-border/70 p-4 sm:p-6"
-      }
-    >
+    <>
       <Button variant="outline" className={canvasActionClassName} onClick={onClose}>
         {t("common:close")}
       </Button>
@@ -290,7 +271,7 @@ function CanvasReleaseFooter({
           {t("canvases:rollbackRelease")}
         </Button>
       )}
-    </DialogFooter>
+    </>
   );
 }
 
@@ -372,7 +353,6 @@ export function CanvasReleaseDialog({
   onChanged?: (canvas: Canvas) => void;
 }) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
   const { releases, loading, busyId, error, releaseAction } = useCanvasReleases(
     canvas,
     open,
@@ -391,37 +371,17 @@ export function CanvasReleaseDialog({
   const canRollback =
     selectedRelease?.validation_status === "valid" &&
     selectedRelease.id !== canvas?.active_release_id;
-  const surfaceClassName = isMobile
-    ? "!left-0 !top-0 !h-dvh !max-h-dvh !w-screen !max-w-none !translate-x-0 !translate-y-0 flex flex-col gap-0 overflow-hidden rounded-none p-0 [padding-top:max(1rem,env(safe-area-inset-top))]"
-    : "flex h-[min(90dvh,48rem)] max-h-[calc(100dvh-2rem)] w-full sm:max-w-[48rem] flex-col gap-0 overflow-hidden p-0";
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        data-testid="canvas-releases-dialog"
-        className={surfaceClassName}
-        showCloseButton={false}
-      >
-        <DialogHeader className="shrink-0 border-b border-border/70 p-4 text-left sm:p-6">
-          <DialogTitle>{t("canvases:releasesAndPermissions")}</DialogTitle>
-          <DialogDescription>{t("canvases:releasesDescription")}</DialogDescription>
-          <CanvasReleaseSelector
-            releases={releases}
-            selectedReleaseId={selectedReleaseId}
-            activeReleaseId={canvas?.active_release_id}
-            disabled={busyId !== null}
-            onChange={setSelectedReleaseId}
-          />
-        </DialogHeader>
-        <CanvasReleaseReviewBody
-          loading={loading}
-          error={error}
-          releases={releases}
-          selectedRelease={selectedRelease}
-          activeReleaseId={canvas?.active_release_id}
-        />
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="wide"
+      title={t("canvases:releasesAndPermissions")}
+      description={t("canvases:releasesDescription")}
+      contentTestId="canvas-releases-dialog"
+      footer={
         <CanvasReleaseFooter
-          isMobile={isMobile}
           selectedRelease={selectedRelease}
           pending={pending}
           canRollback={canRollback}
@@ -433,7 +393,24 @@ export function CanvasReleaseDialog({
             if (selectedRelease) void releaseAction(selectedRelease.id, action);
           }}
         />
-      </DialogContent>
-    </Dialog>
+      }
+    >
+      <div className="space-y-4">
+        <CanvasReleaseSelector
+          releases={releases}
+          selectedReleaseId={selectedReleaseId}
+          activeReleaseId={canvas?.active_release_id}
+          disabled={busyId !== null}
+          onChange={setSelectedReleaseId}
+        />
+        <CanvasReleaseReviewBody
+          loading={loading}
+          error={error}
+          releases={releases}
+          selectedRelease={selectedRelease}
+          activeReleaseId={canvas?.active_release_id}
+        />
+      </div>
+    </SettingsDialog>
   );
 }

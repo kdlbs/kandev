@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 
@@ -72,6 +73,11 @@ type updateProfileMcpConfigRequest struct {
 	Servers    map[string]mcpconfig.ServerDef `json:"servers"`
 	MCPServers map[string]mcpconfig.ServerDef `json:"mcpServers"`
 	Meta       map[string]any                 `json:"meta,omitempty"`
+}
+
+type duplicateProfileRequest struct {
+	Changes   *dto.ProfileUpdateRequest      `json:"changes"`
+	MCPConfig *updateProfileMcpConfigRequest `json:"mcp_config"`
 }
 
 func (h *Handlers) httpGetProfileMcpConfig(c *gin.Context) {
@@ -250,6 +256,9 @@ func writeProfileUpdateError(c *gin.Context, err error) bool {
 
 func isInvalidProfileUpdateError(err error) bool {
 	return errors.Is(err, cliflags.ErrFusionConflict) ||
+		errors.Is(err, controller.ErrAgentMcpUnsupported) ||
+		errors.Is(err, controller.ErrDuplicateProfileChangesDynamic) ||
+		errors.Is(err, controller.ErrInvalidCLIFlags) ||
 		errors.Is(err, controller.ErrInvalidProfileEnvVars) ||
 		errors.Is(err, controller.ErrInvalidCommandPrefix) ||
 		errors.Is(err, controller.ErrInvalidProviderConfig) ||
@@ -271,30 +280,21 @@ func isProfileUpdateConflictError(err error) bool {
 		errors.Is(err, controller.ErrDynamicProfileVersionConflict)
 }
 
-// httpDuplicateProfile copies a profile's full configuration into a new row
-// named "<source> copy" and returns the new profile. No request body: the
-// copy name is derived server-side. The existing agent.profile.created
-// notification lets every open settings surface pick the copy up live.
+// httpDuplicateProfile copies a profile and applies any supplied overrides to
+// the copy before the repository commits it.
 func (h *Handlers) httpDuplicateProfile(c *gin.Context) {
 	profileID := c.Param("id")
 	if profileID == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "profile id is required"})
 		return
 	}
-	resp, err := h.controller.DuplicateProfile(c.Request.Context(), controller.DuplicateProfileRequest{
-		ID: profileID,
-	})
+	req, ok := bindDuplicateProfileRequest(c, profileID)
+	if !ok {
+		return
+	}
+	resp, err := h.controller.DuplicateProfile(c.Request.Context(), req)
 	if err != nil {
-		if errors.Is(err, controller.ErrAgentFeatureDisabled) {
-			c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-			return
-		}
-		if err == controller.ErrAgentProfileNotFound {
-			c.JSON(http.StatusNotFound, gin.H{"error": "agent profile not found"})
-			return
-		}
-		if errors.Is(err, controller.ErrDynamicProfileDuplicationUnsupported) {
-			c.JSON(http.StatusConflict, gin.H{"error": "dynamic profiles cannot be duplicated"})
+		if writeDuplicateProfileError(c, err) {
 			return
 		}
 		h.logger.Error("failed to duplicate profile", zap.Error(err))
@@ -303,6 +303,64 @@ func (h *Handlers) httpDuplicateProfile(c *gin.Context) {
 	}
 	h.broadcastProfileEvent(c.Request.Context(), ws.ActionAgentProfileCreated, resp)
 	c.JSON(http.StatusOK, resp)
+}
+
+func bindDuplicateProfileRequest(c *gin.Context, profileID string) (controller.DuplicateProfileRequest, bool) {
+	var body duplicateProfileRequest
+	if err := c.ShouldBindJSON(&body); err != nil && !errors.Is(err, io.EOF) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		return controller.DuplicateProfileRequest{}, false
+	}
+	request := controller.DuplicateProfileRequest{ID: profileID}
+	if body.Changes != nil {
+		body.Changes.ID = profileID
+		body.Changes.Force = false
+		if err := body.Changes.Validate(); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": profileValidationMessage(err, profileID, "profile id is required")})
+			return controller.DuplicateProfileRequest{}, false
+		}
+		if body.Changes.Name != nil && strings.TrimSpace(*body.Changes.Name) == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "profile name is required"})
+			return controller.DuplicateProfileRequest{}, false
+		}
+		changes := controller.UpdateProfileRequestFromDTO(*body.Changes)
+		request.Changes = &changes
+	}
+	if body.MCPConfig != nil {
+		if body.MCPConfig.Enabled == nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "enabled is required"})
+			return controller.DuplicateProfileRequest{}, false
+		}
+		servers := body.MCPConfig.Servers
+		if len(servers) == 0 && len(body.MCPConfig.MCPServers) > 0 {
+			servers = body.MCPConfig.MCPServers
+		}
+		if servers == nil {
+			servers = map[string]mcpconfig.ServerDef{}
+		}
+		request.MCPConfig = &controller.UpdateAgentProfileMcpConfigRequest{
+			Enabled: *body.MCPConfig.Enabled,
+			Servers: servers,
+			Meta:    body.MCPConfig.Meta,
+		}
+	}
+	return request, true
+}
+
+func writeDuplicateProfileError(c *gin.Context, err error) bool {
+	switch {
+	case errors.Is(err, controller.ErrAgentFeatureDisabled), errors.Is(err, controller.ErrDynamicProfileDuplicationUnsupported):
+		message := err.Error()
+		if errors.Is(err, controller.ErrDynamicProfileDuplicationUnsupported) {
+			message = "dynamic profiles cannot be duplicated"
+		}
+		c.JSON(http.StatusConflict, gin.H{"error": message})
+	case errors.Is(err, controller.ErrAgentNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "agent not found"})
+	default:
+		return writeProfileUpdateError(c, err)
+	}
+	return true
 }
 
 // broadcastProfileEvent fans a profile create/update/delete event out.

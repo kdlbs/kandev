@@ -2,32 +2,39 @@
 
 import { SecretOptionsStatus } from "@/components/settings/secret-options-status";
 
-import { useCallback, useState } from "react";
+import {
+  useCallback,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import type { CursorMcpProfileSelection } from "@/components/settings/cursor-mcp-profile-selection";
 import { useTranslation } from "react-i18next";
+import { IconAlertTriangle } from "@tabler/icons-react";
 import Link from "@/components/routing/app-link";
 import { useParams } from "@/lib/routing/client-router";
-import { IconCopy, IconAlertTriangle } from "@tabler/icons-react";
-import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
+import { Card, CardContent } from "@kandev/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@kandev/ui/alert";
-import { Switch } from "@kandev/ui/switch";
 import { useToast } from "@/components/toast-provider";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
-import { SettingsCard } from "@/components/settings/settings-card";
-import { ProfileFormFields, type ProfileFormData } from "@/components/settings/profile-form-fields";
-import { CursorMcpProfileSelection } from "@/components/settings/cursor-mcp-profile-selection";
-import { profilePermissionValues } from "@/lib/agent-permissions";
+import {
+  ProfileFormFields,
+  type ProfileFormFieldsProps,
+} from "@/components/settings/profile-form-fields";
+import { ProfileLaunchRows } from "@/components/settings/profile-launch-rows";
+import { ProfileEnabledRow, ProfilePageHeader } from "@/components/settings/profile-page-header";
+import { SettingsDisclosureRow } from "@/components/settings/settings-disclosure-row";
+import { useSettingsTargetRegistration } from "@/components/settings/settings-target-provider";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { toAgentProfilePatch } from "@/app/settings/agents/[agentId]/agent-save-helpers";
 import {
   AgentProfileDeleteConflictDialog,
   AgentProfileDisableConflictDialog,
 } from "@/components/settings/agent-profile-delete-dialog";
-import { DeleteProfileCard } from "@/components/settings/agent-profile-delete-card";
-import {
-  ProfileEnvVarsSection,
-  areEnvVarsEqual,
-} from "@/components/settings/profile-edit/profile-env-vars-section";
+import { areEnvVarsEqual } from "@/components/settings/profile-edit/profile-env-vars-section";
 import {
   errorMessage,
   useProfileEditorState,
@@ -40,11 +47,10 @@ import {
   resolveProfileEditorInvalidReason,
   useProfileDuplicateAction,
 } from "@/components/settings/agent-profile-duplicate-action";
-import { CustomCLIFlagsCard } from "@/components/settings/cli-flags-field";
-import { ProfileEnabledHelp } from "@/components/settings/profile-enabled-help";
-import { ProviderSection } from "@/components/settings/profile-edit/provider-section";
-import { settingsActionClassName } from "@/components/settings/settings-control";
 import { providerConfigInvalidReasonKey } from "@/lib/settings/provider-config-validation";
+import type { PendingMcpConfig } from "@/app/settings/agents/[agentId]/profile-mcp-config-card";
+import { ProfileDuplicateDialog } from "@/components/settings/profile-duplicate-dialog";
+import { toProfileFormData } from "@/components/settings/profile-form-data";
 import { useSecrets } from "@/hooks/domains/settings/use-secrets";
 import type {
   Agent,
@@ -57,8 +63,6 @@ import type {
 import type { SecretListItem } from "@/lib/types/http-secrets";
 import type { ProfileConflictReferences } from "@/components/settings/agent-profile-page-state";
 import { useAppStore } from "@/components/state-provider";
-import { AgentLogo } from "@/components/agent-logo";
-import { ProfileMcpConfigCard } from "@/app/settings/agents/[agentId]/profile-mcp-config-card";
 import { CommandPreviewCard } from "@/app/settings/agents/[agentId]/profiles/[profileId]/command-preview-card";
 import { useAgentProfileSettings } from "@/app/settings/agents/[agentId]/profiles/[profileId]/use-agent-profile-settings";
 import { agentProfileDiscoveryTarget } from "@/lib/settings-discovery/dynamic-targets";
@@ -71,239 +75,24 @@ export {
 } from "@/components/settings/profile-edit/profile-env-vars-section";
 export { preserveNewerProfileDraft } from "@/components/settings/agent-profile-page-state";
 
-function toProfileFormData(
-  profile: AgentProfile & { devinSandboxInherited?: boolean },
-  permissionSettings: Record<string, PermissionSetting>,
-): ProfileFormData {
-  const pv = profilePermissionValues(profile, permissionSettings);
-  return {
-    name: profile.name,
-    model: profile.model,
-    fallback_model: profile.fallbackModel ?? "",
-    auto_fallback: profile.autoFallback ?? false,
-    require_exact_model: profile.requireExactModel ?? false,
-    mode: profile.mode ?? "",
-    config_options: profile.configOptions ?? {},
-    auto_approve: pv.auto_approve,
-    allow_indexing: pv.allow_indexing,
-    cli_passthrough: profile.cliPassthrough,
-    cursor_mcp_auth_enabled: profile.cursorMcpAuthEnabled ?? true,
-    cursor_plugins_mcp_enabled: profile.cursorPluginsMcpEnabled ?? true,
-    mcp_selection_mode: profile.mcpSelectionMode ?? "inherit",
-    mcp_selected_servers: profile.mcpSelectedServers ?? [],
-    copilot_selected_plugins: profile.copilotSelectedPlugins ?? [],
-    cli_flags: profile.cliFlags ?? [],
-    env_vars: profile.envVars ?? [],
-    devin_sandbox_inherited: profile.devinSandboxInherited,
-    command_prefix: profile.commandPrefix ?? "",
-    provider_kind: profile.providerKind ?? "",
-  };
-}
-
-type ProfileEditorHeaderProps = {
-  agentName: string;
-  agentDisplayName: string;
-  savedProfileName: string;
-  enabled: boolean;
-  onEnabledChange: (enabled: boolean) => void;
-  onDuplicate: () => void;
-  duplicating: boolean;
-  unavailable?: boolean;
-};
-
-function ProfileEditorHeader({
+function ProfilePreviewRow({
   agentName,
-  agentDisplayName,
-  savedProfileName,
-  enabled,
-  onEnabledChange,
-  onDuplicate,
-  duplicating,
-  unavailable = false,
-}: ProfileEditorHeaderProps) {
-  const { t } = useTranslation();
-  return (
-    <div className="flex flex-col items-stretch justify-between gap-4 md:flex-row md:items-start">
-      <div className="min-w-0">
-        <h2 className="text-2xl font-bold flex min-w-0 items-center gap-2 wrap-break-word">
-          <AgentLogo agentName={agentName} size={28} className="shrink-0" />
-          {agentDisplayName} • {savedProfileName}
-        </h2>
-        <p className="text-sm text-muted-foreground mt-1">
-          {t("agents:agentProfileSettings", { name: agentDisplayName })}
-        </p>
-      </div>
-      <div className="flex w-full flex-wrap items-center justify-between gap-3 md:w-auto md:shrink-0">
-        <Button
-          variant="outline"
-          onClick={onDuplicate}
-          data-testid="duplicate-profile-header"
-          className={settingsActionClassName("shrink-0")}
-          disabled={duplicating || unavailable}
-          aria-busy={duplicating}
-          title={t("agents:duplicateProfileNamed", { name: savedProfileName })}
-        >
-          <IconCopy className="h-4 w-4 mr-2" />
-          {t("agents:duplicate")}
-        </Button>
-        <div className="flex shrink-0 items-center gap-2">
-          <p className="text-sm font-medium">{t("agents:enabled")}</p>
-          <ProfileEnabledHelp />
-          <Switch
-            checked={enabled}
-            onCheckedChange={onEnabledChange}
-            data-testid="profile-enabled-toggle"
-            aria-label={enabled ? t("agents:disableProfile") : t("agents:enableProfile")}
-            disabled={unavailable}
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-type ProfileSettingsCardProps = {
-  agent: Agent;
-  draft: AgentProfile;
-  savedProfile: AgentProfile;
-  isDirty: boolean;
-  onDraftChange: (patch: Partial<AgentProfile>) => void;
-  modelConfig: ModelConfig;
-  permissionSettings: Record<string, PermissionSetting>;
-  passthroughConfig: PassthroughConfig | null;
-  onModelConfigResolutionPendingChange: (pending: boolean) => void;
-};
-
-function ProfileSettingsCard({
-  agent,
   draft,
-  savedProfile,
-  isDirty,
-  onDraftChange,
-  modelConfig,
-  permissionSettings,
-  passthroughConfig,
-  onModelConfigResolutionPendingChange,
-}: ProfileSettingsCardProps) {
-  const { t } = useTranslation();
-  const handleFormChange = (patch: Partial<ProfileFormData>) => {
-    onDraftChange(toAgentProfilePatch(patch));
-  };
-  const supportsCursorMcp =
-    agent.name === "cursor-acp" || agent.tui_config?.mcp_strategy === "cursor";
-
-  return (
-    <SettingsCard
-      isDirty={isDirty}
-      discoveryTargetId={agentProfileDiscoveryTarget(draft.id, "profile-settings")}
-    >
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <span>{t("agents:profileSettings")}</span>
-          {agent.supports_mcp && <Badge variant="secondary">MCP</Badge>}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <ProfileFormFields
-          profile={toProfileFormData(draft, permissionSettings)}
-          baselineProfile={toProfileFormData(savedProfile, permissionSettings)}
-          onChange={handleFormChange}
-          modelConfig={modelConfig}
-          permissionSettings={permissionSettings}
-          passthroughConfig={passthroughConfig}
-          agentName={agent.name}
-          agentId={agent.id}
-          capabilityProfileId={savedProfile?.id}
-          cursorMcpAuthSupported={
-            agent.name === "cursor-acp" || agent.tui_config?.mcp_strategy === "cursor"
-          }
-          onModelConfigResolutionPendingChange={onModelConfigResolutionPendingChange}
-          lockPassthrough={Boolean(agent.tui_config)}
-          hideCustomCLIFlags
-        />
-        {supportsCursorMcp ? (
-          <CursorMcpProfileSelection
-            agentId={agent.id}
-            profileId={draft.id}
-            mode={draft.mcpSelectionMode ?? "inherit"}
-            selectedServerIds={draft.mcpSelectedServers ?? []}
-            savedMode={savedProfile.mcpSelectionMode ?? "inherit"}
-            savedSelectedServerIds={savedProfile.mcpSelectedServers ?? []}
-            onModeChange={(mcpSelectionMode) => onDraftChange({ mcpSelectionMode })}
-            onSelectedServersChange={(mcpSelectedServers) => onDraftChange({ mcpSelectedServers })}
-          />
-        ) : null}
-      </CardContent>
-    </SettingsCard>
-  );
-}
-
-function ProfileEditorBody({
-  agent,
-  draft,
-  savedProfile,
-  isDirty,
-  updateDraft,
-  modelConfig,
-  permissionSettings,
-  passthroughConfig,
   secrets,
-  initialMcpConfig,
-  onToastError,
-  onModelConfigResolutionPendingChange,
 }: {
-  agent: Agent;
+  agentName: string;
   draft: AgentProfile;
-  savedProfile: AgentProfile;
-  isDirty: boolean;
-  updateDraft: (patch: Partial<AgentProfile>) => void;
-  modelConfig: ModelConfig;
-  permissionSettings: Record<string, PermissionSetting>;
-  passthroughConfig: PassthroughConfig | null;
   secrets: SecretListItem[];
-  initialMcpConfig?: AgentProfileMcpConfig | null;
-  onToastError: (error: unknown) => void;
-  onModelConfigResolutionPendingChange: (pending: boolean) => void;
 }) {
+  const { t } = useTranslation();
   return (
-    <>
-      <ProfileSettingsCard
-        agent={agent}
-        draft={draft}
-        savedProfile={savedProfile}
-        isDirty={isDirty}
-        onDraftChange={updateDraft}
-        modelConfig={modelConfig}
-        permissionSettings={permissionSettings}
-        passthroughConfig={passthroughConfig}
-        onModelConfigResolutionPendingChange={onModelConfigResolutionPendingChange}
-      />
-
-      <CustomCLIFlagsCard
-        hideFusionPreset={agent.name === "copilot-acp" && !draft.cliPassthrough}
-        flags={draft.cliFlags ?? []}
-        baselineFlags={savedProfile.cliFlags ?? []}
-        onChange={(next) => updateDraft({ cliFlags: next })}
-        permissionSettings={permissionSettings}
-        discoveryTargetId={agentProfileDiscoveryTarget(draft.id, "cli-flags")}
-      />
-
-      <ProviderSection
-        draft={draft}
-        savedProfile={savedProfile}
-        secrets={secrets}
-        onChange={updateDraft}
-      />
-
-      <ProfileEnvVarsSection
-        envVars={draft.envVars}
-        baselineEnvVars={savedProfile.envVars}
-        onChange={updateDraft}
-        discoveryTargetId={agentProfileDiscoveryTarget(draft.id, "environment-variables")}
-      />
-
+    <SettingsDisclosureRow
+      label={t("agents:commandPreview")}
+      discoveryTargetId={agentProfileDiscoveryTarget(draft.id, "command-preview")}
+      testId="profile-command-preview-row"
+    >
       <CommandPreviewCard
-        agentName={agent.name}
+        agentName={agentName}
         model={draft.model}
         permissionSettings={{ allow_indexing: draft.allowIndexing }}
         cliPassthrough={draft.cliPassthrough}
@@ -312,20 +101,156 @@ function ProfileEditorBody({
         copilotSelectedPlugins={draft.copilotSelectedPlugins}
         envVars={draft.envVars}
         secrets={secrets}
-        discoveryTargetId={agentProfileDiscoveryTarget(draft.id, "command-preview")}
       />
-
-      <ProfileMcpConfigCard
-        profileId={draft.id}
-        workspaceId={agent.workspace_id}
-        supportsMcp={agent.supports_mcp}
-        cliPassthrough={draft.cliPassthrough}
-        mcpInjection={passthroughConfig?.mcp_injection}
-        initialConfig={initialMcpConfig}
-        onToastError={onToastError}
-      />
-    </>
+    </SettingsDisclosureRow>
   );
+}
+
+type CursorMcpProps = ComponentProps<typeof CursorMcpProfileSelection>;
+
+function cursorMcpSelection(
+  agentId: string,
+  draft: AgentProfile,
+  savedProfile: AgentProfile,
+  updateDraft: (patch: Partial<AgentProfile>) => void,
+): CursorMcpProps {
+  return {
+    agentId,
+    profileId: draft.id,
+    mode: draft.mcpSelectionMode ?? "inherit",
+    selectedServerIds: draft.mcpSelectedServers ?? [],
+    savedMode: savedProfile.mcpSelectionMode ?? "inherit",
+    savedSelectedServerIds: savedProfile.mcpSelectedServers ?? [],
+    onModeChange: (mcpSelectionMode: CursorMcpProps["mode"]) => updateDraft({ mcpSelectionMode }),
+    onSelectedServersChange: (mcpSelectedServers: string[]) => updateDraft({ mcpSelectedServers }),
+  };
+}
+
+function ProfileEditorBody({
+  agent,
+  draft,
+  savedProfile,
+  updateDraft,
+  modelConfig,
+  permissionSettings,
+  passthroughConfig,
+  secrets,
+  initialMcpConfig,
+  pendingMcpRef,
+  onToastError,
+  onModelConfigResolutionPendingChange,
+  enabledRow,
+  fallback,
+  providerReveal,
+  providerInvalid,
+}: {
+  agent: Agent;
+  draft: AgentProfile;
+  savedProfile: AgentProfile;
+  updateDraft: (patch: Partial<AgentProfile>) => void;
+  modelConfig: ModelConfig;
+  permissionSettings: Record<string, PermissionSetting>;
+  passthroughConfig: PassthroughConfig | null;
+  secrets: SecretListItem[];
+  initialMcpConfig?: AgentProfileMcpConfig | null;
+  pendingMcpRef: RefObject<PendingMcpConfig | null>;
+  onToastError: (error: unknown) => void;
+  onModelConfigResolutionPendingChange: (pending: boolean) => void;
+  enabledRow?: ReactNode;
+  fallback: Pick<ProfileFormFieldsProps, "onFallbackMissingChange" | "showFallbackError">;
+  providerReveal: number;
+  providerInvalid: boolean;
+}) {
+  const supportsCursorMcp =
+    agent.name === "cursor-acp" || agent.tui_config?.mcp_strategy === "cursor";
+  const registerSettings = useSettingsTargetRegistration(
+    agentProfileDiscoveryTarget(draft.id, "profile-settings"),
+  );
+  return (
+    <div ref={registerSettings} data-testid="profile-settings">
+      <ProfileFormFields
+        profile={toProfileFormData(draft, permissionSettings)}
+        baselineProfile={toProfileFormData(savedProfile, permissionSettings)}
+        onChange={(patch) => updateDraft(toAgentProfilePatch(patch))}
+        modelConfig={modelConfig}
+        permissionSettings={permissionSettings}
+        passthroughConfig={passthroughConfig}
+        agentName={agent.name}
+        agentId={agent.id}
+        capabilityProfileId={savedProfile.id}
+        cursorMcpAuthSupported={supportsCursorMcp}
+        onModelConfigResolutionPendingChange={onModelConfigResolutionPendingChange}
+        lockPassthrough={Boolean(agent.tui_config)}
+        hideCustomCLIFlags
+        nameExtra={enabledRow}
+        {...fallback}
+        launchRows={
+          <ProfileLaunchRows
+            mcp={{
+              profileId: draft.id,
+              workspaceId: agent.workspace_id,
+              supportsMcp: agent.supports_mcp,
+              cliPassthrough: draft.cliPassthrough,
+              mcpInjection: passthroughConfig?.mcp_injection,
+              initialConfig: initialMcpConfig,
+              pendingRef: pendingMcpRef,
+              onToastError,
+            }}
+            cursorMcp={
+              supportsCursorMcp
+                ? cursorMcpSelection(agent.id, draft, savedProfile, updateDraft)
+                : undefined
+            }
+            flags={{
+              hideFusionPreset: agent.name === "copilot-acp" && !draft.cliPassthrough,
+              flags: draft.cliFlags ?? [],
+              baselineFlags: savedProfile.cliFlags ?? [],
+              onChange: (next) => updateDraft({ cliFlags: next }),
+              permissionSettings,
+              discoveryTargetId: agentProfileDiscoveryTarget(draft.id, "cli-flags"),
+            }}
+            provider={{ draft, savedProfile, secrets, onChange: updateDraft }}
+            envVars={{
+              envVars: draft.envVars,
+              baselineEnvVars: savedProfile.envVars,
+              onChange: updateDraft,
+              discoveryTargetId: agentProfileDiscoveryTarget(draft.id, "environment-variables"),
+            }}
+            providerReveal={providerReveal}
+            providerInvalid={providerInvalid}
+          />
+        }
+        previewRow={<ProfilePreviewRow agentName={agent.name} draft={draft} secrets={secrets} />}
+      />
+    </div>
+  );
+}
+
+function profileInvalidFields({
+  name,
+  fallbackMissing,
+  providerInvalidKey,
+  t,
+}: {
+  name: string;
+  fallbackMissing: boolean;
+  providerInvalidKey: string | undefined;
+  t: (key: string) => string;
+}) {
+  const fields = [];
+  if (!name.trim()) {
+    fields.push({ elementId: "profile-name-input", message: t("agents:profileNameRequired") });
+  }
+  if (fallbackMissing) {
+    fields.push({
+      elementId: "profile-fallback-model",
+      message: t("agents:unavailableModelRequired"),
+    });
+  }
+  if (providerInvalidKey === "agents:providerBaseUrlInvalid") {
+    fields.push({ elementId: "profile-provider-base-url", message: t(providerInvalidKey) });
+  }
+  return fields;
 }
 
 // eslint-disable-next-line max-lines-per-function
@@ -346,7 +271,9 @@ function ProfileEditor({
 }) {
   const { t } = useTranslation();
   const { toast } = useToast();
+  const { isMobile } = useResponsiveBreakpoint();
   const [modelConfigResolutionPending, setModelConfigResolutionPending] = useState(false);
+  const pendingMcpRef = useRef<PendingMcpConfig | null>(null);
   const nativeCodexAvailable = useAppStore((state) => state.features?.codexAppServer ?? false);
   const nativeCodexUnavailable = agent.name === "codex-app-server" && !nativeCodexAvailable;
   const {
@@ -402,6 +329,15 @@ function ProfileEditor({
     model: draft.model,
     cliPassthrough: draft.cliPassthrough,
   });
+  const [fallbackMissing, setFallbackMissing] = useState(false);
+  const [saveAttempted, setSaveAttempted] = useState(false);
+  const [providerReveal, setProviderReveal] = useState(0);
+  const invalidFields = profileInvalidFields({
+    name: draft.name,
+    fallbackMissing,
+    providerInvalidKey,
+    t,
+  });
   useSettingsSaveContributor({
     id: `agent-profile:${draft.id}`,
     revision: JSON.stringify(draft),
@@ -411,7 +347,13 @@ function ProfileEditor({
       Boolean(draft.name.trim()) &&
       !modelConfigResolutionPending &&
       !hasExternalConflict &&
-      !providerInvalidKey,
+      !providerInvalidKey &&
+      !fallbackMissing,
+    invalidFields,
+    onInvalid: () => {
+      setSaveAttempted(true);
+      if (providerInvalidKey) setProviderReveal((token) => token + 1);
+    },
     invalidReason: resolveProfileEditorInvalidReason(
       {
         nativeCodexUnavailable,
@@ -430,15 +372,16 @@ function ProfileEditor({
     onDeleted: handleProfileDeleted,
     toast,
   });
-  const { handleDuplicate: handleDuplicateProfile, duplicating } = useProfileDuplicateAction({
+  const { openDuplicate, dialog, duplicating } = useProfileDuplicateAction({
     agent,
     draft,
-    modelConfigResolutionPending,
-    translate: t,
+    savedProfile,
+    isDirty,
+    pendingMcpRef,
   });
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {nativeCodexUnavailable && (
         <Alert data-testid="native-codex-profile-unavailable">
           <IconAlertTriangle className="h-4 w-4" />
@@ -464,15 +407,18 @@ function ProfileEditor({
           </AlertDescription>
         </Alert>
       ) : null}
-      <ProfileEditorHeader
+      <ProfilePageHeader
         agentName={agent.name}
-        agentDisplayName={profile.agentDisplayName ?? ""}
-        savedProfileName={savedProfile.name}
+        profile={savedProfile}
         enabled={draft.enabled ?? true}
         onEnabledChange={(next) => updateDraft({ enabled: next })}
-        onDuplicate={() => void handleDuplicateProfile()}
+        onDuplicate={openDuplicate}
         duplicating={duplicating}
-        unavailable={nativeCodexUnavailable}
+        disabled={nativeCodexUnavailable}
+        deleteOpen={deleteState.showDeleteConfirm}
+        onDelete={deleteState.requestDelete}
+        onDeleteOpenChange={deleteState.setShowDeleteConfirm}
+        onDeleteConfirm={() => void deleteState.handleDeleteProfile()}
       />
 
       <SecretOptionsStatus loading={secretsLoading} failed={secretsFailed} />
@@ -481,13 +427,13 @@ function ProfileEditor({
           agent={agent}
           draft={draft}
           savedProfile={savedProfile}
-          isDirty={isDirty}
           updateDraft={updateDraft}
           modelConfig={modelConfig}
           permissionSettings={permissionSettings}
           passthroughConfig={passthroughConfig}
           secrets={secrets}
           initialMcpConfig={initialMcpConfig}
+          pendingMcpRef={pendingMcpRef}
           onToastError={(error) => {
             if (isHandledApiError(error)) return;
             toast({
@@ -497,16 +443,25 @@ function ProfileEditor({
             });
           }}
           onModelConfigResolutionPendingChange={setModelConfigResolutionPending}
+          enabledRow={
+            isMobile ? (
+              <ProfileEnabledRow
+                enabled={draft.enabled ?? true}
+                onEnabledChange={(next) => updateDraft({ enabled: next })}
+                disabled={nativeCodexUnavailable}
+              />
+            ) : undefined
+          }
+          fallback={{
+            onFallbackMissingChange: setFallbackMissing,
+            showFallbackError: saveAttempted,
+          }}
+          providerReveal={providerReveal}
+          providerInvalid={Boolean(providerInvalidKey)}
         />
       </fieldset>
 
-      <DeleteProfileCard
-        profile={savedProfile}
-        onDelete={deleteState.requestDelete}
-        open={deleteState.showDeleteConfirm}
-        onOpenChange={deleteState.setShowDeleteConfirm}
-        onConfirm={() => void deleteState.handleDeleteProfile()}
-      />
+      {dialog && <ProfileDuplicateDialog {...dialog} key={dialog.session} />}
       <AgentProfileDisableConflictDialog
         agents={profileConflict.utilityAgents}
         dynamicProfiles={profileConflict.dynamicProfiles}

@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import type { RetentionSettings, RetentionStatus } from "@/lib/types/system";
 import { StateProvider } from "@/components/state-provider";
+import { SETTINGS_TARGET_REQUEST_EVENT } from "@/lib/settings-discovery/target";
+import { SYSTEM_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/system";
 
 const fetchRetentionStatusMock = vi.fn();
 const saveRetentionSettingsMock = vi.fn();
@@ -10,6 +12,7 @@ let saveContributor: SettingsSaveContributor | null = null;
 let currentRole: "admin" | "member" | undefined = "admin";
 const ENABLED_TOGGLE_TEST_ID = "retention-enabled";
 const BATCH_LIMIT_TEST_ID = "retention-batch-limit";
+const WINDOW_DAYS_TEST_ID = "retention-routine-runs-window-days";
 const EXPECTED_SAVE_CONTRIBUTOR_ERROR = "expected save contributor";
 
 vi.mock("@/lib/api/domains/system-api", () => ({
@@ -124,7 +127,7 @@ describe("RetentionSettingsCard", () => {
   it("loads settings and renders the swept-table fields from the fetched status", async () => {
     renderCard();
 
-    const windowDays = await screen.findByTestId("retention-routine-runs-window-days");
+    const windowDays = await screen.findByTestId(WINDOW_DAYS_TEST_ID);
     expect(windowDays).toHaveProperty("value", "30");
     expect(screen.getByTestId("retention-runs-warn-rows")).toHaveProperty("value", "25000");
     expect(screen.getByTestId("retention-run-events-warn-rows")).toHaveProperty("value", "250000");
@@ -135,7 +138,7 @@ describe("RetentionSettingsCard", () => {
     currentRole = "member";
     renderCard();
 
-    const windowDays = await screen.findByTestId("retention-routine-runs-window-days");
+    const windowDays = await screen.findByTestId(WINDOW_DAYS_TEST_ID);
     expect(windowDays).toHaveProperty("disabled", true);
     expect(screen.getByTestId(ENABLED_TOGGLE_TEST_ID)).toHaveProperty("disabled", true);
     expect(screen.getByText("Only an admin can change retention settings.")).toBeTruthy();
@@ -154,7 +157,7 @@ describe("RetentionSettingsCard", () => {
     });
 
     expect(saveContributor?.isDirty).toBe(true);
-    await screen.findByTestId("retention-save-error");
+    expect(screen.queryByTestId("retention-save-error")).toBeNull();
   });
 
   it("opens Advanced settings and annotates an invalid field before saving", async () => {
@@ -208,6 +211,42 @@ describe("RetentionSettingsCard", () => {
     );
     expect(screen.getByText(/Stale: last measurement failed/)).toBeTruthy();
     expect(screen.getByTestId("retention-skip-count").textContent).toContain("2");
+  });
+});
+
+describe("RetentionSettingsCard invalid fields", () => {
+  it("publishes invalid field refs in page order and requests the retention tab", async () => {
+    renderCard();
+    await screen.findByTestId(ENABLED_TOGGLE_TEST_ID);
+    fireEvent.click(screen.getByTestId("retention-advanced-settings").querySelector("summary")!);
+
+    fireEvent.change(screen.getByTestId(WINDOW_DAYS_TEST_ID), {
+      target: { value: "0" },
+    });
+    fireEvent.change(screen.getByTestId("retention-sweep-interval"), {
+      target: { value: "0" },
+    });
+
+    await waitFor(() => {
+      expect(saveContributor?.invalidFields).toEqual([
+        {
+          elementId: WINDOW_DAYS_TEST_ID,
+          message: "Enter a value within the allowed range.",
+        },
+        {
+          elementId: "retention-sweep-interval",
+          message: "Enter a value within the allowed range.",
+        },
+      ]);
+    });
+
+    const requestTarget = vi.fn();
+    window.addEventListener(SETTINGS_TARGET_REQUEST_EVENT, requestTarget);
+    saveContributor?.onInvalid?.();
+    window.removeEventListener(SETTINGS_TARGET_REQUEST_EVENT, requestTarget);
+    expect(requestTarget).toHaveBeenCalledWith(
+      expect.objectContaining({ detail: { targetId: SYSTEM_SETTINGS_TARGETS.retention } }),
+    );
   });
 });
 

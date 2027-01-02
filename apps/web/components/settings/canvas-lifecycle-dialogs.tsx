@@ -2,16 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SettingsOperationError } from "@/components/settings/settings-error";
 import { Button } from "@kandev/ui/button";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import {
   enableCanvasWorkspaceData,
   confirmCanvasPromotion,
@@ -288,20 +281,43 @@ export function CanvasPromotionDialog({
     useCanvasPromotion(canvas, open, onOpenChange, onCompleted);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-testid="canvas-promotion-dialog" className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{t("canvases:promoteCanvas")}</DialogTitle>
-          <DialogDescription>
-            {t("canvases:promoteCanvasDescription", { title: canvas?.title ?? "" })}
-          </DialogDescription>
-        </DialogHeader>
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("canvases:promoteCanvas")}
+      description={t("canvases:promoteCanvasDescription", { title: canvas?.title ?? "" })}
+      contentTestId="canvas-promotion-dialog"
+      error={error ? <SettingsOperationError title={error} /> : undefined}
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            className={canvasActionClassName}
+            onClick={() => onOpenChange(false)}
+          >
+            {t("common:cancel")}
+          </Button>
+          <Button
+            type="button"
+            className={canvasActionClassName}
+            disabled={
+              !preview ||
+              !preview.active_release_id ||
+              !preview.permission_digest ||
+              preview.grant_generation === undefined ||
+              unsupportedPermissions ||
+              confirming
+            }
+            onClick={() => void confirm()}
+          >
+            {confirming ? t("canvases:promotingCanvas") : t("canvases:confirmPromotion")}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
         {loading && <p role="status">{t("canvases:loadingPermissions")}</p>}
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
         {preview && (
           <div className="space-y-3 text-sm">
             <p>{t("canvases:promotionScopeChange")}</p>
@@ -320,31 +336,8 @@ export function CanvasPromotionDialog({
             )}
           </div>
         )}
-        <DialogFooter>
-          <Button
-            variant="outline"
-            className={canvasActionClassName}
-            onClick={() => onOpenChange(false)}
-          >
-            {t("common:cancel")}
-          </Button>
-          <Button
-            className={canvasActionClassName}
-            disabled={
-              !preview ||
-              !preview.active_release_id ||
-              !preview.permission_digest ||
-              preview.grant_generation === undefined ||
-              unsupportedPermissions ||
-              confirming
-            }
-            onClick={() => void confirm()}
-          >
-            {confirming ? t("canvases:promotingCanvas") : t("canvases:confirmPromotion")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </SettingsDialog>
   );
 }
 
@@ -427,10 +420,7 @@ function WorkspaceDataReviewDetails({
   t: (key: string) => string;
 }) {
   return (
-    <div
-      className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 sm:p-6"
-      data-testid="canvas-workspace-data-review-scroll"
-    >
+    <div className="space-y-3" data-testid="canvas-workspace-data-review-scroll">
       {loading && <p role="status">{t("canvases:loadingPermissions")}</p>}
       {error && (
         <p role="alert" className="text-sm text-destructive">
@@ -476,14 +466,12 @@ function WorkspaceDataReviewDetails({
 }
 
 function WorkspaceDataReviewFooter({
-  isMobile,
   disabled,
   confirming,
   onCancel,
   onConfirm,
   t,
 }: {
-  isMobile: boolean;
   disabled: boolean;
   confirming: boolean;
   onCancel: () => void;
@@ -491,24 +479,14 @@ function WorkspaceDataReviewFooter({
   t: (key: string) => string;
 }) {
   return (
-    <DialogFooter
-      className={
-        isMobile
-          ? "shrink-0 grid grid-cols-2 border-t border-border/70 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-          : "shrink-0 flex-row border-t border-border/70 p-4 sm:p-6"
-      }
-    >
+    <>
       <Button variant="outline" className={canvasActionClassName} onClick={onCancel}>
         {t("common:cancel")}
       </Button>
-      <Button
-        className={`${canvasActionClassName}${isMobile ? " min-h-12" : ""}`}
-        disabled={disabled}
-        onClick={onConfirm}
-      >
+      <Button className={canvasActionClassName} disabled={disabled} onClick={onConfirm}>
         {confirming ? t("canvases:enablingWorkspaceData") : t("canvases:enableWorkspaceData")}
       </Button>
-    </DialogFooter>
+    </>
   );
 }
 
@@ -524,30 +502,17 @@ export function CanvasWorkspaceDataDialog({
   onCompleted?: (canvas: Canvas) => void;
 }) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
   const { preview, loading, confirming, error, confirm, unsupportedPermissions } =
     useCanvasWorkspaceDataReview(canvas, open, onOpenChange, onCompleted);
-  const surfaceClassName = isMobile
-    ? "!left-0 !top-0 !h-dvh !max-h-dvh !w-screen !max-w-none !translate-x-0 !translate-y-0 flex flex-col gap-0 overflow-hidden rounded-none p-0 [padding-top:max(1rem,env(safe-area-inset-top))]"
-    : "flex max-h-[min(90dvh,48rem)] w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-lg";
-
-  // The footer uses a labeled Cancel action instead of an icon-only close button.
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        data-testid="canvas-workspace-data-dialog"
-        className={surfaceClassName}
-        showCloseButton={false}
-      >
-        <DialogHeader className="shrink-0 border-b border-border/70 p-4 text-left sm:p-6">
-          <DialogTitle>{t("canvases:enableWorkspaceData")}</DialogTitle>
-          <DialogDescription>
-            {t("canvases:workspaceDataReviewDescription", { title: canvas?.title ?? "" })}
-          </DialogDescription>
-        </DialogHeader>
-        <WorkspaceDataReviewDetails preview={preview} loading={loading} error={error} t={t} />
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("canvases:enableWorkspaceData")}
+      description={t("canvases:workspaceDataReviewDescription", { title: canvas?.title ?? "" })}
+      contentTestId="canvas-workspace-data-dialog"
+      footer={
         <WorkspaceDataReviewFooter
-          isMobile={isMobile}
           disabled={
             !preview ||
             !preview.active_release_id ||
@@ -561,7 +526,9 @@ export function CanvasWorkspaceDataDialog({
           onConfirm={() => void confirm()}
           t={t}
         />
-      </DialogContent>
-    </Dialog>
+      }
+    >
+      <WorkspaceDataReviewDetails preview={preview} loading={loading} error={error} t={t} />
+    </SettingsDialog>
   );
 }

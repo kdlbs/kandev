@@ -4,15 +4,12 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
-import { Label } from "@kandev/ui/label";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SettingsField } from "@/components/settings/settings-field";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
+  settingsActionClassName,
+  settingsControlClassName,
+} from "@/components/settings/settings-control";
 import type { Org } from "@/lib/types/org";
 
 type OrgAdminDialogProps = {
@@ -45,47 +42,24 @@ export function OrgAdminDialog({ org, busy, onClose, onCreate }: OrgAdminDialogP
   const ready = email.trim() !== "" && password.length >= 8;
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("orgs:adminTitle", { name: org.name })}</DialogTitle>
-          <DialogDescription>{t("orgs:adminDescription")}</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3">
-          <div className="space-y-1">
-            <Label htmlFor="org-admin-name">{t("orgs:adminName")}</Label>
-            <Input
-              id="org-admin-name"
-              value={displayName}
-              onChange={(event) => setDisplayName(event.target.value)}
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="org-admin-email">{t("orgs:adminEmail")}</Label>
-            <Input
-              id="org-admin-email"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="org-admin-password">{t("orgs:adminPassword")}</Label>
-            <Input
-              id="org-admin-password"
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-            <p className="text-muted-foreground text-xs">{t("orgs:adminPasswordHint")}</p>
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" className="cursor-pointer" onClick={onClose}>
+    <SettingsDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t("orgs:adminTitle", { name: org.name })}
+      description={t("orgs:adminDescription")}
+      footer={
+        <>
+          <Button
+            variant="outline"
+            className={settingsActionClassName("cursor-pointer")}
+            onClick={onClose}
+          >
             {t("common:cancel")}
           </Button>
           <Button
-            className="cursor-pointer"
+            className={settingsActionClassName("cursor-pointer")}
             disabled={!ready || busy}
             onClick={() =>
               onCreate(org, { email: email.trim(), password, display_name: displayName.trim() })
@@ -93,8 +67,41 @@ export function OrgAdminDialog({ org, busy, onClose, onCreate }: OrgAdminDialogP
           >
             {t("orgs:adminCreate")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <SettingsField label={t("orgs:adminName")} labelProps={{ htmlFor: "org-admin-name" }}>
+          <Input
+            id="org-admin-name"
+            value={displayName}
+            onChange={(event) => setDisplayName(event.target.value)}
+            className={settingsControlClassName("w-full")}
+          />
+        </SettingsField>
+        <SettingsField label={t("orgs:adminEmail")} labelProps={{ htmlFor: "org-admin-email" }}>
+          <Input
+            id="org-admin-email"
+            type="email"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            className={settingsControlClassName("w-full")}
+          />
+        </SettingsField>
+        <SettingsField
+          label={t("orgs:adminPassword")}
+          labelProps={{ htmlFor: "org-admin-password" }}
+          helper={t("orgs:adminPasswordHint")}
+        >
+          <Input
+            id="org-admin-password"
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            className={settingsControlClassName("w-full")}
+          />
+        </SettingsField>
+      </div>
+    </SettingsDialog>
   );
 }

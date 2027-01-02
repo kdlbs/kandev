@@ -6,6 +6,7 @@ import { Button } from "@kandev/ui/button";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { WatcherSettingsCard } from "@/components/integrations/watcher-settings-card";
 import { useToast } from "@/components/toast-provider";
+import { useWatchStaleError } from "@/components/integrations/watch-stale-error";
 import { useSentryIssueWatches } from "@/hooks/domains/sentry/use-sentry-issue-watches";
 import { useSentryInstances } from "@/hooks/domains/sentry/use-sentry-availability";
 import { useWatcherEnabledDrafts } from "@/components/integrations/use-watcher-enabled-drafts";
@@ -32,26 +33,16 @@ function useToastedActions({ create, update, remove, trigger, reset }: RawAction
 
   const wrappedCreate = useCallback(
     async (req: Parameters<typeof create>[0]) => {
-      try {
-        await create(req);
-        toast({ description: t("sentry:watcherCreated"), variant: "success" });
-      } catch (err) {
-        toast({ description: t("sentry:createFailed", { error: String(err) }), variant: "error" });
-        throw err;
-      }
+      await create(req);
+      toast({ description: t("sentry:watcherCreated"), variant: "success" });
     },
     [create, toast, t],
   );
 
   const wrappedUpdate = useCallback(
     async (id: string, workspaceId: string, req: Parameters<typeof update>[2]) => {
-      try {
-        await update(id, workspaceId, req);
-        toast({ description: t("sentry:watcherUpdated"), variant: "success" });
-      } catch (err) {
-        toast({ description: t("sentry:updateFailed", { error: String(err) }), variant: "error" });
-        throw err;
-      }
+      await update(id, workspaceId, req);
+      toast({ description: t("sentry:watcherUpdated"), variant: "success" });
     },
     [update, toast, t],
   );
@@ -117,6 +108,7 @@ function useToastedActions({ create, update, remove, trigger, reset }: RawAction
 
 export function SentryIssueWatchersSection({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation();
+  const staleError = useWatchStaleError("sentry");
   const { items, loading, create, update, remove, trigger, previewReset, reset } =
     useSentryIssueWatches(workspaceId);
   const { instances } = useSentryInstances(workspaceId);
@@ -169,6 +161,7 @@ export function SentryIssueWatchersSection({ workspaceId }: { workspaceId: strin
 
   return (
     <SettingsSection
+      framed={false}
       icon={<IconBellRinging className="h-5 w-5" />}
       title={t("sentry:sentryWatchers")}
       description={t("sentry:sentryWatchersDescription")}
@@ -202,6 +195,7 @@ export function SentryIssueWatchersSection({ workspaceId }: { workspaceId: strin
         watch={editing}
         onCreate={actions.create}
         onUpdate={actions.update}
+        onStaleError={staleError}
       />
       {resetCtrl.resetting && (
         <ResetWatchDialog

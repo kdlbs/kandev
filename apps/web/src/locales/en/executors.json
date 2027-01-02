@@ -981,7 +981,6 @@
   "deleteProfileRowDescription": "Tasks can no longer start with it",
   "environmentSetupLastRunFailed": "The last setup could not start",
   "environmentSetupLastRunFailedDescription": "Tasks still use the saved scripts. An agent can find what is missing.",
-  "environmentSetupMoreOptionsWithWorkspace": "More options: workspace, extra instructions",
   "environmentSetupReviewPrepareTitle": "Update the prepare script?",
   "prepareScriptRowDefault": "Default script. Runs before the agent starts.",
   "cleanupScriptRowDefault": "Default script. Runs after the session ends.",
@@ -994,5 +993,6 @@
   "spritesTestStepCreate": "Create a temporary sandbox",
   "spritesTestStepCommand": "Run a command",
   "spritesTestStepDelete": "Delete the temporary sandbox",
-  "spritesTestStepUnknown": "Unknown test step"
+  "spritesTestStepUnknown": "Unknown test step",
+  "environmentSetupUseBranch": "Use \"{{branch}}\""
 }

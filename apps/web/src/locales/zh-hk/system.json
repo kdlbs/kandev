@@ -1013,7 +1013,6 @@
   "executorPolicyLoading": "正在載入執行器策略…",
   "executorPolicyAdminOnly": "請以實例管理員身份登入以編輯此策略。",
   "executorPolicyLoadFailed": "無法載入執行器策略。",
-  "executorPolicyDisableType": "停用 {{type}}",
   "executorPolicyDeployment": "已由部署設定停用",
   "executorPolicyProviderDependency": "所有外掛程式執行器均已停用",
   "executorPolicyDependency": "本地執行已停用，因此不可用",
@@ -1532,5 +1531,8 @@
   "installationAuthDisableTitle": "停用身份驗證和用戶？",
   "installationAuthDisableDescription": "重啓後，任何能存取此安裝的人都可以無需登入進行存取。帳戶所有權將保留。",
   "installationAuthEnableAction": "啓用",
-  "installationAuthDisableAction": "停用"
+  "installationAuthDisableAction": "停用",
+  "executorPolicyAllowType": "允許 {{type}}",
+  "executorPolicyTypes": "執行器類型",
+  "featureToggleRestartNeeded": "需要重新啟動"
 }

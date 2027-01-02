@@ -1,15 +1,8 @@
 import { Trans, useTranslation } from "react-i18next";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { IconTerminal2 } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { useProfileModelCapabilities } from "@/hooks/domains/settings/use-profile-model-capabilities";
 import { modelConfigOptions } from "@/components/settings/profile-model-config";
 import type { CommandEntry, ModeEntry, ModelConfig, ModelEntry } from "@/lib/types/http";
@@ -75,34 +68,32 @@ const EXAMPLE_COMMAND = "/init";
 
 export function CommandsButton({ commands }: { commands: CommandEntry[] }) {
   const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
   if (commands.length === 0) return null;
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-7 max-w-full cursor-pointer whitespace-normal max-md:min-h-[44px] [@media(pointer:coarse)]:min-h-[44px]"
-          data-testid="profile-commands-button"
-        >
-          <IconTerminal2 className="mr-2 h-4 w-4" />
-          {t("agents:availableCommandsCount", { count: commands.length })}
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{t("agents:availableSlashCommands")}</DialogTitle>
-          <DialogDescription>
-            <Trans
-              i18nKey="agents:availableSlashCommandsHelp"
-              values={{ example: EXAMPLE_COMMAND }}
-            >
-              <code />
-            </Trans>
-          </DialogDescription>
-        </DialogHeader>
-        <div className="max-h-[60vh] overflow-y-auto space-y-2">
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="max-w-full cursor-pointer whitespace-normal max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+        data-testid="profile-commands-button"
+        onClick={() => setOpen(true)}
+      >
+        <IconTerminal2 className="mr-2 h-4 w-4" />
+        {t("agents:availableCommandsCount", { count: commands.length })}
+      </Button>
+      <SettingsDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={t("agents:availableSlashCommands")}
+        description={
+          <Trans i18nKey="agents:availableSlashCommandsHelp" values={{ example: EXAMPLE_COMMAND }}>
+            <code />
+          </Trans>
+        }
+      >
+        <div className="space-y-2">
           {commands.map((command) => (
             <div key={command.name} className="rounded-md border p-3">
               <code className="text-sm font-semibold">/{command.name}</code>
@@ -112,8 +103,8 @@ export function CommandsButton({ commands }: { commands: CommandEntry[] }) {
             </div>
           ))}
         </div>
-      </DialogContent>
-    </Dialog>
+      </SettingsDialog>
+    </>
   );
 }
 

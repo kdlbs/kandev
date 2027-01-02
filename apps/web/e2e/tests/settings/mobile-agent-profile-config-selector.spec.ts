@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures/test-base";
 import { dwell, injectLatency } from "../../helpers/causal-waits";
+import { openProfileRow } from "../../helpers/agent-profile-page";
 
 test.describe("Mobile agent profile config selector", () => {
   test("changes a dynamic profile config option", async ({ testPage, apiClient, backend }) => {
@@ -138,26 +139,24 @@ test.describe("Mobile agent profile config selector", () => {
       await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
 
       const prefixInput = testPage.getByTestId("command-prefix-input");
-      const advancedTrigger = testPage.getByTestId("profile-advanced-options-trigger");
-      await expect(advancedTrigger).toBeVisible({ timeout: 15_000 });
-      await expect(prefixInput).toBeHidden();
-      await advancedTrigger.tap();
+      await expect(prefixInput).toBeHidden({ timeout: 15_000 });
+      await openProfileRow(testPage, "profile-command-prefix-row", { touch: true });
       await expect(prefixInput).toBeVisible({ timeout: 15_000 });
       await prefixInput.fill("greywall --");
 
       const saveButton = testPage.getByRole("button", { name: /^Save( changes)?$/i }).first();
       await expect(saveButton).toBeEnabled({ timeout: 10_000 });
       await saveButton.click();
-      await expect(testPage.getByText(/unsaved changes/i)).toBeHidden({ timeout: 15_000 });
+      await expect(testPage.getByText(/unsaved changes/i)).toHaveCount(0, { timeout: 15_000 });
 
       // Reload — the saved prefix must still be there.
       await testPage.reload();
       const prefixInputAfterReload = testPage.getByTestId("command-prefix-input");
-      await expect(testPage.getByTestId("profile-advanced-options-trigger")).toBeVisible({
+      await expect(testPage.getByTestId("profile-command-prefix-row")).toBeVisible({
         timeout: 15_000,
       });
       await expect(prefixInputAfterReload).toBeHidden();
-      await testPage.getByTestId("profile-advanced-options-trigger").tap();
+      await openProfileRow(testPage, "profile-command-prefix-row", { touch: true });
       await expect(prefixInputAfterReload).toHaveValue("greywall --", {
         timeout: 15_000,
       });
@@ -173,14 +172,14 @@ test.describe("Mobile agent profile config selector", () => {
         .first();
       await expect(saveButtonAfterClear).toBeEnabled({ timeout: 10_000 });
       await saveButtonAfterClear.click();
-      await expect(testPage.getByText(/unsaved changes/i)).toBeHidden({ timeout: 15_000 });
+      await expect(testPage.getByText(/unsaved changes/i)).toHaveCount(0, { timeout: 15_000 });
 
       await testPage.reload();
       const prefixInputAfterClear = testPage.getByTestId("command-prefix-input");
-      await expect(testPage.getByTestId("profile-advanced-options-trigger")).toBeVisible({
+      await expect(testPage.getByTestId("profile-command-prefix-row")).toBeVisible({
         timeout: 15_000,
       });
-      await testPage.getByTestId("profile-advanced-options-trigger").tap();
+      await openProfileRow(testPage, "profile-command-prefix-row", { touch: true });
       await expect(prefixInputAfterClear).toHaveValue("", {
         timeout: 15_000,
       });

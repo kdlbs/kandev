@@ -24,7 +24,6 @@ import type {
   Executor,
   ExecutorProfile,
 } from "@/lib/types/http";
-import type { AvailableAgent } from "@/lib/types/http-agents";
 import type { AgentProfileOption } from "@/lib/state/slices";
 import { useAvailableAgents } from "@/hooks/domains/settings/use-available-agents";
 import { useFeature } from "@/hooks/domains/features/use-feature";
@@ -38,6 +37,7 @@ import {
   executorProviderRetentionText,
 } from "@/lib/executor-provider-display";
 import { AgentLogo } from "@/components/agent-logo";
+import { advertisedModelIDs } from "@/lib/advertised-model-ids";
 import { getCapabilityWarning } from "@/lib/capability-warning";
 import { normalizeRecoveryEstimate } from "@/lib/session-recovery-summary";
 import { recoveryEstimateOutputText, recoveryWorkspaceLifetimeText } from "@/lib/recovery-display";
@@ -193,13 +193,6 @@ export function useBranchOptions(branchOptionsRaw: Branch[]) {
       };
     });
   }, [branchOptionsRaw]);
-}
-
-// advertisedModelIDs returns the currently advertised model IDs for an agent
-// from the host-utility probe cache (empty when the probe has not landed).
-function advertisedModelIDs(availableAgents: AvailableAgent[], agentName: string): string[] {
-  const agent = availableAgents.find((a) => a.name === agentName);
-  return agent?.model_config?.available_models?.map((m) => m.id) ?? [];
 }
 
 /** Drops the lock from the closed selector when the dialog already states the sign-in. */

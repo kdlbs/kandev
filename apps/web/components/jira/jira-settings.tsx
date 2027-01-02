@@ -509,6 +509,7 @@ export function JiraConnectionSection({ workspaceId }: { workspaceId: string }) 
 
   return (
     <SettingsSection
+      framed={false}
       discoveryTargetId={INTEGRATION_SETTINGS_TARGETS.jira}
       icon={<IconTicket className="h-5 w-5" />}
       title={t("jira:jiraIntegration")}

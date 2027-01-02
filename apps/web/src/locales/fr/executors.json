@@ -994,7 +994,6 @@
   "deleteProfileRowDescription": "Les tâches ne pourront plus démarrer avec ce profil",
   "environmentSetupLastRunFailed": "La dernière configuration n’a pas pu démarrer",
   "environmentSetupLastRunFailedDescription": "Les tâches utilisent toujours les scripts enregistrés. Un agent peut trouver ce qui manque.",
-  "environmentSetupMoreOptionsWithWorkspace": "Plus d’options : espace de travail, instructions supplémentaires",
   "environmentSetupReviewPrepareTitle": "Mettre à jour le script de préparation ?",
   "prepareScriptRowDefault": "Script par défaut. S’exécute avant le démarrage de l’agent.",
   "cleanupScriptRowDefault": "Script par défaut. S’exécute après la fin de la session.",
@@ -1007,5 +1006,6 @@
   "spritesTestStepCreate": "Créer un sandbox temporaire",
   "spritesTestStepCommand": "Exécuter une commande",
   "spritesTestStepDelete": "Supprimer le sandbox temporaire",
-  "spritesTestStepUnknown": "Étape de test inconnue"
+  "spritesTestStepUnknown": "Étape de test inconnue",
+  "environmentSetupUseBranch": "Utiliser « {{branch}} »"
 }

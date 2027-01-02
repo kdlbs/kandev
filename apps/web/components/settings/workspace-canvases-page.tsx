@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -11,16 +12,7 @@ import {
   IconShare3,
   IconTrash,
 } from "@tabler/icons-react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@kandev/ui/alert-dialog";
+import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
 import { Button } from "@kandev/ui/button";
 import Link from "@/components/routing/app-link";
 import { useAppStore } from "@/components/state-provider";
@@ -38,7 +30,7 @@ import {
 import { canvasErrorMessage } from "@/lib/api/domains/canvas-error-copy";
 import { useCanvasLifecycleRevision } from "@/lib/canvas-lifecycle";
 import { CanvasTaskCreateLauncher } from "@/components/canvas/canvas-task-create-launcher";
-import { SettingsErrorText, SettingsPageHeader } from "./settings-typography";
+import { SettingsPageHeader } from "./settings-typography";
 import { CanvasReleaseDialog } from "./canvas-lifecycle-dialogs";
 import { CanvasShareDialog } from "./canvas-share-dialog";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
@@ -135,7 +127,8 @@ function useWorkspaceCanvasState(workspaceId: string) {
       setCanvases((current) => current.filter((canvas) => canvas.id !== target.id));
       setRemoveTarget(null);
     } catch (reason: unknown) {
-      setError(canvasErrorMessage(reason, t, "canvases:actionFailed"));
+      // The confirmation stays open and shows this message.
+      throw new Error(canvasErrorMessage(reason, t, "canvases:actionFailed"));
     } finally {
       setBusyId(null);
     }
@@ -210,7 +203,7 @@ export function WorkspaceCanvasesPage({ workspaceId }: { workspaceId: string }) 
           </div>
         }
       />
-      {error && <SettingsErrorText>{error}</SettingsErrorText>}
+      {error && <SettingsFieldError>{error}</SettingsFieldError>}
       {loading && <p role="status">{t("canvases:loadingCanvases")}</p>}
       {!loading && canvases.length === 0 && (
         <div className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
@@ -326,31 +319,17 @@ function CanvasRemoveDialog({
 }) {
   const { t } = useTranslation();
   return (
-    <AlertDialog open={target !== null} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t("canvases:removeCanvas")}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {t("canvases:removeCanvasDescription", { title: target?.title ?? "" })}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel className={canvasActionClassName}>
-            {t("common:cancel")}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            className={canvasActionClassName}
-            disabled={busy}
-            onClick={(event) => {
-              event.preventDefault();
-              void onConfirm();
-            }}
-          >
-            {t("canvases:removeCanvas")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <SettingsConfirmDialog
+      open={target !== null}
+      onOpenChange={onOpenChange}
+      title={t("canvases:removeCanvas")}
+      description={t("canvases:removeCanvasDescription", { title: target?.title ?? "" })}
+      destructive
+      pending={busy}
+      contentTestId="canvas-remove-dialog"
+      confirmLabel={t("canvases:removeCanvas")}
+      onConfirm={onConfirm}
+    />
   );
 }
 

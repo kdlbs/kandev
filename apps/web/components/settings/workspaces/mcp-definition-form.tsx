@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@kandev/ui/textarea";
 import { IconArrowLeft, IconDeviceFloppy } from "@tabler/icons-react";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { MCPArgumentsField } from "./mcp-arguments-field";
 import { MCPSecretFields, MCPValueFields } from "./mcp-config-fields";
 import {
@@ -145,31 +146,52 @@ function toPayload(draft: FormDraft): MCPDefinitionInput {
   };
 }
 
-function validateDraft(draft: FormDraft, t: (key: string) => string): string | null {
-  if (!draft.runtimeName.trim() || !draft.displayName.trim()) {
-    return t("settings:mcpDefinitionNameRequired");
+type ValidationField = { elementId: string; message: string };
+
+function mcpInputInvalidFields(draft: FormDraft, message: string): ValidationField[] {
+  const values = draft.mode === "remote" ? draft.headers : draft.environment;
+  const fields: ValidationField[] = [];
+  values.forEach((row, index) => {
+    if (!validMCPInputNames([row.name])) {
+      fields.push({ elementId: `mcp-input-name-${index}`, message });
+    }
+  });
+  draft.secretBindings.forEach((binding, index) => {
+    if (!validMCPInputNames([binding.input_name])) {
+      fields.push({ elementId: `mcp-secret-name-${index}`, message });
+    }
+    if (!binding.secret_id) {
+      fields.push({ elementId: `mcp-secret-reference-${index}`, message });
+    }
+  });
+  return fields;
+}
+
+function validateDraft(draft: FormDraft, t: (key: string) => string): ValidationField[] {
+  const fields: ValidationField[] = [];
+  if (!draft.runtimeName.trim()) {
+    fields.push({ elementId: "mcp-runtime-name", message: t("settings:mcpRuntimeNameRequired") });
+  }
+  if (!draft.displayName.trim()) {
+    fields.push({ elementId: "mcp-display-name", message: t("settings:mcpDisplayNameRequired") });
   }
   if (draft.mode === "remote" && !/^https?:\/\/[^\s]+$/i.test(draft.url.trim())) {
-    return t("settings:mcpRemoteUrlRequired");
+    fields.push({ elementId: "mcp-url", message: t("settings:mcpRemoteUrlRequired") });
   }
-  if (
-    draft.mode === "managed_package" &&
-    (!draft.packageName.trim() || !draft.packageVersion.trim())
-  ) {
-    return t("settings:mcpPackageVersionRequired");
+  if (draft.mode === "managed_package") {
+    const packageMessage = t("settings:mcpPackageVersionRequired");
+    if (!draft.packageName.trim()) {
+      fields.push({ elementId: "mcp-package-name", message: packageMessage });
+    }
+    if (!draft.packageVersion.trim()) {
+      fields.push({ elementId: "mcp-package-version", message: packageMessage });
+    }
   }
   if (draft.mode === "existing_executable" && !draft.command.trim()) {
-    return t("settings:mcpCommandRequired");
+    fields.push({ elementId: "mcp-command", message: t("settings:mcpCommandRequired") });
   }
-  const values = draft.mode === "remote" ? draft.headers : draft.environment;
-  if (
-    !validMCPInputNames(values.map((row) => row.name)) ||
-    !validMCPInputNames(draft.secretBindings.map((binding) => binding.input_name)) ||
-    draft.secretBindings.some((binding) => !binding.secret_id)
-  ) {
-    return t("settings:mcpInputsInvalid");
-  }
-  return null;
+  fields.push(...mcpInputInvalidFields(draft, t("settings:mcpInputsInvalid")));
+  return fields;
 }
 
 function transportForMode(mode: MCPExecutionMode, current: MCPTransport): MCPTransport {
@@ -185,6 +207,7 @@ function FormField({
   onChange,
   placeholder,
   description,
+  error,
 }: {
   id: string;
   label: string;
@@ -192,7 +215,9 @@ function FormField({
   onChange: (value: string) => void;
   placeholder?: string;
   description?: string;
+  error?: string;
 }) {
+  const errorId = `${id}-error`;
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
@@ -200,19 +225,26 @@ function FormField({
         id={id}
         value={value}
         placeholder={placeholder}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
         onChange={(event) => onChange(event.target.value)}
       />
+      {error && <SettingsFieldError id={errorId}>{error}</SettingsFieldError>}
       {description && <p className="text-xs text-muted-foreground">{description}</p>}
     </div>
   );
 }
 
+type FieldErrors = Record<string, string | undefined>;
+
 function ModeFields({
   draft,
   setDraft,
+  errors,
 }: {
   draft: FormDraft;
   setDraft: (next: Partial<FormDraft>) => void;
+  errors: FieldErrors;
 }) {
   const { t } = useTranslation();
   if (draft.mode === "remote") {
@@ -241,6 +273,7 @@ function ModeFields({
           value={draft.url}
           onChange={(url) => setDraft({ url })}
           description={t("settings:mcpRemoteUrlHelp")}
+          error={errors["mcp-url"]}
         />
       </>
     );
@@ -254,6 +287,7 @@ function ModeFields({
           value={draft.packageName}
           onChange={(packageName) => setDraft({ packageName })}
           placeholder={MCP_RUNTIME_NAME_PLACEHOLDER}
+          error={errors["mcp-package-name"]}
         />
         <FormField
           id="mcp-package-version"
@@ -262,6 +296,7 @@ function ModeFields({
           onChange={(packageVersion) => setDraft({ packageVersion })}
           placeholder="1.2.3"
           description={t("settings:mcpPackageVersionHelp")}
+          error={errors["mcp-package-version"]}
         />
       </div>
     );
@@ -275,6 +310,7 @@ function ModeFields({
         onChange={(command) => setDraft({ command })}
         placeholder="node"
         description={t("settings:mcpExecutableHelp")}
+        error={errors["mcp-command"]}
       />
       <MCPArgumentsField values={draft.args} onChange={(args) => setDraft({ args })} />
     </>
@@ -322,6 +358,7 @@ function MCPDefinitionFormBody({
   draft,
   setDraft,
   error,
+  errors,
   readOnly,
 }: {
   readOnly: boolean;
@@ -329,6 +366,7 @@ function MCPDefinitionFormBody({
   draft: FormDraft;
   setDraft: (next: Partial<FormDraft>) => void;
   error: string | null;
+  errors: FieldErrors;
 }) {
   const { t } = useTranslation();
   const setMode = (mode: MCPExecutionMode) =>
@@ -345,12 +383,14 @@ function MCPDefinitionFormBody({
           value={draft.runtimeName}
           onChange={(runtimeName) => setDraft({ runtimeName })}
           description={t("settings:mcpRuntimeNameHelp")}
+          error={errors["mcp-runtime-name"]}
         />
         <FormField
           id="mcp-display-name"
           label={t("settings:mcpDisplayName")}
           value={draft.displayName}
           onChange={(displayName) => setDraft({ displayName })}
+          error={errors["mcp-display-name"]}
         />
       </div>
       <div className="space-y-2">
@@ -378,7 +418,7 @@ function MCPDefinitionFormBody({
         </Select>
         <p className="text-xs text-muted-foreground">{t(`settings:mcpModeHelp_${draft.mode}`)}</p>
       </div>
-      <ModeFields draft={draft} setDraft={setDraft} />
+      <ModeFields draft={draft} setDraft={setDraft} errors={errors} />
       <MCPValueFields
         title={t(draft.mode === "remote" ? "settings:mcpHeaders" : "settings:mcpEnvironment")}
         values={draft.mode === "remote" ? draft.headers : draft.environment}
@@ -413,7 +453,12 @@ export function MCPDefinitionForm({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const isDirty = JSON.stringify(draft) !== JSON.stringify(initial);
-  const validationError = validateDraft(draft, t);
+  const validationFields = validateDraft(draft, t);
+  const validationError = validationFields[0]?.message ?? null;
+  // An untouched form shows no errors yet.
+  const fieldErrors = Object.fromEntries(
+    (isDirty ? validationFields : []).map((field) => [field.elementId, field.message]),
+  );
   const setDraft = (next: Partial<FormDraft>) =>
     setDraftState((current) => ({ ...current, ...next }));
 
@@ -442,11 +487,12 @@ export function MCPDefinitionForm({
   };
 
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: `workspace-mcp-definition:${workspaceId}:${server?.id ?? "new"}`,
     revision: JSON.stringify(draft),
     isDirty,
-    canSave: !readOnly && !validationError && !saving,
-    invalidReason: validationError ?? undefined,
+    canSave: !readOnly && validationFields.length === 0 && !saving,
+    invalidFields: readOnly ? undefined : validationFields,
     save,
     discard: () => {
       setDraftState(initial);
@@ -472,6 +518,7 @@ export function MCPDefinitionForm({
         draft={draft}
         setDraft={setDraft}
         error={error}
+        errors={fieldErrors}
       />
     </section>
   );

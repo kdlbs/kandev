@@ -17,7 +17,7 @@ import {
   CommandItem,
   CommandList,
 } from "@kandev/ui/command";
-import { AgentLogo } from "@/components/agent-logo";
+import { AgentProfileOptionLabel } from "@/components/settings/agent-profile-picker";
 import { MobilePickerSheet } from "@/components/task/mobile/mobile-picker-sheet";
 import type {
   WorkflowProfileSessionEndPolicy,
@@ -257,7 +257,9 @@ function AgentProfileGroup({
         return (
           <CommandItem
             key={profile.id}
-            value={profile.id + " " + profile.label}
+            value={[profile.id, profile.label, profile.agent_name, profile.model]
+              .filter(Boolean)
+              .join(" ")}
             disabled={readOnly}
             aria-selected={selected}
             data-checked={selected}
@@ -265,8 +267,11 @@ function AgentProfileGroup({
             onSelect={() => onSelect(profile.id)}
             className={CHOICE_CLASS}
           >
-            <AgentLogo agentName={profile.agent_name} className="shrink-0" />
-            <ChoiceText title={profile.label} />
+            <AgentProfileOptionLabel
+              profile={profile}
+              label={profile.label || profile.id}
+              iconTestId={`${step.id}-profile-icon-${profile.id}`}
+            />
           </CommandItem>
         );
       })}

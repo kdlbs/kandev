@@ -7,15 +7,6 @@ import { runWithNavigationBlockerBypassed } from "@/lib/routing/navigation-guard
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent } from "@kandev/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
-import { Separator } from "@kandev/ui/separator";
 import { IconTrash } from "@tabler/icons-react";
 import { KubernetesConnectionCard } from "@/components/settings/kubernetes-connection-card";
 import { KubernetesDiagnosticsCard } from "@/components/settings/kubernetes-diagnostics-card";
@@ -35,7 +26,7 @@ import {
   serializeKubernetesExecutorConfig,
   type KubernetesExecutorForm,
 } from "@/components/settings/kubernetes-config";
-import { kubernetesExecutorInvalidReason } from "@/components/settings/kubernetes-validation";
+import { kubernetesExecutorInvalidFields } from "@/components/settings/kubernetes-validation";
 import {
   useKubernetesAdminAccess,
   useKubernetesDiagnostics,
@@ -46,6 +37,8 @@ import {
 import { getExecutorIcon, getExecutorLabel } from "@/lib/executor-icons";
 import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
 import { SettingsRedirect } from "@/src/settings-route-helpers";
+import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
+import { SettingsPageHeader } from "@/components/settings/settings-typography";
 
 const EXECUTORS_ROUTE = "/settings/executors";
 const KubernetesIcon = getExecutorIcon("k8s");
@@ -122,7 +115,7 @@ function KubernetesExecutorView({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const config = serializeKubernetesExecutorConfig(form);
   const revision = serializeSettingsRevision({ name: form.name.trim(), config });
-  const invalidReason = kubernetesExecutorInvalidReason(form, canManage, t);
+  const { invalidFields, invalidReason } = kubernetesExecutorEditValidation(form, canManage, t);
 
   const save = useCallback(async () => {
     setError(null);
@@ -146,11 +139,13 @@ function KubernetesExecutorView({
   }, [baseline, diagnostics]);
 
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: `kubernetes-executor:${executor.id}`,
     revision,
     isDirty: canManage && isKubernetesExecutorDirty(form, baseline),
-    canSave: !invalidReason,
+    canSave: !invalidReason && invalidFields.length === 0,
     invalidReason,
+    invalidFields,
     save,
     discard,
   });
@@ -173,7 +168,7 @@ function KubernetesExecutorView({
   };
 
   return (
-    <div className="min-w-0 space-y-8 overflow-x-clip">
+    <div className="min-w-0 space-y-6 overflow-x-clip">
       <KubernetesExecutorHeader
         name={executor.name}
         canManage={canManage}
@@ -205,6 +200,17 @@ function KubernetesExecutorView({
   );
 }
 
+function kubernetesExecutorEditValidation(
+  form: KubernetesExecutorForm,
+  canManage: boolean,
+  t: (key: string) => string,
+) {
+  return {
+    invalidFields: kubernetesExecutorInvalidFields(form, canManage, t),
+    invalidReason: canManage ? undefined : t("executors:kubernetesAdminSaveOnly"),
+  };
+}
+
 function KubernetesActionError({ error }: { error: unknown }) {
   const { t } = useTranslation();
   if (!error) return null;
@@ -231,26 +237,24 @@ function KubernetesExecutorHeader({
   const { t } = useTranslation();
   const router = useRouter();
   return (
-    <>
-      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        <div className="min-w-0">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <KubernetesIcon className="h-5 w-5 text-muted-foreground" />
-            <h2 className="min-w-0 break-words text-2xl font-bold">{name}</h2>
-            <Badge variant="outline" className="text-[10px]">
-              {getExecutorLabel("k8s")}
-            </Badge>
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {t("executors:kubernetesExecutorPageDescription")}
-          </p>
-        </div>
+    <SettingsPageHeader
+      title={
+        <span className="flex min-w-0 flex-wrap items-center gap-2">
+          <KubernetesIcon className="h-5 w-5 text-muted-foreground" />
+          <span className="min-w-0 break-words">{name}</span>
+          <Badge variant="outline" className="text-[10px]">
+            {getExecutorLabel("k8s")}
+          </Badge>
+        </span>
+      }
+      description={t("executors:kubernetesExecutorPageDescription")}
+      actions={
         <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row">
           <Button
             variant="destructive"
             onClick={onDelete}
             disabled={!canManage}
-            className={settingsActionClassName("cursor-pointer text-sm md:text-xs")}
+            className={settingsActionClassName("cursor-pointer")}
           >
             <IconTrash className="mr-1.5 h-4 w-4" />
             {t("executors:deleteExecutor")}
@@ -258,14 +262,13 @@ function KubernetesExecutorHeader({
           <Button
             variant="outline"
             onClick={() => router.push(EXECUTORS_ROUTE)}
-            className={settingsActionClassName("cursor-pointer text-sm md:text-xs")}
+            className={settingsActionClassName("cursor-pointer")}
           >
             {t("executors:backToExecutors")}
           </Button>
         </div>
-      </div>
-      <Separator />
-    </>
+      }
+    />
   );
 }
 
@@ -282,32 +285,15 @@ function DeleteExecutorDialog({
 }) {
   const { t } = useTranslation();
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("executors:deleteExecutor")}</DialogTitle>
-          <DialogDescription>
-            {t("executors:kubernetesDeleteExecutorDescription")}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            className={settingsActionClassName("cursor-pointer")}
-          >
-            {t("common:cancel")}
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={onDelete}
-            disabled={deleting}
-            className={settingsActionClassName("cursor-pointer")}
-          >
-            {deleting ? t("executors:deleting") : t("executors:delete")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <SettingsConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("executors:deleteExecutor")}
+      description={t("executors:kubernetesDeleteExecutorDescription")}
+      confirmLabel={deleting ? t("executors:deleting") : t("executors:delete")}
+      destructive
+      pending={deleting}
+      onConfirm={onDelete}
+    />
   );
 }

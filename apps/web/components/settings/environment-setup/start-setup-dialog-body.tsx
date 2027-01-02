@@ -53,12 +53,9 @@ export function StartSetupDialogBody({
   model: ActionsState;
 }) {
   const { t } = useTranslation();
-  const agentOptions = useSetupAgentOptions(options);
+  const { profiles: agentProfiles, selectorOptions: agentOptions } = useSetupAgentOptions(options);
   return (
-    <div
-      className="min-h-0 space-y-5 overflow-y-auto px-5 py-5"
-      data-testid="environment-setup-dialog-scroll-area"
-    >
+    <div className="min-h-0 space-y-5">
       {activeRun && (
         <ActiveSetupRunNotice
           activeRun={activeRun}
@@ -70,7 +67,16 @@ export function StartSetupDialogBody({
         />
       )}
       <div className="space-y-5">
+        <WorkspaceSelectField
+          workspaces={workspaces}
+          value={workspace.workspaceId}
+          onChange={(next) => {
+            model.setConfirmReplace(false);
+            workspace.changeWorkspace(next);
+          }}
+        />
         <RepositoriesField
+          workspaceId={workspace.workspaceId}
           repositories={workspace.repositories}
           loading={workspace.repositoriesLoading}
           selected={workspace.selectedRepos}
@@ -78,7 +84,8 @@ export function StartSetupDialogBody({
           onBranchChange={workspace.setBranch}
         />
         <SetupAgentField
-          options={agentOptions}
+          profiles={agentProfiles}
+          disabled={agentOptions.length === 0}
           value={agents.setupAgentId}
           onChange={agents.setSetupAgentId}
           credentialState={credentials.states[agents.setupAgentId]}
@@ -103,33 +110,19 @@ export function StartSetupDialogBody({
         </div>
       )}
       <SetupMoreOptions
-        workspaces={workspaces}
-        workspace={workspace}
         instructions={agents.instructions}
         onInstructionsChange={agents.setInstructions}
-        model={model}
       />
-      {model.error && (
-        <div role="alert" className="rounded-md bg-destructive/10 p-2 text-xs text-destructive">
-          {model.error}
-        </div>
-      )}
     </div>
   );
 }
 
 function SetupMoreOptions({
-  workspaces,
-  workspace,
   instructions,
   onInstructionsChange,
-  model,
 }: {
-  workspaces: SetupWorkspaceOption[];
-  workspace: WorkspaceState;
   instructions: string;
   onInstructionsChange: AgentsState["setInstructions"];
-  model: ActionsState;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -149,26 +142,10 @@ function SetupMoreOptions({
           className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")}
           aria-hidden="true"
         />
-        <span className="truncate">
-          {t(
-            workspaces.length > 1
-              ? "executors:environmentSetupMoreOptionsWithWorkspace"
-              : "executors:environmentSetupMoreOptions",
-          )}
-        </span>
+        <span className="truncate">{t("executors:environmentSetupMoreOptions")}</span>
       </button>
       {open && (
         <div className="space-y-4 pt-2">
-          {workspaces.length > 1 && (
-            <WorkspaceSelectField
-              workspaces={workspaces}
-              value={workspace.workspaceId}
-              onChange={(next) => {
-                model.setConfirmReplace(false);
-                workspace.changeWorkspace(next);
-              }}
-            />
-          )}
           <ExtraInstructionsField value={instructions} onChange={onInstructionsChange} />
         </div>
       )}

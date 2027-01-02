@@ -138,8 +138,8 @@ export async function createSharedViaUI(
   await expect(page.getByRole("radio", { name: "Personal", exact: true })).toBeChecked();
   await clickOrTap(page.getByRole("radio", { name: "Shared", exact: true }), mobile);
   await confirmCollaboratorPolicy(page, mobile);
-  const save = page.getByRole("button", { name: "Save changes" });
-  await expect(save).toBeEnabled();
+  const dialog = page.getByRole("dialog");
+  const save = dialog.getByRole("button", { name: "Add secret", exact: true });
   const created = waitForHttp(page, "POST", /\/api\/v1\/secrets$/);
   await clickOrTap(save, mobile);
   await created;
@@ -251,7 +251,7 @@ function registerSharedSecretTests(mobile: boolean) {
       await expect(usage).toHaveAttribute("data-slot", "drawer-content");
       await expect(usage.getByText("No uses yet")).toBeVisible();
       await expect(usage.getByTestId("secret-usage-list")).toHaveCSS("overflow-y", "auto");
-      const back = usage.getByRole("button", { name: "Back", exact: true });
+      const back = usage.getByRole("button", { name: "Close", exact: true });
       await expect
         .poll(async () => (await back.boundingBox())?.height ?? 0)
         .toBeGreaterThanOrEqual(44);

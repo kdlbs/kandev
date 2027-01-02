@@ -13,14 +13,7 @@ import { useAutomationExport } from "./automations-export-button";
 import { IconDots, IconDownload, IconUpload } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import type {
   CreateAutomationRequest,
   ManagedConversationDestination,
@@ -165,13 +158,7 @@ export function ManagedAutomationImportDialog({
   const { downloading, handleExport } = useAutomationExport(workspaceId);
   const state = useManagedAutomationImport(workspaceId, create);
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(nextOpen) => {
-        setOpen(nextOpen);
-        if (!nextOpen) state.reset();
-      }}
-    >
+    <>
       {isMobile ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -211,31 +198,31 @@ export function ManagedAutomationImportDialog({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <DialogTrigger asChild>
-          <Button type="button" variant="outline" data-testid="import-managed-automation-button">
-            <IconUpload className="mr-2 size-4" aria-hidden />
-            {t("automations:importAutomations")}
-          </Button>
-        </DialogTrigger>
+        <Button
+          ref={trigger}
+          type="button"
+          variant="outline"
+          data-testid="import-managed-automation-button"
+          onClick={() => setOpen(true)}
+        >
+          <IconUpload className="mr-2 size-4" aria-hidden />
+          {t("automations:importAutomations")}
+        </Button>
       )}
-      <DialogContent
-        onCloseAutoFocus={(event) => {
-          if (trigger.current) {
-            event.preventDefault();
-            trigger.current.focus();
-          }
+      <SettingsDialog
+        open={open}
+        onOpenChange={(nextOpen) => {
+          setOpen(nextOpen);
+          if (!nextOpen) state.reset();
         }}
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl"
-        data-testid="managed-automation-import-dialog"
+        size="form"
+        title={t("automations:importManagedSchedulesTitle")}
+        description={t("automations:importManagedSchedulesDescription")}
+        contentTestId="managed-automation-import-dialog"
+        getReturnFocus={() => trigger.current}
       >
-        <DialogHeader>
-          <DialogTitle>{t("automations:importManagedSchedulesTitle")}</DialogTitle>
-          <DialogDescription>
-            {t("automations:importManagedSchedulesDescription")}
-          </DialogDescription>
-        </DialogHeader>
         <ManagedAutomationImportBody workspaceId={workspaceId} state={state} />
-      </DialogContent>
-    </Dialog>
+      </SettingsDialog>
+    </>
   );
 }

@@ -408,5 +408,19 @@
   "presetCreated": "Создано",
   "presetReviewRequested": "Запрос на проверку",
   "replacementTokenRequiredForHost": "Введите личный токен доступа для нового хоста GitLab.",
-  "mrActions": "Действия с запросом на слияние"
+  "mrActions": "Действия с запросом на слияние",
+  "watchPollIntervalInvalid": "Введите интервал опроса от 60 до 3600 секунд.",
+  "watchMaxInflightInvalid": "Введите целое число не меньше единицы или оставьте поле пустым.",
+  "icon": "Значок",
+  "hint": "Подсказка",
+  "editPrompt": "Изменить промпт",
+  "hidePrompt": "Скрыть промпт",
+  "presetIconCode": "Код",
+  "presetIconEye": "Глаз",
+  "presetIconSearch": "Поиск",
+  "presetIconMessage": "Сообщение",
+  "presetIconTool": "Инструмент",
+  "presetIconBug": "Ошибка",
+  "presetIconSparkle": "Искра",
+  "presetIconCheck": "Галочка"
 }

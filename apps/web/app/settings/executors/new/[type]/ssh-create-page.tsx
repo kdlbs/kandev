@@ -9,7 +9,6 @@ import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-ro
 import { useRouter } from "@/lib/routing/client-router";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
-import { Separator } from "@kandev/ui/separator";
 import { IconTerminal2 } from "@tabler/icons-react";
 import { ExecutorOwnerChoice } from "@/components/settings/executor-ownership";
 import { useAppStoreApi } from "@/components/state-provider";
@@ -189,7 +188,6 @@ function SSHCreateHeader() {
           {t("executors:backToExecutors")}
         </Button>
       </div>
-      <Separator />
     </>
   );
 }

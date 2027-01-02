@@ -129,6 +129,9 @@ function transport(current: Fixture, input: RequestInfo | URL, init?: RequestIni
   if (method === "POST" && path === "/api/v1/system/logs/frontend-errors") {
     return Promise.resolve(json({}));
   }
+  if (method === "GET" && /^\/api\/v1\/agents\/[^/]+\/logo$/.test(path)) {
+    return Promise.resolve(new Response(null, { status: 404 }));
+  }
   current.unexpected.push(`${method} ${path}`);
   throw new Error(`Unexpected external transport: ${method} ${path}`);
 }
@@ -270,7 +273,7 @@ export function catalogue(current: Fixture) {
 
 export async function chooseDefault(index: number, label: string) {
   fireEvent.keyDown(screen.getAllByRole("combobox")[index], { key: "ArrowDown" });
-  fireEvent.click(await screen.findByRole("option", { name: label }));
+  fireEvent.click(await screen.findByRole("option", { name: new RegExp(label) }));
 }
 
 export async function assertGuardedRoute() {

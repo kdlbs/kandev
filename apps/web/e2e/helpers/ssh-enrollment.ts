@@ -84,7 +84,7 @@ export async function exerciseSSHEnrollmentConfirmation(page: Page, identity: SS
   ).toBeVisible();
   expect(submissions).toBe(1);
   await expect(confirmation).toBeVisible();
-  await page.getByRole("button", { name: "Close setup", exact: true }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(surface).toHaveCount(0);
   await expect(page.getByText("The key may be installed", { exact: false })).toBeVisible();
   await expect(page.getByRole("button", { name: "Install public key", exact: true })).toBeFocused();

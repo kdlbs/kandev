@@ -58,7 +58,7 @@ function ExecutorPolicyContent() {
 
 function PolicyTypeRow({
   type,
-  selected,
+  disabled,
   reason,
   label,
   provider,
@@ -67,7 +67,7 @@ function PolicyTypeRow({
   toggle,
 }: {
   type: string;
-  selected: boolean;
+  disabled: boolean;
   reason?: string;
   label: string;
   provider: boolean;
@@ -79,18 +79,17 @@ function PolicyTypeRow({
   const Icon = getExecutorIcon(provider ? "plugin_remote" : type);
   return (
     <SettingsRow
-      className="min-h-12 flex-row items-center gap-3 px-3 py-2 md:px-4"
+      touchTarget="switch"
       controlId={`executor-policy-${type}`}
-      controlWrapperClassName="max-md:w-auto"
       label={
-        <span className="flex items-center gap-3">
+        <span className="flex items-center gap-2">
           <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          {t("system:executorPolicyDisableType", { type: label })}
+          {t("system:executorPolicyAllowType", { type: label })}
         </span>
       }
       description={
         identity || reason ? (
-          <div className="pl-7">
+          <div className="space-y-0.5 pl-6">
             {identity && <p className="break-all">{identity}</p>}
             {reason && <p>{reason}</p>}
           </div>
@@ -101,7 +100,7 @@ function PolicyTypeRow({
           className={SETTINGS_SWITCH_CLASS_NAME}
           id={`executor-policy-${type}`}
           data-testid={`executor-policy-${type}`}
-          checked={selected || Boolean(reason)}
+          checked={!disabled}
           disabled={busy || Boolean(reason)}
           onCheckedChange={() => toggle(type)}
         />
@@ -155,16 +154,12 @@ function PolicyRows({
     return undefined;
   }
   return (
-    <SettingsGroup
-      title={null}
-      aria-label={t("system:executorPolicyTitle")}
-      contentClassName="px-0 py-0"
-    >
+    <SettingsGroup title={t("system:executorPolicyTypes")}>
       {ordered.map((type) => (
         <PolicyTypeRow
           key={type}
           type={type}
-          selected={selected.includes(type)}
+          disabled={disabled(type) || Boolean(reason(type))}
           reason={reason(type)}
           provider={providers.has(type)}
           label={label(type)}

@@ -1013,7 +1013,6 @@
   "executorPolicyLoading": "실행기 정책을 불러오는 중…",
   "executorPolicyAdminOnly": "정책을 수정하려면 인스턴스 관리자로 로그인하세요.",
   "executorPolicyLoadFailed": "실행기 정책을 불러올 수 없습니다.",
-  "executorPolicyDisableType": "{{type}} 비활성화",
   "executorPolicyDeployment": "배포 설정으로 비활성화됨",
   "executorPolicyProviderDependency": "모든 플러그인 실행기가 비활성화되어 사용할 수 없습니다",
   "executorPolicyDependency": "로컬 실행이 비활성화되어 사용할 수 없음",
@@ -1532,5 +1531,8 @@
   "installationAuthDisableTitle": "인증 및 사용자를 사용하지 않으시겠습니까?",
   "installationAuthDisableDescription": "다시 시작하면 이 설치에 접근할 수 있는 누구나 로그인 없이 접근할 수 있습니다. 계정 소유권은 유지됩니다.",
   "installationAuthEnableAction": "사용",
-  "installationAuthDisableAction": "사용 안 함"
+  "installationAuthDisableAction": "사용 안 함",
+  "executorPolicyAllowType": "{{type}} 허용",
+  "executorPolicyTypes": "실행기 유형",
+  "featureToggleRestartNeeded": "재시작 필요"
 }

@@ -22,6 +22,7 @@ vi.mock("@kandev/ui/tooltip", () => ({
 vi.mock("@kandev/ui/dialog", () => ({
   Dialog: ({ children, open }: { children?: ReactNode; open?: boolean }) =>
     open ? <>{children}</> : null,
+  DialogClose: ({ children }: { children?: ReactNode }) => <>{children}</>,
   DialogContent: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) => (
     <div {...props}>{children}</div>
   ),

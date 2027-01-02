@@ -1,6 +1,5 @@
 "use client";
 
-import { Separator } from "@kandev/ui/separator";
 import { useTranslation } from "react-i18next";
 import { SettingsGroup } from "@/components/settings/settings-group";
 import { AboutCard } from "@/components/settings/system/about-card";
@@ -12,14 +11,13 @@ import type { LicenseEntry } from "@/lib/types/system";
 export function AboutSettings({ licenses }: { licenses: LicenseEntry[] }) {
   const { t } = useTranslation();
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <AboutCard />
-      <Separator />
       <SettingsGroup
         title={t("system:navLicenses")}
         description={t("system:licensesPageDescription")}
         discoveryTargetId={SYSTEM_SETTINGS_TARGETS.licenses}
-        contentClassName="divide-y-0"
+        frame="none"
       >
         <LicensesList entries={licenses} />
       </SettingsGroup>

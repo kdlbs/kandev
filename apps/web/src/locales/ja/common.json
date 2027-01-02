@@ -587,5 +587,9 @@
   "conversationSearch_title": "コマンドパレット",
   "offlineTitle": "Kandev に接続できません",
   "offlineDescription": "Kandev が実行中で、ネットワークに接続されていることを確認してください。このページは自動的に再試行します。",
-  "offlineRetry": "今すぐ再試行"
+  "offlineRetry": "今すぐ再試行",
+  "watchSelectWorkspace": "ワークスペースを選択してください。",
+  "watchSelectWorkflow": "ワークフローを選択してください。",
+  "watchSelectWorkflowStep": "ワークフローのステップを選択してください。",
+  "watchEnterPrompt": "タスクのプロンプトを入力してください。"
 }

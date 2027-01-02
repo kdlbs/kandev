@@ -1013,7 +1013,6 @@
   "executorPolicyLoading": "実行環境ポリシーを読み込み中…",
   "executorPolicyAdminOnly": "このポリシーを編集するには、インスタンス管理者としてログインしてください。",
   "executorPolicyLoadFailed": "実行環境ポリシーを読み込めませんでした。",
-  "executorPolicyDisableType": "{{type}} を無効にする",
   "executorPolicyDeployment": "デプロイ設定で無効",
   "executorPolicyProviderDependency": "すべてのプラグイン実行環境が無効なため使用できません",
   "executorPolicyDependency": "ローカル実行が無効のため使用不可",
@@ -1532,5 +1531,8 @@
   "installationAuthDisableTitle": "認証とユーザーを無効にしますか？",
   "installationAuthDisableDescription": "再起動後は、このインストールに到達できる誰でもサインインせずにアクセスできます。アカウントの所有権は保持されます。",
   "installationAuthEnableAction": "有効にする",
-  "installationAuthDisableAction": "無効にする"
+  "installationAuthDisableAction": "無効にする",
+  "executorPolicyAllowType": "{{type}}を許可",
+  "executorPolicyTypes": "エグゼキュータの種類",
+  "featureToggleRestartNeeded": "再起動が必要です"
 }

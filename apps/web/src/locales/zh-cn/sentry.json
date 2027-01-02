@@ -172,5 +172,9 @@
   "workflowStep": "工作流步骤",
   "workflowStepHelp": "新任务的初始步骤。",
   "workspaceHelp": "此监控创建的任务会进入所选工作区。",
-  "yourSentryAuthTokenIsInvalid": "你的 Sentry 认证令牌无效或已吊销。请重新连接以查看此议题。"
+  "yourSentryAuthTokenIsInvalid": "你的 Sentry 认证令牌无效或已吊销。请重新连接以查看此议题。",
+  "watchSelectInstance": "请选择 Sentry 实例。",
+  "watchSelectOrganization": "请选择组织。",
+  "watchSelectAtLeastOneProject": "请至少选择一个项目。",
+  "watchSaveFailed": "无法保存 Sentry 监视器。请重试。"
 }

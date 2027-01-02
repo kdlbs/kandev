@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconInfoCircle } from "@tabler/icons-react";
@@ -11,7 +12,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import {
   SettingsFieldDescription,
   SettingsFieldLabel,
-  SettingsErrorText,
 } from "@/components/settings/settings-typography";
 import type { DynamicErrorClass, DynamicErrorPolicy } from "@/lib/types/agent-profile";
 import { settingsControlClassName } from "./settings-control";
@@ -185,7 +185,7 @@ export function DynamicPolicyEditor({
                 aria-label={t("agents:dynamicPolicyMaxRetries")}
                 aria-invalid={retryMaxInvalid}
               />
-              {retryMaxInvalid && <SettingsErrorText>{retryError}</SettingsErrorText>}
+              {retryMaxInvalid && <SettingsFieldError>{retryError}</SettingsFieldError>}
             </label>
             <label className="space-y-1.5">
               <span className="text-xs font-medium">
@@ -203,7 +203,7 @@ export function DynamicPolicyEditor({
                 aria-label={t("agents:dynamicPolicyInitialInterval")}
                 aria-invalid={retryIntervalInvalid}
               />
-              {retryIntervalInvalid && <SettingsErrorText>{retryError}</SettingsErrorText>}
+              {retryIntervalInvalid && <SettingsFieldError>{retryError}</SettingsFieldError>}
             </label>
           </div>
         )}
@@ -242,7 +242,7 @@ export function DynamicPolicyEditor({
               aria-label={t("agents:dynamicPolicyMaxWait")}
               aria-invalid={Boolean(waitError)}
             />
-            {waitError && <SettingsErrorText>{waitError}</SettingsErrorText>}
+            {waitError && <SettingsFieldError>{waitError}</SettingsFieldError>}
           </label>
         )}
         <div className="space-y-1.5">

@@ -1,4 +1,5 @@
 "use client";
+import { SettingsNativeSelect } from "@/components/settings/settings-native-select";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
@@ -212,9 +213,8 @@ function IdentityKind({
   return (
     <div className="space-y-1">
       <Label htmlFor="ssh-identity-kind">{t("settings:sshManager.method")}</Label>
-      <select
+      <SettingsNativeSelect
         id="ssh-identity-kind"
-        className={settingsControlClassName("w-full rounded-md border bg-background px-2")}
         value={value}
         onChange={(event) => onChange(event.target.value as CreateSSHIdentity["kind"])}
       >
@@ -222,7 +222,7 @@ function IdentityKind({
         <option value="import">{t("settings:sshManager.import")}</option>
         <option value="file">{t("settings:sshManager.file")}</option>
         <option value="agent">{t("settings:sshManager.agent")}</option>
-      </select>
+      </SettingsNativeSelect>
     </div>
   );
 }

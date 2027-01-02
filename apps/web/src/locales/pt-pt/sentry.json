@@ -172,5 +172,9 @@
   "workflowStep": "Passo do fluxo de trabalho",
   "workflowStepHelp": "Passo inicial das novas tarefas.",
   "workspaceHelp": "As tarefas criadas por esta vigilância vão para a área de trabalho selecionada.",
-  "yourSentryAuthTokenIsInvalid": "O seu token de autenticação do Sentry é inválido ou foi revogado. Volte a ligar para ver esta issue."
+  "yourSentryAuthTokenIsInvalid": "O seu token de autenticação do Sentry é inválido ou foi revogado. Volte a ligar para ver esta issue.",
+  "watchSelectInstance": "Selecione uma instância Sentry.",
+  "watchSelectOrganization": "Selecione uma organização.",
+  "watchSelectAtLeastOneProject": "Selecione pelo menos um projeto.",
+  "watchSaveFailed": "Não foi possível guardar o observador Sentry. Tente novamente."
 }

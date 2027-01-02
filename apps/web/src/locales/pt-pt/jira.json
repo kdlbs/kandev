@@ -227,5 +227,7 @@
   "clearViewAsDefault": "Limpar {{name}} como vista predefinida",
   "defaultViewDeleteFailed": "Não foi possível eliminar a vista Jira guardada. Tente novamente.",
   "defaultViewSaveFailed": "Não foi possível guardar a vista Jira predefinida. Tente novamente.",
-  "setViewAsDefault": "Definir {{name}} como vista predefinida"
+  "setViewAsDefault": "Definir {{name}} como vista predefinida",
+  "watchJqlRequired": "Introduza uma consulta JQL.",
+  "watchSaveFailed": "Não foi possível guardar o observador Jira. Tente novamente."
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { CardContent } from "@kandev/ui/card";
-import { Separator } from "@kandev/ui/separator";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { SettingsPageHeader } from "@/components/settings/settings-typography";
 import {
@@ -29,6 +28,7 @@ type SettingsPageTemplateProps = {
   saveRevision?: SettingsSaveRevision;
   canSave?: boolean;
   invalidReason?: string;
+  invalidFields?: { elementId: string; message: string }[];
   onDiscard?: () => void;
   showSaveButton?: boolean;
   showPageChrome?: boolean;
@@ -48,6 +48,7 @@ export function SettingsPageTemplate({
   saveRevision = 0,
   canSave = true,
   invalidReason,
+  invalidFields,
   onDiscard,
   showSaveButton = true,
   showPageChrome = true,
@@ -61,6 +62,7 @@ export function SettingsPageTemplate({
     isDirty: showSaveButton && isDirty,
     canSave,
     invalidReason,
+    invalidFields,
     save: async () => {
       await onSave();
     },
@@ -70,8 +72,6 @@ export function SettingsPageTemplate({
   return (
     <div className="space-y-8">
       {showPageChrome && (header ?? <SettingsPageHeader title={title} description={description} />)}
-
-      {showPageChrome && <Separator />}
 
       <SettingsSaveDirtyScope>
         {(nestedIsDirty) =>

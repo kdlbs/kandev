@@ -1,11 +1,9 @@
 "use client";
 
-import { createElement, useMemo, useState, useCallback } from "react";
-import { IconPlus, IconTrash, IconRefresh } from "@tabler/icons-react";
+import { useMemo, useState, useCallback } from "react";
+import { IconPlus, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { CardContent } from "@kandev/ui/card";
-import { Input } from "@kandev/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@kandev/ui/tabs";
 import { useToast } from "@/components/toast-provider";
 import { SettingsSection } from "@/components/settings/settings-section";
@@ -16,18 +14,14 @@ import {
   DEFAULT_ISSUE_PRESETS,
   DEFAULT_PR_PRESETS,
   PRESET_ICON_CHOICES,
-  iconForPresetKey,
 } from "@/components/github/my-github/action-presets";
 import type { GitHubActionPreset } from "@/lib/types/github";
 import { SettingsPromptEditor } from "@/components/settings/settings-prompt-editor";
 import type { ScriptPlaceholder } from "@/components/settings/profile-edit/script-editor-completions";
 import { Trans, useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { controlSizingClassName } from "@kandev/ui/control-sizing";
-import {
-  settingsActionClassName,
-  settingsControlClassName,
-} from "@/components/settings/settings-control";
+import { settingsActionClassName } from "@/components/settings/settings-control";
+import { QuickActionRow } from "@/components/settings/quick-action-row";
 
 // A function, not a const: `description` is copy, and a module-scope `t()` call
 // would freeze at the boot locale (see docs/i18n.md). `key` is the substitution
@@ -64,44 +58,6 @@ function newPreset(): GitHubActionPreset {
   };
 }
 
-function PresetIconSelect({
-  value,
-  isDirty,
-  onChange,
-}: {
-  value: string;
-  isDirty: boolean;
-  onChange: (v: string) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger
-        className={settingsControlClassName("py-0.5 text-sm cursor-pointer")}
-        aria-label={t("github:icon")}
-        data-settings-dirty={isDirty}
-      >
-        <SelectValue>
-          {createElement(iconForPresetKey(value), { className: "h-4 w-4" })}
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {PRESET_ICON_CHOICES.map((choice) => {
-          const ChoiceIcon = choice.icon;
-          return (
-            <SelectItem key={choice.key} value={choice.key} className="cursor-pointer">
-              <span className="flex items-center gap-2">
-                <ChoiceIcon className="h-3.5 w-3.5" />
-                {t(choice.labelKey)}
-              </span>
-            </SelectItem>
-          );
-        })}
-      </SelectContent>
-    </Select>
-  );
-}
-
 function PresetRow({
   preset,
   baseline,
@@ -119,59 +75,25 @@ function PresetRow({
 }) {
   const { t } = useTranslation();
   return (
-    <div
-      className="rounded-md border"
-      data-settings-dirty={JSON.stringify(preset) !== JSON.stringify(baseline)}
-      data-settings-dirty-level="container"
-    >
-      <div className="flex items-end gap-2 p-2">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-[10px] text-muted-foreground">{t("github:icon")}</span>
-          <PresetIconSelect
-            value={preset.icon}
-            isDirty={preset.icon !== baseline?.icon}
-            onChange={(v) => onPatch({ icon: v })}
-          />
-        </div>
-        <div className="flex flex-col gap-0.5">
-          <span className="text-[10px] text-muted-foreground">{t("github:label")}</span>
-          <Input
-            className={settingsControlClassName("w-40")}
-            value={preset.label}
-            data-settings-dirty={preset.label !== baseline?.label}
-            placeholder={t("github:label")}
-            onChange={(e) => onPatch({ label: e.target.value })}
-          />
-        </div>
-        <div className="flex flex-col gap-0.5 flex-1">
-          <span className="text-[10px] text-muted-foreground">{t("github:hint")}</span>
-          <Input
-            className={settingsControlClassName()}
-            value={preset.hint}
-            data-settings-dirty={preset.hint !== baseline?.hint}
-            placeholder={t("github:hintOptional")}
-            onChange={(e) => onPatch({ hint: e.target.value })}
-          />
-        </div>
-        <Button
-          variant="outline"
-          className={settingsActionClassName("cursor-pointer")}
-          onClick={onToggle}
-        >
-          {expanded ? t("github:hidePrompt") : t("github:editPrompt")}
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className={controlSizingClassName("icon", "cursor-pointer text-destructive")}
-          onClick={onRemove}
-          aria-label={t("github:remove")}
-        >
-          <IconTrash className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-      {expanded && <PresetPromptEditor preset={preset} baseline={baseline} onPatch={onPatch} />}
-    </div>
+    <QuickActionRow
+      preset={preset}
+      baseline={baseline}
+      expanded={expanded}
+      onToggle={onToggle}
+      onPatch={onPatch}
+      onRemove={onRemove}
+      iconChoices={PRESET_ICON_CHOICES}
+      labels={{
+        icon: t("github:icon"),
+        label: t("github:label"),
+        hint: t("github:hint"),
+        hintPlaceholder: t("github:hintOptional"),
+        editPrompt: t("github:editPrompt"),
+        hidePrompt: t("github:hidePrompt"),
+        remove: t("github:remove"),
+      }}
+      prompt={<PresetPromptEditor preset={preset} baseline={baseline} onPatch={onPatch} />}
+    />
   );
 }
 
@@ -384,6 +306,7 @@ export function ActionPresetsSection({ workspaceId }: { workspaceId: string }) {
 
   return (
     <SettingsSection
+      framed={false}
       title={t("github:quickActions")}
       description={t("github:promptsShownOnGithubWhenStarting", { route: "/github" })}
       action={

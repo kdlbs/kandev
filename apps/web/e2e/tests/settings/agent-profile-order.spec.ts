@@ -1,3 +1,4 @@
+import { confirmProfileDuplicate } from "../../helpers/agent-profile-page";
 import { test, expect } from "../../fixtures/test-base";
 import {
   seedProfileOrder,
@@ -82,6 +83,7 @@ test.describe("Agent profile ordering", () => {
       await profileRow(testPage, original, added.id)
         .getByTestId(`duplicate-profile-inline-${added.id}`)
         .click();
+      await confirmProfileDuplicate(testPage);
       let copyId = "";
       await expect
         .poll(async () => {

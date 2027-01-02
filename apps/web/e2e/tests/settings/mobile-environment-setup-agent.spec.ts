@@ -10,7 +10,7 @@ import {
 import { assertPhoneControlFace, waitForAnimations } from "../../helpers/layout-assertions";
 
 test.describe("Mobile agent proposal review", () => {
-  test("keeps the setup dialog full height with grouped agents and a fixed footer", async ({
+  test("keeps the setup dialog within the viewport with grouped agents and a fixed footer", async ({
     testPage,
     apiClient,
     seedData,
@@ -29,20 +29,21 @@ test.describe("Mobile agent proposal review", () => {
       const dialog = testPage.getByTestId("environment-setup-start-dialog");
       await expect(dialog).toBeVisible();
       await expect(dialog.getByRole("button", { name: "Close" })).toBeVisible();
-      await expect(dialog.getByRole("button", { name: "Cancel" })).toHaveCount(0);
+      await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
       await waitForAnimations(testPage);
       const bounds = await dialog.boundingBox();
       expect(bounds).not.toBeNull();
       const viewportHeight = await testPage.evaluate(() => window.innerHeight);
-      expect(bounds!.y).toBeLessThanOrEqual(1);
-      expect(bounds!.height).toBeGreaterThanOrEqual(viewportHeight - 2);
+      expect(bounds!.y).toBeGreaterThanOrEqual(0);
+      expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewportHeight + 1);
+      expect(bounds!.height).toBeGreaterThanOrEqual(viewportHeight * 0.8);
       const scrollArea = dialog.getByTestId("environment-setup-dialog-scroll-area");
       await expect(scrollArea).toBeVisible();
       await expect(
         dialog.locator("[data-testid='environment-setup-dialog-scroll-area']"),
       ).toHaveCount(1);
       await expect(dialog.locator(".overflow-y-auto")).toHaveCount(1);
-      await expect(dialog.getByTestId("environment-setup-workspace-select")).toHaveCount(0);
+      await expect(dialog.getByTestId("environment-setup-workspace-select")).toBeVisible();
       await expect(dialog.getByTestId("environment-setup-extra-instructions")).toHaveCount(0);
       await dialog.getByTestId("environment-setup-repository-select").tap();
       await testPage.getByTestId(`environment-setup-repository-${seedData.repositoryId}`).tap();
@@ -54,7 +55,7 @@ test.describe("Mobile agent proposal review", () => {
       await testPage.getByTestId("environment-setup-agent-select").tap();
       await expect(testPage.getByText("Used in your workflows", { exact: true })).toBeVisible();
       await expect(testPage.getByText("Other agents", { exact: true })).toBeVisible();
-      const footer = dialog.locator("[data-slot='dialog-footer']");
+      const footer = dialog.getByTestId("settings-dialog-footer");
       await expect(footer).toBeVisible();
       const footerBounds = await footer.boundingBox();
       expect(footerBounds?.height).toBeGreaterThanOrEqual(44);

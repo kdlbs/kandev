@@ -97,14 +97,25 @@ function useNotificationPageSaveState(state: NotificationsState, soundIsDirty: b
     ],
   );
   let invalidReason: string | undefined;
-  if (missingWebhookUrl) invalidReason = t("settings:webhookUrlRequired");
-  else if (missingAppriseUrl) invalidReason = t("settings:appriseUrlRequired");
-  else if (headersError) invalidReason = t(headersError);
+  const invalidFields: Array<{ elementId: string; message: string }> = [];
+  if (missingWebhookUrl) {
+    const message = t("settings:webhookUrlRequired");
+    invalidReason = message;
+    invalidFields.push({ elementId: "notification-webhook-url", message });
+  } else if (missingAppriseUrl) {
+    const message = t("settings:appriseUrlRequired");
+    invalidReason = message;
+    invalidFields.push({ elementId: "notification-apprise-url", message });
+  } else if (headersError) {
+    invalidReason = t(headersError);
+    invalidFields.push({ elementId: "notification-webhook-headers", message: invalidReason });
+  }
   return {
     providerIsDirty,
     cardIsDirty: providerIsDirty || soundIsDirty,
     canSave,
-    invalidReason,
+    invalidReason: invalidFields.length ? undefined : invalidReason,
+    invalidFields,
     revision,
   };
 }
@@ -185,7 +196,6 @@ export function NotificationsSettings() {
     appriseFormMode,
     activeAppriseId,
   } = state;
-  const appriseProviders = providers.filter((provider) => provider.type === "apprise");
   return (
     <SettingsPageTemplate
       title={t("settings:notifications")}
@@ -196,6 +206,7 @@ export function NotificationsSettings() {
       saveRevision={saveState.revision}
       canSave={saveState.canSave}
       invalidReason={saveState.invalidReason}
+      invalidFields={saveState.invalidFields}
       onSave={() => saveRequest.run()}
       onDiscard={actions.discard}
       contentFrame="none"
@@ -213,7 +224,7 @@ export function NotificationsSettings() {
         <WebPushSection />
         <ExternalProvidersSection
           appriseAvailable={appriseAvailable}
-          appriseProviders={appriseProviders}
+          appriseProviders={providers.filter((provider) => provider.type === "apprise")}
           baselineProviders={baselineProviders}
           appriseFormMode={appriseFormMode}
           activeAppriseId={activeAppriseId}

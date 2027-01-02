@@ -82,23 +82,24 @@ async function checkRuleRotation(page: Page) {
   const group = page.getByTestId("sso-rule-group");
   const unit = page.getByTestId("sso-rule-unit");
   const role = page.getByTestId("sso-rule-role");
-  const back = page.getByTestId("sso-rule-back");
   const cancel = page.getByTestId("sso-rule-cancel");
+  const done = page.getByTestId("sso-rule-done");
+  const phoneDialog = page.getByRole("dialog", { name: "Edit rule" });
   await group.fill("design-review");
   const [selected] = await unit.selectOption({ index: 3 });
   await role.selectOption("viewer");
   await page.setViewportSize({ width: 844, height: 390 });
-  await expect(back).toBeVisible();
+  await expect(phoneDialog).toBeVisible();
   await page.setViewportSize({ width: 844, height: 900 });
-  await expect(back).toBeHidden();
+  await expect(phoneDialog).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(back).toBeVisible();
+  await expect(phoneDialog).toBeVisible();
   await expect.soft(group).toHaveValue("design-review");
   await expect.soft(unit).toHaveValue(selected);
   await expect.soft(role).toHaveValue("viewer");
   await cancel.press("Tab");
-  await expect.soft(back).toBeFocused();
-  await back.press("Shift+Tab");
+  await expect.soft(done).toBeFocused();
+  await done.press("Shift+Tab");
   await expect(cancel).toBeFocused();
 }
 

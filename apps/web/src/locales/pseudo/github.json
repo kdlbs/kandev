@@ -717,5 +717,9 @@
   "review": "Ŕēvĩēŵ",
   "openOnGithub": "Ōƥēń ōń ĜĩţĤũƀ",
   "prActions": "Ƥũĺĺ ŕēqũēśţ àćţĩōńś",
-  "showDetails": "Śĥōŵ ďēţàĩĺś"
+  "showDetails": "Śĥōŵ ďēţàĩĺś",
+  "watchSaveFailed": "Ćōũĺďń'ţ śàvē ţĥē ĜĩţĤũƀ ŵàţćĥēŕ. Ţŕŷ àĝàĩń.",
+  "watchQueryRequired": "Ēńţēŕ à ĜĩţĤũƀ śēàŕćĥ qũēŕŷ.",
+  "defaultQueriesCount_one": "{{count}} qũēŕŷ",
+  "defaultQueriesCount_other": "{{count}} qũēŕĩēś"
 }

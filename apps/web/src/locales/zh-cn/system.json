@@ -1013,7 +1013,6 @@
   "executorPolicyLoading": "正在加载执行器策略…",
   "executorPolicyAdminOnly": "请以实例管理员身份登录以编辑此策略。",
   "executorPolicyLoadFailed": "无法加载执行器策略。",
-  "executorPolicyDisableType": "禁用 {{type}}",
   "executorPolicyDeployment": "已由部署配置禁用",
   "executorPolicyProviderDependency": "所有插件执行器均已禁用",
   "executorPolicyDependency": "本地执行已禁用，因此不可用",
@@ -1532,5 +1531,8 @@
   "installationAuthDisableTitle": "禁用身份验证和用户？",
   "installationAuthDisableDescription": "重启后，任何能访问此安装的人都可以无需登录进行访问。账户所有权将保留。",
   "installationAuthEnableAction": "启用",
-  "installationAuthDisableAction": "禁用"
+  "installationAuthDisableAction": "禁用",
+  "executorPolicyAllowType": "允许 {{type}}",
+  "executorPolicyTypes": "执行器类型",
+  "featureToggleRestartNeeded": "需要重启"
 }

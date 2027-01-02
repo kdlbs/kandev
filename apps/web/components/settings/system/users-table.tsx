@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
@@ -20,7 +21,7 @@ import { ApiError } from "@/lib/api/client";
 import { listUsers, updateUser, type AuthUser } from "@/lib/api/domains/auth-api";
 import { CreateUserDialog } from "./create-user-dialog";
 import { InviteDialog } from "./invite-dialog";
-import { SettingsErrorText } from "@/components/settings/settings-typography";
+
 import { settingsActionClassName } from "@/components/settings/settings-control";
 
 type PendingAction = { user: AuthUser; next: { role?: string; status?: string }; label: string };
@@ -468,7 +469,7 @@ export function UsersTable() {
         </Button>
       </div>
       <div className="space-y-4">
-        {error && <SettingsErrorText data-testid="users-table-error">{error}</SettingsErrorText>}
+        {error && <SettingsFieldError data-testid="users-table-error">{error}</SettingsFieldError>}
         {!loaded && isLoading && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Spinner className="size-4" /> {t("system:usersLoading")}

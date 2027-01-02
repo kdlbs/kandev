@@ -9,17 +9,9 @@ import { IconTrash } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
-import { Separator } from "@kandev/ui/separator";
+import { Card, CardContent } from "@kandev/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { updateWorkspaceAction, deleteWorkspaceAction } from "@/app/actions/workspaces";
 import type { Executor } from "@/lib/types/http";
 import type { AgentProfileOption, WorkspaceState } from "@/lib/state/slices";
@@ -33,6 +25,7 @@ import { useToast } from "@/components/toast-provider";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { SettingsGroup } from "@/components/settings/settings-group";
+import { AgentProfilePicker } from "@/components/settings/agent-profile-picker";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { SettingsTarget } from "@/components/settings/settings-target";
 import { workspaceDiscoveryTarget } from "@/lib/settings-discovery/dynamic-targets";
@@ -169,12 +162,6 @@ function WorkspaceSettingsCard({
   const { t } = useTranslation();
   const dynamicRoutingEnabled = useFeature("dynamicAgentRouting");
   const executorOptions = activeExecutors.map((e: Executor) => ({ id: e.id, name: e.name }));
-  const profileOptions = agentProfiles
-    .filter((profile) => isSelectableAgentProfile(profile, dynamicRoutingEnabled))
-    .map((p: AgentProfileOption) => ({
-      id: p.id,
-      name: p.label,
-    }));
   return (
     <SettingsGroup
       title={t("workspaces:workspaceSettings")}
@@ -207,18 +194,26 @@ function WorkspaceSettingsCard({
           emptyValue=""
           discoveryTargetId={workspaceDiscoveryTarget(workspaceId, "default-executor")}
         />
-        <SelectField
-          label={t("workspaces:defaultAgentProfile")}
-          placeholder={t("workspaces:selectDefaultAgentProfile")}
-          value={defaultAgentProfileId}
-          isDirty={agentProfileIsDirty}
-          disabled={!canManage}
-          onChange={onAgentProfileChange}
-          options={profileOptions}
-          emptyLabel={t("workspaces:noAgentProfilesAvailable")}
-          emptyValue="empty-agent-profiles"
-          discoveryTargetId={workspaceDiscoveryTarget(workspaceId, "default-agent-profile")}
-        />
+        <SettingsTarget targetId={workspaceDiscoveryTarget(workspaceId, "default-agent-profile")}>
+          <div className="space-y-2" data-settings-dirty={agentProfileIsDirty}>
+            <Label htmlFor="workspace-default-agent-profile">
+              {t("workspaces:defaultAgentProfile")}
+            </Label>
+            <AgentProfilePicker
+              profiles={agentProfiles}
+              value={defaultAgentProfileId}
+              onValueChange={onAgentProfileChange}
+              profileFilter={(profile) => isSelectableAgentProfile(profile, dynamicRoutingEnabled)}
+              fallback={{ value: "none", label: t("workspaces:noDefault") }}
+              placeholder={t("workspaces:selectDefaultAgentProfile")}
+              emptyMessage={t("workspaces:noAgentProfilesAvailable")}
+              testId="workspace-default-agent-profile-picker"
+              triggerId="workspace-default-agent-profile"
+              disabled={!canManage}
+              triggerClassName="w-full"
+            />
+          </div>
+        </SettingsTarget>
       </div>
     </SettingsGroup>
   );
@@ -249,60 +244,43 @@ function DeleteWorkspaceCard({
   if (!canManage) return null;
   return (
     <>
-      <Card className="border-destructive">
-        <CardHeader>
-          <CardTitle className="text-destructive">{t("workspaces:deleteWorkspace")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium">{t("workspaces:deleteThisWorkspace")}</p>
-              <p className="text-xs text-muted-foreground">
-                {t("workspaces:thisActionCannotBeUndone")}
-              </p>
-            </div>
-            <Button
-              variant="destructive"
-              onClick={() => setDeleteDialogOpen(true)}
-              className="cursor-pointer"
-              data-testid="workspace-settings-delete-button"
-            >
-              <IconTrash className="h-4 w-4 mr-2" />
-              {t("workspaces:delete")}
-            </Button>
+      <SettingsGroup
+        title={<span className="text-destructive">{t("workspaces:deleteWorkspace")}</span>}
+        contentClassName="divide-y-0"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-medium">{t("workspaces:deleteThisWorkspace")}</p>
+            <p className="text-xs text-muted-foreground">
+              {t("workspaces:thisActionCannotBeUndone")}
+            </p>
           </div>
-        </CardContent>
-      </Card>
+          <Button
+            variant="destructive"
+            onClick={() => setDeleteDialogOpen(true)}
+            className="w-full cursor-pointer sm:w-auto"
+            data-testid="workspace-settings-delete-button"
+          >
+            <IconTrash className="h-4 w-4 mr-2" />
+            {t("workspaces:delete")}
+          </Button>
+        </div>
+      </SettingsGroup>
 
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("workspaces:deleteWorkspace")}</DialogTitle>
-            <DialogDescription>
-              {/* The workspace name is user data and is what the input is compared
-                  against, so it travels as an interpolated value — never as part
-                  of the message a translator edits. */}
-              <Trans
-                i18nKey="workspaces:typeWorkspaceNameToConfirm"
-                values={{ name: workspaceName }}
-              >
-                <span className="font-medium" />
-              </Trans>
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2">
-            <Label htmlFor="confirm-delete">{t("workspaces:confirmDelete")}</Label>
-            <Input
-              id="confirm-delete"
-              value={deleteConfirmText}
-              onChange={(event) => setDeleteConfirmText(event.target.value)}
-              placeholder={workspaceName}
-              autoComplete="off"
-              data-testid="workspace-settings-delete-confirm-input"
-            />
-          </div>
-          <DialogFooter>
+      <SettingsDialog
+        open={deleteDialogOpen}
+        onOpenChange={setDeleteDialogOpen}
+        title={t("workspaces:deleteWorkspace")}
+        description={
+          <Trans i18nKey="workspaces:typeWorkspaceNameToConfirm" values={{ name: workspaceName }}>
+            <span className="font-medium" />
+          </Trans>
+        }
+        contentTestId="workspace-delete-dialog"
+        footer={
+          <>
             <Button
+              type="button"
               variant="outline"
               onClick={() => setDeleteDialogOpen(false)}
               className="cursor-pointer"
@@ -310,6 +288,7 @@ function DeleteWorkspaceCard({
               {t("common:cancel")}
             </Button>
             <Button
+              type="button"
               variant="destructive"
               onClick={onDelete}
               disabled={deleteConfirmText !== workspaceName}
@@ -318,9 +297,21 @@ function DeleteWorkspaceCard({
             >
               {t("workspaces:delete")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </>
+        }
+      >
+        <div className="space-y-2">
+          <Label htmlFor="confirm-delete">{t("workspaces:confirmDelete")}</Label>
+          <Input
+            id="confirm-delete"
+            value={deleteConfirmText}
+            onChange={(event) => setDeleteConfirmText(event.target.value)}
+            placeholder={workspaceName}
+            autoComplete="off"
+            data-testid="workspace-settings-delete-confirm-input"
+          />
+        </div>
+      </SettingsDialog>
     </>
   );
 }
@@ -474,6 +465,7 @@ type WorkspaceFormSaveOptions = {
 function useWorkspaceFormSaveContributor(options: WorkspaceFormSaveOptions) {
   const { t } = useTranslation();
   const hasWorkspaceName = Boolean(options.workspaceNameDraft.trim());
+  const invalidFields = workspaceDraftInvalidFields(hasWorkspaceName, options.idleTimeoutValid, t);
   useSettingsSaveContributor({
     id: `workspace:${options.workspaceId}`,
     revision: JSON.stringify({
@@ -484,23 +476,32 @@ function useWorkspaceFormSaveContributor(options: WorkspaceFormSaveOptions) {
       idleTimeoutMinutes: options.idleTimeoutMinutes,
     }),
     isDirty: options.isDirty,
-    canSave: options.canConfigure && hasWorkspaceName && options.idleTimeoutValid,
-    invalidReason: options.canConfigure
-      ? workspaceDraftInvalidReason(hasWorkspaceName, options.idleTimeoutValid, t)
-      : undefined,
+    canSave: options.canConfigure && invalidFields.length === 0,
+    invalidFields: options.canConfigure ? invalidFields : undefined,
     save: options.save,
     discard: options.discard,
   });
 }
 
-function workspaceDraftInvalidReason(
+function workspaceDraftInvalidFields(
   hasWorkspaceName: boolean,
   timeoutValid: boolean,
   t: ReturnType<typeof useTranslation>["t"],
 ) {
-  if (!hasWorkspaceName) return t("workspaces:workspaceNameIsRequired");
-  if (!timeoutValid) return t("workspaces:idleTimeoutMustBePositive");
-  return undefined;
+  const fields: Array<{ elementId: string; message: string }> = [];
+  if (!hasWorkspaceName) {
+    fields.push({
+      elementId: "workspace-name",
+      message: t("workspaces:workspaceNameIsRequired"),
+    });
+  }
+  if (!timeoutValid) {
+    fields.push({
+      elementId: "workspace-idle-timeout",
+      message: t("workspaces:idleTimeoutMustBePositive"),
+    });
+  }
+  return fields;
 }
 
 function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
@@ -554,7 +555,6 @@ function WorkspaceEditForm({ workspace }: WorkspaceEditFormProps) {
   return (
     <div className="space-y-8">
       <WorkspaceSectionHeader tab="overview" description={t("workspaces:manageWorkspaceDetails")} />
-      <Separator />
       <WorkspaceSettingsCard
         canManage={canConfigure}
         workspaceId={currentWorkspace.id}

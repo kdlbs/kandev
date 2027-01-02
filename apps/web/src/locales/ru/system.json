@@ -1091,7 +1091,6 @@
   "executorPolicyLoading": "Загрузка правил для сред запуска…",
   "executorPolicyAdminOnly": "Войдите как администратор сервера, чтобы изменить эти правила.",
   "executorPolicyLoadFailed": "Не удалось загрузить правила для сред запуска.",
-  "executorPolicyDisableType": "Запретить запуск: {{type}}",
   "executorPolicyDeployment": "Отключено в конфигурации развёртывания",
   "executorPolicyProviderDependency": "Отключено, поскольку все среды запуска плагинов отключены",
   "executorPolicyDependency": "Отключено, поскольку локальная среда запуска отключена",
@@ -1644,5 +1643,8 @@
   "installationAuthDisableTitle": "Отключить функцию «Аутентификация и пользователи»?",
   "installationAuthDisableDescription": "После перезапуска все, кто может подключиться к этой установке, получат доступ без входа в систему. Владельцы учётных записей сохранятся.",
   "installationAuthEnableAction": "Включить",
-  "installationAuthDisableAction": "Отключить"
+  "installationAuthDisableAction": "Отключить",
+  "executorPolicyAllowType": "Разрешить {{type}}",
+  "executorPolicyTypes": "Типы исполнителей",
+  "featureToggleRestartNeeded": "Нужен перезапуск"
 }

@@ -717,5 +717,9 @@
   "review": "查看",
   "openOnGithub": "在 GitHub 上打开",
   "prActions": "拉取请求操作",
-  "showDetails": "显示详情"
+  "showDetails": "显示详情",
+  "watchSaveFailed": "无法保存 GitHub 监视器。请重试。",
+  "watchQueryRequired": "请输入 GitHub 搜索查询。",
+  "defaultQueriesCount_one": "{{count}} 个查询",
+  "defaultQueriesCount_other": "{{count}} 个查询"
 }

@@ -1044,7 +1044,6 @@
   "executorPolicyLoading": "Chargement de la politique des exécuteurs…",
   "executorPolicyAdminOnly": "Connectez-vous en tant qu'administrateur de l'instance pour modifier cette politique.",
   "executorPolicyLoadFailed": "Impossible de charger la politique des exécuteurs.",
-  "executorPolicyDisableType": "Désactiver {{type}}",
   "executorPolicyDeployment": "Désactivé par le déploiement",
   "executorPolicyProviderDependency": "Désactivé car tous les exécuteurs de plugin sont désactivés",
   "executorPolicyDependency": "Désactivé car Local est désactivé",
@@ -1563,5 +1562,8 @@
   "installationAuthDisableTitle": "Désactiver Authentification et utilisateurs ?",
   "installationAuthDisableDescription": "Après le redémarrage, toute personne pouvant joindre cette installation pourra y accéder sans se connecter. La propriété des comptes est conservée.",
   "installationAuthEnableAction": "Activer",
-  "installationAuthDisableAction": "Désactiver"
+  "installationAuthDisableAction": "Désactiver",
+  "executorPolicyAllowType": "Autoriser {{type}}",
+  "executorPolicyTypes": "Types d'exécuteur",
+  "featureToggleRestartNeeded": "Redémarrage requis"
 }

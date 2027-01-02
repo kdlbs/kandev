@@ -5,7 +5,6 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
 import { Button } from "@kandev/ui/button";
-import { Separator } from "@kandev/ui/separator";
 import { IconPlus } from "@tabler/icons-react";
 import { toast } from "@/lib/toast/sonner";
 import { useAutomations } from "@/hooks/domains/settings/use-automations";
@@ -63,10 +62,6 @@ export function AutomationsListPage({ workspaceId }: AutomationsListPageProps) {
     try {
       await remove(id);
       setAutomationToDelete(null);
-    } catch (error) {
-      toast.error(t("automations:failedToDeleteAutomation"), {
-        description: error instanceof Error ? error.message : t("common:requestFailed"),
-      });
     } finally {
       setDeletingAutomationId(null);
     }
@@ -79,7 +74,6 @@ export function AutomationsListPage({ workspaceId }: AutomationsListPageProps) {
         description={t("automations:listDescription")}
         action={<AutomationListActions workspaceId={workspaceId} create={create} />}
       />
-      <Separator />
       {/* Above the table on purpose: it explains why the table's automations
           stopped showing up where the reader last saw them, so it has to be
           read before the table, not after it. */}

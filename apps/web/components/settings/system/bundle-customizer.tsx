@@ -5,23 +5,10 @@ import { useTranslation } from "react-i18next";
 import { Alert, AlertDescription, AlertTitle } from "@kandev/ui/alert";
 import { Button } from "@kandev/ui/button";
 import { Checkbox } from "@kandev/ui/checkbox";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-} from "@kandev/ui/drawer";
 import { Spinner } from "@kandev/ui/spinner";
 import { IconExternalLink } from "@tabler/icons-react";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import TaskLink from "@/components/routing/task-link";
 import type {
   DiagnosticBundleCapabilities,
@@ -117,44 +104,22 @@ export function BundleCustomizer(props: BundleCustomizerProps) {
     </p>
   ) : null;
 
-  if (isMobile) {
-    return (
-      <Drawer open={props.open} onOpenChange={props.onOpenChange}>
-        <DrawerContent
-          data-testid="diagnostic-bundle-drawer"
-          className="h-[min(88dvh,680px)] max-h-[calc(100dvh-16px-env(safe-area-inset-bottom,0px))] min-w-0 overflow-hidden p-0"
-        >
-          <DrawerHeader className="shrink-0 border-b border-border px-4 py-3 text-left">
-            <DrawerTitle>{t("settings:diagnosticCustomizerTitle")}</DrawerTitle>
-            <DrawerDescription>{t("settings:diagnosticCustomizerDescription")}</DrawerDescription>
-          </DrawerHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
-            {content}
-            {validation}
-          </div>
-          {footer}
-        </DrawerContent>
-      </Drawer>
-    );
-  }
-
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent
-        data-testid="diagnostic-bundle-dialog"
-        className="flex max-h-[88dvh] w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] min-w-0 flex-col overflow-hidden p-0 sm:max-w-5xl"
-      >
-        <DialogHeader className="shrink-0 border-b border-border px-4 py-3 pr-12 text-left">
-          <DialogTitle>{t("settings:diagnosticCustomizerTitle")}</DialogTitle>
-          <DialogDescription>{t("settings:diagnosticCustomizerDescription")}</DialogDescription>
-        </DialogHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
-          {content}
-          {validation}
-        </div>
-        {footer}
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      title={t("settings:diagnosticCustomizerTitle")}
+      description={t("settings:diagnosticCustomizerDescription")}
+      size="wide"
+      contentTestId={isMobile ? "diagnostic-bundle-drawer" : "diagnostic-bundle-dialog"}
+      footer={footer}
+      bodyClassName="min-h-0 overflow-y-auto overscroll-contain px-4 py-4"
+    >
+      <div className="space-y-3">
+        {content}
+        {validation}
+      </div>
+    </SettingsDialog>
   );
 }
 
@@ -226,7 +191,7 @@ type CustomizerFooterProps = {
 function CustomizerFooter({ submitting, invalid, onCancel, onSubmit }: CustomizerFooterProps) {
   const { t } = useTranslation();
   return (
-    <div className="flex shrink-0 justify-end gap-2 border-t border-border px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <>
       <Button
         type="button"
         variant="outline"
@@ -246,7 +211,7 @@ function CustomizerFooter({ submitting, invalid, onCancel, onSubmit }: Customize
         {submitting && <Spinner className="mr-2 size-4" />}
         {t("settings:diagnosticBundleCreate")}
       </Button>
-    </div>
+    </>
   );
 }
 

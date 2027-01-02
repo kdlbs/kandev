@@ -19,7 +19,7 @@ export function isProviderConfigDirty(draft: AgentProfile, savedProfile: AgentPr
   );
 }
 
-function areStringSetsEqual(left: string[] = [], right: string[] = []): boolean {
+export function areStringSetsEqual(left: string[] = [], right: string[] = []): boolean {
   if (left.length !== right.length) return false;
   const sortedLeft = [...left].sort();
   const sortedRight = [...right].sort();

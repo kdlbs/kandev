@@ -717,5 +717,9 @@
   "review": "Rever",
   "openOnGithub": "Abrir no GitHub",
   "prActions": "Ações do pull request",
-  "showDetails": "Mostrar detalhes"
+  "showDetails": "Mostrar detalhes",
+  "watchSaveFailed": "Não foi possível guardar o observador GitHub. Tente novamente.",
+  "watchQueryRequired": "Introduza uma consulta de pesquisa GitHub.",
+  "defaultQueriesCount_one": "{{count}} consulta",
+  "defaultQueriesCount_other": "{{count}} consultas"
 }

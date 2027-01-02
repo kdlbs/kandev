@@ -1,4 +1,4 @@
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsSaveProvider } from "@/components/settings/settings-save-provider";
 
@@ -54,6 +54,7 @@ describe("GitLabActionPresetsSection prompt editor", () => {
       </SettingsSaveProvider>,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "Edit prompt" }));
     const props = mocks.promptEditor.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(props.promptReferences).toBe(true);
     expect((props.placeholders as Array<{ key: string }>).map((item) => item.key)).toEqual([

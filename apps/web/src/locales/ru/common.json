@@ -629,5 +629,9 @@
   "conversationSearch_title": "Палитра команд",
   "offlineTitle": "Нет связи с Kandev",
   "offlineDescription": "Убедитесь, что Kandev работает и есть подключение к сети. Страница автоматически повторит попытку.",
-  "offlineRetry": "Попробовать сейчас"
+  "offlineRetry": "Попробовать сейчас",
+  "watchSelectWorkspace": "Выберите рабочую область.",
+  "watchSelectWorkflow": "Выберите рабочий процесс.",
+  "watchSelectWorkflowStep": "Выберите этап рабочего процесса.",
+  "watchEnterPrompt": "Введите промпт задачи."
 }

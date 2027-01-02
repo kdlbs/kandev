@@ -3,13 +3,12 @@
 import { useState, useCallback, useMemo } from "react";
 import { IconPlus, IconTrash, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import { CardContent } from "@kandev/ui/card";
 import { Input } from "@kandev/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@kandev/ui/tabs";
 import { useToast } from "@/components/toast-provider";
-import { SettingsSection } from "@/components/settings/settings-section";
-import { SettingsCard } from "@/components/settings/settings-card";
+import { SettingsGroup } from "@/components/settings/settings-group";
+import { SettingsDisclosureRow } from "@/components/settings/settings-disclosure-row";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import {
   useDefaultQueryPresets,
@@ -261,13 +260,21 @@ function useDefaultQueryDrafts(workspaceId?: string) {
 export function DefaultQueriesSection({ workspaceId }: { workspaceId?: string }) {
   const { t } = useTranslation();
   const drafts = useDefaultQueryDrafts(workspaceId);
+  const queryCount = drafts.prDraft.length + drafts.issueDraft.length;
 
   return (
-    <SettingsSection
+    <SettingsGroup
       title={t("github:defaultQueries")}
-      description={t("github:sidebarQueriesShownOnGithubFor", { route: "/github" })}
-      action={
-        <div className="flex gap-2">
+      showHeader={false}
+      contentClassName="divide-y-0"
+    >
+      <SettingsDisclosureRow
+        label={t("github:defaultQueries")}
+        description={t("github:sidebarQueriesShownOnGithubFor", { route: "/github" })}
+        summary={t("github:defaultQueriesCount", { count: queryCount })}
+        isDirty={drafts.dirty}
+        testId="github-default-queries-row"
+        control={
           <Button
             size="sm"
             variant="outline"
@@ -278,39 +285,35 @@ export function DefaultQueriesSection({ workspaceId }: { workspaceId?: string })
             <IconRefresh className="h-3.5 w-3.5 mr-1" />
             {t("common:reset")}
           </Button>
-        </div>
-      }
-    >
-      <SettingsCard isDirty={drafts.dirty}>
-        <CardContent className="pt-6">
-          <Tabs defaultValue="pr">
-            <TabsList>
-              <TabsTrigger value="pr" className="cursor-pointer">
-                {t("github:pullRequests")}
-              </TabsTrigger>
-              <TabsTrigger value="issue" className="cursor-pointer">
-                {t("github:issues")}
-              </TabsTrigger>
-            </TabsList>
-            <TabsContent value="pr">
-              <QueryEditor
-                presets={drafts.prDraft}
-                baseline={drafts.prBaseline}
-                onChange={drafts.setPrDraft}
-                addLabel={t("github:addPrQuery")}
-              />
-            </TabsContent>
-            <TabsContent value="issue">
-              <QueryEditor
-                presets={drafts.issueDraft}
-                baseline={drafts.issueBaseline}
-                onChange={drafts.setIssueDraft}
-                addLabel={t("github:addIssueQuery")}
-              />
-            </TabsContent>
-          </Tabs>
-        </CardContent>
-      </SettingsCard>
-    </SettingsSection>
+        }
+      >
+        <Tabs defaultValue="pr">
+          <TabsList>
+            <TabsTrigger value="pr" className="cursor-pointer">
+              {t("github:pullRequests")}
+            </TabsTrigger>
+            <TabsTrigger value="issue" className="cursor-pointer">
+              {t("github:issues")}
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="pr">
+            <QueryEditor
+              presets={drafts.prDraft}
+              baseline={drafts.prBaseline}
+              onChange={drafts.setPrDraft}
+              addLabel={t("github:addPrQuery")}
+            />
+          </TabsContent>
+          <TabsContent value="issue">
+            <QueryEditor
+              presets={drafts.issueDraft}
+              baseline={drafts.issueBaseline}
+              onChange={drafts.setIssueDraft}
+              addLabel={t("github:addIssueQuery")}
+            />
+          </TabsContent>
+        </Tabs>
+      </SettingsDisclosureRow>
+    </SettingsGroup>
   );
 }

@@ -1019,7 +1019,6 @@
   "deleteProfileRowDescription": "Новые задачи с этим профилем запустить не получится",
   "environmentSetupLastRunFailed": "Не удалось запустить настройку",
   "environmentSetupLastRunFailedDescription": "Для задач по-прежнему используются сохранённые скрипты. Агент может выяснить, чего не хватает.",
-  "environmentSetupMoreOptionsWithWorkspace": "Дополнительно (рабочая область и инструкции)",
   "environmentSetupReviewPrepareTitle": "Обновить скрипт подготовки?",
   "prepareScriptRowDefault": "Скрипт по умолчанию. Выполняется перед запуском агента.",
   "cleanupScriptRowDefault": "Скрипт по умолчанию. Выполняется после завершения сессии.",
@@ -1032,5 +1031,6 @@
   "spritesTestStepCreate": "Создать временную песочницу",
   "spritesTestStepCommand": "Выполнить команду",
   "spritesTestStepDelete": "Удалить временную песочницу",
-  "spritesTestStepUnknown": "Неизвестный этап проверки"
+  "spritesTestStepUnknown": "Неизвестный этап проверки",
+  "environmentSetupUseBranch": "Использовать «{{branch}}»"
 }

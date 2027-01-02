@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/agent/settings/dto"
 	"github.com/kandev/kandev/internal/agent/settings/models"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
@@ -43,6 +44,65 @@ func TestProfileWorkspaceSlots(t *testing.T) {
 	updated, err = ctrl.UpdateProfile(ctx, UpdateProfileRequest{ID: got.ID, ProviderAPIKeySecretID: &direct, ProviderAPIKeyWorkspaceProvided: &no})
 	require.NoError(t, err)
 	require.Empty(t, updated.ProviderAPIKeyWorkspaceSlotID)
+}
+
+// @covers AC-AGENTS-PROFILE-DUPLICATE-001.3 AC-AGENTS-PROFILE-DUPLICATE-001.4
+// @covers AC-AGENTS-PROFILE-DUPLICATE-001.5 AC-AGENTS-PROFILE-DUPLICATE-002.4
+// @covers AC-AGENTS-PROFILE-DUPLICATE-002.5
+func TestDuplicateProfileAppliesChangesToFreshWorkspaceSlots(t *testing.T) {
+	ctrl, repo, ctx, agentID, _ := newProviderTestController(t)
+	agent, err := repo.GetAgent(ctx, agentID)
+	require.NoError(t, err)
+	agent.SupportsMCP = true
+	require.NoError(t, repo.UpdateAgent(ctx, agent))
+	yes := true
+	original, err := ctrl.CreateProfile(ctx, CreateProfileRequest{
+		AgentID: agentID, Name: "workspace", Model: "code",
+		ProviderKind: models.ProviderKindOpenAICompatible, ProviderBaseURL: "https://provider.example/v1",
+		ProviderAPIKeyWorkspaceProvided: &yes,
+		EnvVars:                         []dto.ProfileEnvVarDTO{{Key: "TOKEN", WorkspaceProvided: &yes}},
+	})
+	require.NoError(t, err)
+	require.NotEmpty(t, original.ProviderAPIKeyWorkspaceSlotID)
+	require.NotEmpty(t, original.EnvVars[0].WorkspaceSecretSlotID)
+	name := "workspace variant"
+	providerSlot := original.ProviderAPIKeyWorkspaceSlotID
+	envVars := []dto.ProfileEnvVarDTO{{
+		Key: "TOKEN", WorkspaceProvided: &yes,
+		WorkspaceSecretSlotID: original.EnvVars[0].WorkspaceSecretSlotID,
+	}}
+	copy, err := ctrl.DuplicateProfile(ctx, DuplicateProfileRequest{
+		ID: original.ID,
+		Changes: &UpdateProfileRequest{
+			ID: original.ID, Name: &name, EnvVars: &envVars,
+			ProviderAPIKeyWorkspaceSlotID: &providerSlot, ProviderAPIKeyWorkspaceProvided: &yes,
+		},
+		MCPConfig: &UpdateAgentProfileMcpConfigRequest{
+			Enabled: false,
+			Servers: map[string]mcpconfig.ServerDef{
+				"custom": {Type: mcpconfig.ServerTypeStdio, Command: "node", Args: []string{"server.js"}},
+			},
+			Meta: map[string]any{"origin": "copy"},
+		},
+	})
+	require.NoError(t, err)
+	require.Equal(t, name, copy.Name)
+	require.NotEmpty(t, copy.ProviderAPIKeyWorkspaceSlotID)
+	require.NotEqual(t, original.ProviderAPIKeyWorkspaceSlotID, copy.ProviderAPIKeyWorkspaceSlotID)
+	require.Len(t, copy.EnvVars, 1)
+	require.Equal(t, "TOKEN", copy.EnvVars[0].Key)
+	require.NotEmpty(t, copy.EnvVars[0].WorkspaceSecretSlotID)
+	require.NotEqual(t, original.EnvVars[0].WorkspaceSecretSlotID, copy.EnvVars[0].WorkspaceSecretSlotID)
+	config, err := repo.GetAgentProfileMcpConfig(ctx, copy.ID)
+	require.NoError(t, err)
+	require.False(t, config.Enabled)
+	require.Contains(t, config.Servers, "custom")
+	require.Equal(t, "copy", config.Meta["origin"])
+	savedSource, err := repo.GetAgentProfile(ctx, original.ID)
+	require.NoError(t, err)
+	require.Equal(t, "workspace", savedSource.Name)
+	require.Equal(t, original.ProviderAPIKeyWorkspaceSlotID, savedSource.ProviderAPIKeyWorkspaceSlotID)
+	require.Equal(t, original.EnvVars[0].WorkspaceSecretSlotID, savedSource.EnvVars[0].WorkspaceSecretSlotID)
 }
 func TestProviderWorkspaceSlotRejectsInvalid(t *testing.T) {
 	ctrl, _, ctx, agentID, _ := newProviderTestController(t)

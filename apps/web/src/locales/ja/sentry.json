@@ -172,5 +172,9 @@
   "workflowStep": "ワークフローステップ",
   "workflowStepHelp": "新しい task の初期 step。",
   "workspaceHelp": "この watcher で作成した task は選択 workspace に入る。",
-  "yourSentryAuthTokenIsInvalid": "Sentry auth token 無効、または revoke 済み。再接続して issue を表示。"
+  "yourSentryAuthTokenIsInvalid": "Sentry auth token 無効、または revoke 済み。再接続して issue を表示。",
+  "watchSelectInstance": "Sentry インスタンスを選択してください。",
+  "watchSelectOrganization": "組織を選択してください。",
+  "watchSelectAtLeastOneProject": "プロジェクトを1つ以上選択してください。",
+  "watchSaveFailed": "Sentry ウォッチャーを保存できませんでした。もう一度お試しください。"
 }

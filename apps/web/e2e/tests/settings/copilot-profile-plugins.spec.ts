@@ -9,6 +9,7 @@ import {
   installCopilotPluginProbeRoutes,
   requireCopilotPluginFixture,
 } from "../../helpers/copilot-plugin-fixture";
+import { openProfileRow } from "../../helpers/agent-profile-page";
 
 test("selects, saves, reloads, resets, and clears Copilot profile plugins", async ({
   testPage,
@@ -29,6 +30,7 @@ test("selects, saves, reloads, resets, and clears Copilot profile plugins", asyn
     });
     await testPage.goto(`/settings/agents/${fixture.agentName}/profiles/${fixture.profileId}`);
     const selector = testPage.getByTestId("copilot-plugins-selection");
+    await openProfileRow(testPage, "profile-copilot-plugins-row");
     await expect(selector).toBeVisible({ timeout: 15_000 });
 
     const spark = selector.getByRole("checkbox", { name: "Select spark" });
@@ -64,6 +66,7 @@ test("selects, saves, reloads, resets, and clears Copilot profile plugins", asyn
       .toEqual([COPILOT_RECOVERY_PLUGIN_ID]);
 
     await testPage.reload();
+    await openProfileRow(testPage, "profile-copilot-plugins-row");
     await expect(selector).toBeVisible({ timeout: 15_000 });
     await expect(spark).toBeChecked({ timeout: 15_000 });
     await expect(selector.getByTestId("copilot-plugins-start-blocked")).toHaveCount(0);
@@ -112,6 +115,7 @@ test("sends the saved draft context and an explicit cache-busting refresh", asyn
     });
     await testPage.goto(`/settings/agents/${fixture.agentName}/profiles/${fixture.profileId}`);
     const selector = testPage.getByTestId("copilot-plugins-selection");
+    await openProfileRow(testPage, "profile-copilot-plugins-row");
     await expect(selector).toBeVisible({ timeout: 15_000 });
     await expect(selector.getByRole("checkbox", { name: "Select spark" })).toBeChecked();
     await expect(selector.getByTestId("copilot-plugins-start-blocked")).toHaveCount(0);
@@ -161,6 +165,7 @@ test("keeps saved choices removable when plugin refresh fails", async ({ testPag
     await testPage.goto(`/settings/agents/${fixture.agentName}/profiles/${profileId}`);
     const selector = testPage.getByTestId("copilot-plugins-selection");
     const spark = selector.getByRole("checkbox", { name: "Select spark" });
+    await openProfileRow(testPage, "profile-copilot-plugins-row");
     await expect(spark).toBeChecked({ timeout: 15_000 });
     failRefresh = true;
     const refresh = selector.getByTestId("copilot-plugins-refresh");
@@ -206,6 +211,7 @@ test("reports a missing saved plugin after a successful inventory", async ({
     });
     await testPage.goto(`/settings/agents/${fixture.agentName}/profiles/${fixture.profileId}`);
     const selector = testPage.getByTestId("copilot-plugins-selection");
+    await openProfileRow(testPage, "profile-copilot-plugins-row");
     await expect(selector).toBeVisible({ timeout: 15_000 });
     await expect(selector.getByText(/Plugin is missing/)).toBeVisible({ timeout: 15_000 });
     await expect(selector.getByText("Native status: unknown")).toBeVisible();
@@ -262,6 +268,7 @@ test("shows current runtime recovery and unknown native status without losing th
     });
     await testPage.goto(`/settings/agents/${fixture.agentName}/profiles/${fixture.profileId}`);
     const selector = testPage.getByTestId("copilot-plugins-selection");
+    await openProfileRow(testPage, "profile-copilot-plugins-row");
     await expect(selector).toBeVisible({ timeout: 15_000 });
     await expect(selector.getByTestId("copilot-plugins-unsupported")).toContainText(
       "Selected runtime: Copilot 9.9.9",
@@ -312,6 +319,7 @@ test("probes profile capabilities and model options with a supported plugin sele
     const capabilityStatus = testPage.getByTestId("profile-capability-status");
     const modelOptionsStatus = testPage.getByTestId("model-config-resolution-error");
 
+    await openProfileRow(testPage, "profile-copilot-plugins-row");
     await expect(pluginSection).toBeVisible({ timeout: 15_000 });
     await expect(spark).toHaveCount(1);
     await expect(spark).toBeChecked();
@@ -372,6 +380,7 @@ test("recovers a policy-blocked profile capability probe without changing saved 
     const modelPicker = testPage.getByRole("button", { name: "Profile start model settings" });
     const capabilityStatus = testPage.getByTestId("profile-capability-status");
 
+    await openProfileRow(testPage, "profile-copilot-plugins-row");
     await expect(pluginSection).toBeVisible({ timeout: 15_000 });
     await expect(spark).toBeChecked();
     await expect(capabilityStatus).toHaveAttribute("data-status", "failed");
@@ -400,6 +409,7 @@ test("recovers a policy-blocked profile capability probe without changing saved 
 
     recovery.allowRecovery();
     await testPage.reload();
+    await openProfileRow(testPage, "profile-copilot-plugins-row");
     await expect(pluginSection).toBeVisible({ timeout: 15_000 });
     await expect(pluginSection.getByRole("checkbox", { name: "Select spark" })).toHaveCount(0);
     await expect(capabilityStatus).toHaveAttribute("data-status", "ready", { timeout: 20_000 });
@@ -454,6 +464,7 @@ test("shows policy recovery for model-option failure after capability discovery 
     const capabilityStatus = testPage.getByTestId("profile-capability-status");
     const modelOptionsStatus = testPage.getByTestId("model-config-resolution-error");
 
+    await openProfileRow(testPage, "profile-copilot-plugins-row");
     await expect(pluginSection).toBeVisible({ timeout: 15_000 });
     await expect(spark).toBeChecked();
     await expect(capabilityStatus).toHaveAttribute("data-status", "ready", { timeout: 20_000 });
@@ -481,6 +492,7 @@ test("shows policy recovery for model-option failure after capability discovery 
 
     recovery.allowRecovery();
     await testPage.reload();
+    await openProfileRow(testPage, "profile-copilot-plugins-row");
     await expect(pluginSection).toBeVisible({ timeout: 15_000 });
     await expect(spark).not.toBeChecked();
     await expect(capabilityStatus).toHaveAttribute("data-status", "ready", { timeout: 20_000 });

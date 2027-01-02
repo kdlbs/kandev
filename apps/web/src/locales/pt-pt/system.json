@@ -1013,7 +1013,6 @@
   "executorPolicyLoading": "A carregar a política de executores…",
   "executorPolicyAdminOnly": "Inicie sessão como administrador da instância para editar esta política.",
   "executorPolicyLoadFailed": "Não foi possível carregar a política de executores.",
-  "executorPolicyDisableType": "Desativar {{type}}",
   "executorPolicyDeployment": "Desativado na configuração da instalação",
   "executorPolicyProviderDependency": "Desativado porque todos os executores de plugins estão desativados",
   "executorPolicyDependency": "Desativado porque o executor local está desativado",
@@ -1532,5 +1531,8 @@
   "installationAuthDisableTitle": "Desativar Autenticação e utilizadores?",
   "installationAuthDisableDescription": "Após reiniciar, qualquer pessoa com acesso a esta instalação poderá entrar sem iniciar sessão. A propriedade das contas é mantida.",
   "installationAuthEnableAction": "Ativar",
-  "installationAuthDisableAction": "Desativar"
+  "installationAuthDisableAction": "Desativar",
+  "executorPolicyAllowType": "Permitir {{type}}",
+  "executorPolicyTypes": "Tipos de executor",
+  "featureToggleRestartNeeded": "Reinício necessário"
 }

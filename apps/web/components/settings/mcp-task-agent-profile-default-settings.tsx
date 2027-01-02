@@ -2,14 +2,12 @@
 
 import { useSettingsDraft } from "./use-settings-draft";
 import { SettingsInfo } from "./settings-info";
-import { CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
-import { Label } from "@kandev/ui/label";
-import { RadioGroup, RadioGroupItem } from "@kandev/ui/radio-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { updateUserSettings } from "@/lib/api";
 import type { MCPTaskAgentProfileDefault } from "@/lib/types/http";
-import { SettingsCard } from "./settings-card";
-import { SettingsRow, type SettingsPresentation } from "./settings-group";
+import { SettingsGroup, SettingsRow, type SettingsPresentation } from "./settings-group";
+import { settingsSelectTriggerClassName } from "./settings-control";
 import { GENERAL_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/preferences";
 import { useSettingsSaveContributor } from "./settings-save-provider";
 import { Trans, useTranslation } from "react-i18next";
@@ -77,64 +75,40 @@ function MCPTaskProfileScopeDescription() {
   );
 }
 
-function MCPTaskProfileRadioGroup({
+function MCPTaskProfileSelect({
   value,
   isDirty,
   onValueChange,
   ariaDescribedBy,
-  className,
 }: {
   value: MCPTaskAgentProfileDefault;
   isDirty: boolean;
   onValueChange: (value: MCPTaskAgentProfileDefault) => void;
   ariaDescribedBy?: string;
-  className?: string;
 }) {
   const { t } = useTranslation();
   return (
-    <RadioGroup
-      aria-label={t(PROFILE_LABEL_KEY)}
-      aria-describedby={ariaDescribedBy}
+    <Select
       value={value}
-      onValueChange={(nextValue) => onValueChange(nextValue as MCPTaskAgentProfileDefault)}
-      data-settings-dirty={isDirty}
-      className={className}
+      onValueChange={(next) => onValueChange(next as MCPTaskAgentProfileDefault)}
     >
-      {OPTIONS.map((option) => {
-        const labelId = `mcp-task-profile-${option.value}-label`;
-        const descriptionId = `mcp-task-profile-${option.value}-description`;
-        return (
-          <Label
-            key={option.value}
-            htmlFor={`mcp-task-profile-${option.value}`}
-            className="flex min-h-11 w-full min-w-0 cursor-pointer items-start gap-3 rounded-md border p-3 hover:bg-muted/30"
-          >
-            <RadioGroupItem
-              id={`mcp-task-profile-${option.value}`}
-              value={option.value}
-              aria-labelledby={labelId}
-              aria-describedby={descriptionId}
-              className="mt-0.5"
-            />
-            <span className="min-w-0 space-y-1">
-              <span id={labelId} className="block text-sm font-medium">
-                {t(option.labelKey)}
-              </span>
-              <span
-                id={descriptionId}
-                className="block whitespace-normal break-words text-xs text-muted-foreground"
-              >
-                {t(
-                  option.value === "current_task"
-                    ? "settings:profileSessionShort"
-                    : "settings:profileWorkspaceShort",
-                )}
-              </span>
-            </span>
-          </Label>
-        );
-      })}
-    </RadioGroup>
+      <SelectTrigger
+        id="mcp-task-profile-default"
+        aria-label={t(PROFILE_LABEL_KEY)}
+        aria-describedby={ariaDescribedBy}
+        data-settings-dirty={isDirty}
+        className={settingsSelectTriggerClassName + " w-full cursor-pointer"}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {OPTIONS.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {t(option.labelKey)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -166,51 +140,39 @@ export function MCPTaskAgentProfileDefaultSettings({
     discard: () => setDraft(saved),
   });
 
-  if (presentation === "row") {
-    return (
-      <SettingsRow
-        className="md:flex-col md:items-stretch"
-        controlWrapperClassName="w-full md:max-w-none md:justify-start"
-        label={t(PROFILE_LABEL_KEY)}
-        description={t("settings:agentProfileShort")}
-        info={
-          <SettingsInfo label={t(PROFILE_LABEL_KEY)}>
-            <MCPTaskProfileScopeDescription />
-          </SettingsInfo>
-        }
-        descriptionId="mcp-task-profile-description"
-        discoveryTargetId={GENERAL_SETTINGS_TARGETS.agentTaskProfile}
-        isDirty={isDirty}
-        control={
-          <MCPTaskProfileRadioGroup
-            className="grid w-full gap-2 md:grid-cols-2"
-            value={draft}
-            isDirty={isDirty}
-            onValueChange={setDraft}
-            ariaDescribedBy="mcp-task-profile-description"
-          />
-        }
-      />
-    );
-  }
-
+  const row = (
+    <SettingsRow
+      label={t(PROFILE_LABEL_KEY)}
+      description={t("settings:agentProfileShort")}
+      info={
+        <SettingsInfo label={t(PROFILE_LABEL_KEY)}>
+          <MCPTaskProfileScopeDescription />
+        </SettingsInfo>
+      }
+      descriptionId="mcp-task-profile-description"
+      controlId="mcp-task-profile-default"
+      discoveryTargetId={GENERAL_SETTINGS_TARGETS.agentTaskProfile}
+      isDirty={isDirty}
+      control={
+        <MCPTaskProfileSelect
+          value={draft}
+          isDirty={isDirty}
+          onValueChange={setDraft}
+          ariaDescribedBy="mcp-task-profile-description"
+        />
+      }
+    />
+  );
+  if (presentation === "row") return row;
   return (
-    <SettingsCard
+    <SettingsGroup
+      title={t(PROFILE_LABEL_KEY)}
+      description={t("settings:agentProfileShort")}
       isDirty={isDirty}
       discoveryTargetId={GENERAL_SETTINGS_TARGETS.agentTaskProfile}
       data-testid="mcp-task-profile-default-card"
     >
-      <CardHeader>
-        <CardTitle className="text-base">
-          <h3>{t(PROFILE_LABEL_KEY)}</h3>
-        </CardTitle>
-        <SettingsInfo label={t(PROFILE_LABEL_KEY)}>
-          <MCPTaskProfileScopeDescription />
-        </SettingsInfo>
-      </CardHeader>
-      <CardContent>
-        <MCPTaskProfileRadioGroup value={draft} isDirty={isDirty} onValueChange={setDraft} />
-      </CardContent>
-    </SettingsCard>
+      {row}
+    </SettingsGroup>
   );
 }

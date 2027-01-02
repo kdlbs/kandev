@@ -3,7 +3,6 @@
 import { useTranslation } from "react-i18next";
 import { useRouter } from "@/lib/routing/client-router";
 import { Button } from "@kandev/ui/button";
-import { Separator } from "@kandev/ui/separator";
 import { IconPlus } from "@tabler/icons-react";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { useAppStore } from "@/components/state-provider";
@@ -147,7 +146,6 @@ export function CoordinatorsListPage({ workspaceId }: CoordinatorsListPageProps)
           ) : undefined
         }
       />
-      <Separator />
       <CoordinatorsListBody
         loading={loading}
         loaded={loaded}

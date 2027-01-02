@@ -1,34 +1,23 @@
 "use client";
 
+import { useState } from "react";
+
 import { useTranslation } from "react-i18next";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 import Link from "@/components/routing/app-link";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@kandev/ui/alert-dialog";
 import { Button } from "@kandev/ui/button";
 import { CardContent } from "@kandev/ui/card";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { SettingsCardHeader } from "@/components/settings/settings-card-header";
 import { SettingsPageHeader, SETTINGS_TYPOGRAPHY } from "@/components/settings/settings-typography";
 import { settingsActionClassName } from "@/components/settings/settings-control";
+import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
+import { ProfileLaunchRows } from "@/components/settings/profile-launch-rows";
 import { ProfileFormFields, type ProfileFormData } from "@/components/settings/profile-form-fields";
-import { ProfileEnvVarsSection } from "@/components/settings/profile-edit/profile-env-vars-section";
-import { ProviderSection } from "@/components/settings/profile-edit/provider-section";
-import { CustomCLIFlagsCard } from "@/components/settings/cli-flags-field";
 import type { Agent, ModelConfig, PermissionSetting, PassthroughConfig } from "@/lib/types/http";
 import type { AgentProfile } from "@/lib/types/agent-profile";
 import { useGrokMigrationDraft } from "@/components/settings/grok-migration-panel";
 import type { SecretListItem } from "@/lib/types/http-secrets";
-import { ProfileMcpConfigCard } from "./profile-mcp-config-card";
 import { profilePermissionValues } from "@/lib/agent-permissions";
 import { DynamicAgentProfileEditor } from "@/components/settings/dynamic-agent-profile-editor";
 import {
@@ -81,6 +70,7 @@ export function AgentHeader({
   onDelete,
 }: AgentHeaderProps) {
   const { t } = useTranslation();
+  const [deleteOpen, setDeleteOpen] = useState(false);
   return (
     <SettingsPageHeader
       title={
@@ -103,36 +93,29 @@ export function AgentHeader({
       }
       actions={
         savedAgent?.tui_config && onDelete ? (
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button
-                variant="destructive"
-                size="sm"
-                className={settingsActionClassName("cursor-pointer")}
-              >
-                <IconTrash className="h-4 w-4 mr-2" />
-                {t("agents:deleteAgent")}
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>
-                  {t("agents:deleteAgentTitle", { name: displayName })}
-                </AlertDialogTitle>
-                <AlertDialogDescription>
-                  {t("agents:deleteAgentDescription")}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel className="cursor-pointer">
-                  {t("common:cancel")}
-                </AlertDialogCancel>
-                <AlertDialogAction onClick={onDelete} className="cursor-pointer">
-                  {t("agents:delete")}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          <>
+            <Button
+              variant="destructive"
+              size="sm"
+              className={settingsActionClassName("cursor-pointer")}
+              onClick={() => setDeleteOpen(true)}
+            >
+              <IconTrash className="h-4 w-4 mr-2" />
+              {t("agents:deleteAgent")}
+            </Button>
+            <SettingsConfirmDialog
+              open={deleteOpen}
+              onOpenChange={setDeleteOpen}
+              title={t("agents:deleteAgentTitle", { name: displayName })}
+              description={t("agents:deleteAgentDescription")}
+              confirmLabel={t("agents:delete")}
+              destructive
+              onConfirm={() => {
+                onDelete();
+                setDeleteOpen(false);
+              }}
+            />
+          </>
         ) : undefined
       }
     />
@@ -189,58 +172,65 @@ export function ProfileCardItem({
     Boolean(profile.mcp_config?.dirty) ||
     isProfileDirty(profile, savedProfile);
   return (
-    <SettingsCard id={`profile-card-${profile.id}`} isDirty={dirty}>
-      <CardContent className="pt-6 space-y-4">
-        {migration.panel}
-        <ProfileFormFields
-          {...migration.formProps}
-          profile={formProfile}
-          baselineProfile={baselineProfile}
-          onChange={(patch) => onProfileChange(profile.id, toAgentProfilePatch(patch))}
-          modelConfig={currentAgentModelConfig}
-          permissionSettings={permissionSettings}
-          passthroughConfig={passthroughConfig}
-          agentName={draftAgent.name}
-          agentId={draftAgent.id}
-          copilotDiscoveryDisabled={Boolean(draftAgent.isNew)}
-          capabilityProfileId={savedProfile?.id}
-          cursorMcpAuthSupported={
-            draftAgent.name === "cursor-acp" || draftAgent.tui_config?.mcp_strategy === "cursor"
-          }
-          onRemove={() => onRemoveProfile(profile.id)}
-          canRemove={draftAgent.profiles.length > 1}
-          lockPassthrough={Boolean(draftAgent.tui_config)}
-          hideCustomCLIFlags
-        />
-        <CustomCLIFlagsCard
-          flags={profile.cliFlags ?? []}
-          baselineFlags={savedProfile?.cliFlags}
-          onChange={(next) => onProfileChange(profile.id, { cliFlags: next })}
-          permissionSettings={permissionSettings}
-        />
-        <ProviderSection
-          draft={providerDraft}
-          savedProfile={savedProfile ?? providerDraft}
-          secrets={secrets}
-          onChange={(patch) => onProfileChange(profile.id, patch)}
-        />
-        <ProfileEnvVarsSection
-          envVars={profile.envVars}
-          baselineEnvVars={savedProfile?.envVars}
-          onChange={(patch) => onProfileChange(profile.id, patch)}
-        />
-        <ProfileMcpConfigCard
-          profileId={profile.id}
-          workspaceId={draftAgent.workspace_id}
-          supportsMcp={draftAgent.supports_mcp}
-          cliPassthrough={profile.cliPassthrough ?? false}
-          mcpInjection={passthroughConfig?.mcp_injection}
-          draftState={profile.mcp_config}
-          onDraftStateChange={(patch) => onProfileMcpChange(profile.id, patch)}
-          onToastError={onToastError}
-        />
-      </CardContent>
-    </SettingsCard>
+    <div
+      id={`profile-card-${profile.id}`}
+      className="min-w-0 space-y-4"
+      data-settings-dirty={dirty}
+      data-settings-dirty-level="card"
+    >
+      {migration.panel}
+      <ProfileFormFields
+        {...migration.formProps}
+        profile={formProfile}
+        baselineProfile={baselineProfile}
+        onChange={(patch) => onProfileChange(profile.id, toAgentProfilePatch(patch))}
+        modelConfig={currentAgentModelConfig}
+        permissionSettings={permissionSettings}
+        passthroughConfig={passthroughConfig}
+        agentName={draftAgent.name}
+        agentId={draftAgent.id}
+        copilotDiscoveryDisabled={Boolean(draftAgent.isNew)}
+        capabilityProfileId={savedProfile?.id}
+        cursorMcpAuthSupported={
+          draftAgent.name === "cursor-acp" || draftAgent.tui_config?.mcp_strategy === "cursor"
+        }
+        onRemove={() => onRemoveProfile(profile.id)}
+        canRemove={draftAgent.profiles.length > 1}
+        lockPassthrough={Boolean(draftAgent.tui_config)}
+        hideCustomCLIFlags
+        launchRows={
+          <ProfileLaunchRows
+            mcp={{
+              profileId: profile.id,
+              workspaceId: draftAgent.workspace_id,
+              supportsMcp: draftAgent.supports_mcp,
+              cliPassthrough: profile.cliPassthrough ?? false,
+              mcpInjection: passthroughConfig?.mcp_injection,
+              draftState: profile.mcp_config,
+              onDraftStateChange: (patch) => onProfileMcpChange(profile.id, patch),
+              onToastError,
+            }}
+            flags={{
+              flags: profile.cliFlags ?? [],
+              baselineFlags: savedProfile?.cliFlags,
+              onChange: (next) => onProfileChange(profile.id, { cliFlags: next }),
+              permissionSettings,
+            }}
+            provider={{
+              draft: providerDraft,
+              savedProfile: savedProfile ?? providerDraft,
+              secrets,
+              onChange: (patch) => onProfileChange(profile.id, patch),
+            }}
+            envVars={{
+              envVars: profile.envVars,
+              baselineEnvVars: savedProfile?.envVars,
+              onChange: (patch) => onProfileChange(profile.id, patch),
+            }}
+          />
+        }
+      />
+    </div>
   );
 }
 

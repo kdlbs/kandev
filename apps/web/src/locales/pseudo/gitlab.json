@@ -386,5 +386,19 @@
   "presetCreated": "Ćŕēàţēď",
   "presetReviewRequested": "Ŕēvĩēŵ ŕēqũēśţēď",
   "replacementTokenRequiredForHost": "Ēńţēŕ à ƥēŕśōńàĺ àććēśś ţōķēń ƒōŕ ţĥē ńēŵ ĜĩţĹàƀ ĥōśţ.",
-  "mrActions": "Ḿēŕĝē ŕēqũēśţ àćţĩōńś"
+  "mrActions": "Ḿēŕĝē ŕēqũēśţ àćţĩōńś",
+  "watchPollIntervalInvalid": "Ēńţēŕ à ƥōĺĺ ĩńţēŕvàĺ ƒŕōḿ 60 ţō 3600 śēćōńďś.",
+  "watchMaxInflightInvalid": "Ēńţēŕ à ŵĥōĺē ńũḿƀēŕ ōƒ ōńē ōŕ ḿōŕē, ōŕ ĺēàvē ƀĺàńķ.",
+  "icon": "Ĩćōń",
+  "hint": "Ĥĩńţ",
+  "editPrompt": "Ēďĩţ ƥŕōḿƥţ",
+  "hidePrompt": "Ĥĩďē ƥŕōḿƥţ",
+  "presetIconCode": "Ćōďē",
+  "presetIconEye": "Ēŷē",
+  "presetIconSearch": "Śēàŕćĥ",
+  "presetIconMessage": "Ḿēśśàĝē",
+  "presetIconTool": "Ţōōĺ",
+  "presetIconBug": "Ɓũĝ",
+  "presetIconSparkle": "Śƥàŕķĺē",
+  "presetIconCheck": "Ćĥēćķ"
 }

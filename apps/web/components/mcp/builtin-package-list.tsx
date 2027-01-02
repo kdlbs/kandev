@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
@@ -22,11 +23,23 @@ type PackageRowProps = {
 function PackageRowNotes({ editor, item, scope }: PackageRowProps) {
   const { t } = useTranslation();
   const restriction = builtinPackageRestriction(editor.view, item);
+  if (scope === "workspaces") {
+    if (item.id === "configuration")
+      return (
+        <p className="text-xs text-muted-foreground">
+          {t("settings:builtinMcp.configurationFixed")}
+        </p>
+      );
+    if (restriction)
+      return item.id === "core" ? null : (
+        <p className="text-xs text-muted-foreground">{t(restriction)}</p>
+      );
+    return null;
+  }
   if (restriction)
     return item.id === "core" ? null : (
       <p className="text-xs text-muted-foreground">{t(restriction)}</p>
     );
-  if (scope === "workspaces") return <WorkspacePackageControls editor={editor} item={item} />;
   return (
     <>
       <TaskPackageInheritance editor={editor} item={item} />
@@ -52,16 +65,21 @@ function PackageRow({
 }: PackageRowProps & { onSelect: (id: BuiltinMCPPackage) => void }) {
   const state = builtinPackageChoice(editor.view, editor.draft, scope, item.id);
   const restriction = builtinPackageRestriction(editor.view, item);
+  const workspaceConfiguration = scope === "workspaces" && item.id === "configuration";
+  const taskControl = scope === "tasks" && !restriction;
+  const workspaceControl =
+    scope === "workspaces" &&
+    item.id !== "core" &&
+    (!restriction || (workspaceConfiguration && state.dirty !== undefined));
+  let control: ReactNode;
+  if (taskControl) control = <TaskPackageSwitch editor={editor} item={item} compact />;
+  else if (workspaceControl) control = <WorkspacePackageControls editor={editor} item={item} />;
   return (
     <BuiltinPackageRow
       item={item}
       labelKey={state.labelKey}
       dirty={state.dirty}
-      control={
-        scope === "tasks" && !restriction ? (
-          <TaskPackageSwitch editor={editor} item={item} compact />
-        ) : undefined
-      }
+      control={control}
       onSelect={() => onSelect(item.id)}
     >
       <PackageRowNotes editor={editor} item={item} scope={scope} />

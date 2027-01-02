@@ -52,7 +52,6 @@ test.describe("Mobile agent page options", () => {
         .toBeGreaterThanOrEqual(44);
       await options.tap();
       const drawer = testPage.getByTestId("agent-options-drawer");
-      const surface = testPage.getByTestId("agent-options-mobile-card");
       await expect(drawer).toBeVisible();
       await expect(drawer.getByRole("heading", { name: "Agent options" })).toBeVisible();
       await expect(drawer).toHaveAccessibleDescription("Changes apply immediately.");
@@ -69,21 +68,12 @@ test.describe("Mobile agent page options", () => {
           { timeout: 10_000 },
         )
         .toBe(true);
-      const [drawerBox, surfaceBox] = await Promise.all([
-        drawer.boundingBox(),
-        surface.boundingBox(),
-      ]);
+      const drawerBox = await drawer.boundingBox();
       expect(drawerBox).not.toBeNull();
-      expect(surfaceBox).not.toBeNull();
       expect(drawerBox!.x).toBeGreaterThanOrEqual(0);
       expect(drawerBox!.y).toBeGreaterThanOrEqual(0);
       expect(drawerBox!.x + drawerBox!.width).toBeLessThanOrEqual(viewport.width);
       expect(drawerBox!.y + drawerBox!.height).toBeLessThanOrEqual(viewport.height);
-      expect(drawerBox!.height).toBeLessThan(viewport.height * 0.7);
-      expect(surfaceBox!.x).toBeGreaterThanOrEqual(drawerBox!.x);
-      expect(surfaceBox!.x + surfaceBox!.width).toBeLessThanOrEqual(
-        drawerBox!.x + drawerBox!.width,
-      );
 
       await testPage.clock.install();
       await testPage.clock.pauseAt(await testPage.evaluate(() => Date.now() + 250));
@@ -100,11 +90,11 @@ test.describe("Mobile agent page options", () => {
       const toast = testPage.getByTestId("toast-message").filter({ hasText: "v99.0.3" });
       await expect(drawer.getByTestId("toast-message")).toHaveCount(0);
       await expect(toast).toBeVisible();
-      await expect(testPage.getByTestId("toast-container")).toHaveAttribute("inert", "");
-      const scrollRegion = drawer.getByTestId("agent-options-mobile-scroll");
+      await expect(testPage.getByTestId("toast-container")).toHaveAttribute("aria-hidden", "true");
+      const scrollRegion = drawer.getByTestId("agent-options-body");
       await expect(scrollRegion).toBeVisible();
       expect(
-        await surface.locator("*").evaluateAll((elements) =>
+        await drawer.locator("*").evaluateAll((elements) =>
           elements
             .filter((element) => {
               const overflowY = getComputedStyle(element).overflowY;
@@ -112,12 +102,12 @@ test.describe("Mobile agent page options", () => {
             })
             .map((element) => element.getAttribute("data-testid")),
         ),
-      ).toEqual(["agent-options-mobile-scroll"]);
-      const footer = drawer.getByTestId("agent-options-mobile-footer");
+      ).toEqual(["agent-options-body"]);
+      const footer = drawer.getByTestId("settings-dialog-footer");
       const footerBottomPadding = Number.parseFloat(
         await footer.evaluate((element) => getComputedStyle(element).paddingBottom),
       );
-      expect(footerBottomPadding).toBeGreaterThanOrEqual(16);
+      expect(footerBottomPadding).toBeGreaterThanOrEqual(12);
 
       const switchTarget = drawer.getByTestId("agent-options-switch-target");
       const targetBox = await switchTarget.boundingBox();

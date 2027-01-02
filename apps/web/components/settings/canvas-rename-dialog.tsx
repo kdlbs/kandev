@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@kandev/ui/dialog";
-import { Drawer, DrawerContent, DrawerFooter, DrawerHeader, DrawerTitle } from "@kandev/ui/drawer";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SettingsFieldError, SettingsOperationError } from "@/components/settings/settings-error";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { renameCanvas, type Canvas } from "@/lib/api/domains/canvas-api";
+import {
+  settingsActionClassName,
+  settingsControlClassName,
+} from "@/components/settings/settings-control";
 
 export function CanvasRenameDialog({
   canvas,
@@ -22,24 +25,21 @@ export function CanvasRenameDialog({
   onRenamed: () => void;
 }) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
   const [draft, setDraft] = useState("");
+  const [fieldError, setFieldError] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!open) return;
     setDraft(canvas?.title ?? "");
+    setFieldError("");
     setError("");
-    const timer = window.setTimeout(() => inputRef.current?.select(), 0);
-    return () => window.clearTimeout(timer);
   }, [canvas?.id, open]);
   const save = async () => {
     if (!canvas || saving) return;
     const title = draft.trim();
     if (!title || Array.from(title).length > 200) {
-      setError(t("canvases:renameCanvasInvalid"));
-      inputRef.current?.focus();
+      setFieldError(t("canvases:renameCanvasInvalid"));
       return;
     }
     setSaving(true);
@@ -50,97 +50,61 @@ export function CanvasRenameDialog({
       onRenamed();
     } catch {
       setError(t("canvases:renameCanvasFailed"));
-      inputRef.current?.focus();
     } finally {
       setSaving(false);
     }
   };
-  const content = (
-    <RenameForm
-      draft={draft}
-      onDraftChange={setDraft}
-      error={error}
-      saving={saving}
-      inputRef={inputRef}
-      onSave={() => void save()}
-      onCancel={() => onOpenChange(false)}
-    />
-  );
-  if (isMobile)
-    return (
-      <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent className="pb-[env(safe-area-inset-bottom)]">
-          <DrawerHeader>
-            <DrawerTitle>{t("canvases:renameCanvas")}</DrawerTitle>
-          </DrawerHeader>
-          {content}
-          <DrawerFooter className="hidden" />
-        </DrawerContent>
-      </Drawer>
-    );
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("canvases:renameCanvas")}</DialogTitle>
-        </DialogHeader>
-        {content}
-        <DialogFooter className="hidden" />
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function RenameForm({
-  draft,
-  onDraftChange,
-  error,
-  saving,
-  inputRef,
-  onSave,
-  onCancel,
-}: {
-  draft: string;
-  onDraftChange: (value: string) => void;
-  error: string;
-  saving: boolean;
-  inputRef: RefObject<HTMLInputElement | null>;
-  onSave: () => void;
-  onCancel: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <form
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("canvases:renameCanvas")}
+      contentTestId="canvas-rename-dialog"
+      error={error ? <SettingsOperationError title={error} /> : undefined}
       onSubmit={(event) => {
         event.preventDefault();
-        onSave();
+        void save();
       }}
-      className="space-y-3 px-4 pb-4"
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            className={settingsActionClassName("cursor-pointer")}
+            onClick={() => onOpenChange(false)}
+          >
+            {t("common:cancel")}
+          </Button>
+          <Button
+            type="submit"
+            disabled={saving}
+            className={settingsActionClassName("cursor-pointer")}
+          >
+            {t("common:save")}
+          </Button>
+        </>
+      }
     >
-      <Label htmlFor="canvas-rename-input">{t("canvases:canvasName")}</Label>
-      <Input
-        id="canvas-rename-input"
-        ref={inputRef}
-        value={draft}
-        onChange={(event) => onDraftChange(Array.from(event.target.value).slice(0, 200).join(""))}
-        aria-invalid={Boolean(error)}
-      />
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-      <div className="flex gap-2 justify-end">
-        <Button type="button" variant="outline" onClick={onCancel}>
-          {t("common:cancel")}
-        </Button>
-        <Button type="submit" disabled={saving}>
-          {t("common:save")}
-        </Button>
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="canvas-rename-input">{t("canvases:canvasName")}</Label>
+          <Input
+            id="canvas-rename-input"
+            value={draft}
+            autoFocus
+            onChange={(event) => {
+              setFieldError("");
+              setDraft(Array.from(event.target.value).slice(0, 200).join(""));
+            }}
+            aria-invalid={Boolean(fieldError)}
+            className={settingsControlClassName()}
+          />
+          {fieldError && <SettingsFieldError>{fieldError}</SettingsFieldError>}
+        </div>
         <span role="status" className="sr-only">
-          {saving ? t("canvases:renamingCanvas") : ""}
+          {saving ? t("settings:saving") : ""}
         </span>
       </div>
-    </form>
+    </SettingsDialog>
   );
 }

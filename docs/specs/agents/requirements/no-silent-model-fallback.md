@@ -58,13 +58,14 @@ preserving working executor launches for existing profiles.
   continue with a warning and ignore the configured explicit fallback.
   Initialization failures, disconnections, and cancellation shall remain errors.
 - **AC-AGENTS-NO-SILENT-MODEL-FALLBACK-001.6:** Require exact model shall be a
-  per-profile setting in Fallback settings, available on desktop and mobile.
-  It shall default off. Enabling it shall disable the fallback controls without
-  erasing their values. Disabling it shall restore their previous behavior.
+  per-profile setting, available on desktop and mobile as the "stop with an
+  error" choice for an unavailable model. It shall default off. Enabling it
+  shall keep a stored alternative model. Choosing another option shall follow
+  AC-AGENTS-PROFILE-PAGE-001.5.
   Save, reload, duplication, and supported profile export/import shall preserve
   the setting. Omitted fields in partial updates shall preserve a saved choice.
-- **AC-AGENTS-NO-SILENT-MODEL-FALLBACK-001.7:** A collapsed Fallback settings
-  section shall summarize the effective policy and expose unsaved changes.
+- **AC-AGENTS-NO-SILENT-MODEL-FALLBACK-001.7:** The choice for an
+  unavailable model shall show the effective policy and expose unsaved changes.
   Strictness shall be keyboard and touch operable with visible explanatory copy.
   Phone help shall use the existing drawer interaction, with reachable touch
   targets, focus return, and no horizontal document overflow.

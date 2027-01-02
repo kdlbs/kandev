@@ -149,6 +149,7 @@ func (r *fakeSettingsRepo) DuplicateAgentProfile(_ context.Context, input store.
 	r.created = append(r.created, p)
 	if input.McpConfig != nil {
 		input.McpConfig.ProfileID = p.ID
+		r.mcpConfigs[p.ID] = input.McpConfig
 	}
 	return nil
 }

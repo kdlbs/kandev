@@ -458,6 +458,7 @@ function GitLabConnectionCard(props: ConnectionCardProps) {
   const canManage = canEditGitLabConnection(access, status, loading);
   return (
     <SettingsSection
+      framed={false}
       discoveryTargetId={INTEGRATION_SETTINGS_TARGETS.gitlab}
       title="GitLab"
       description={t("gitlab:connectAGitlabAccountSoKandev")}

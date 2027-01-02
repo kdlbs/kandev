@@ -242,6 +242,7 @@ func (f *fakeStore) DuplicateAgentProfile(_ context.Context, input store.Duplica
 		// the controller's first read and its duplicate attempt, so a retry
 		// must re-read the source and copy the NEW state.
 		input.Source.Name = "Changed Name"
+		input.Source.Mode = "concurrent-mode"
 		input.Source.UpdatedAt = input.Source.UpdatedAt.Add(time.Second)
 		if _, err := f.persistAgentProfile(input.Source); err != nil {
 			return err

@@ -179,5 +179,9 @@
   "workflowStep": "Étape du flux de travail",
   "workflowStepHelp": "Étape initiale des nouvelles tâches.",
   "workspaceHelp": "Les tâches créées par cette surveillance arrivent dans l'espace de travail sélectionné.",
-  "yourSentryAuthTokenIsInvalid": "Votre jeton d'authentification Sentry est invalide ou a été révoqué. Reconnectez-vous pour afficher cette anomalie."
+  "yourSentryAuthTokenIsInvalid": "Votre jeton d'authentification Sentry est invalide ou a été révoqué. Reconnectez-vous pour afficher cette anomalie.",
+  "watchSelectInstance": "Sélectionnez une instance Sentry.",
+  "watchSelectOrganization": "Sélectionnez une organisation.",
+  "watchSelectAtLeastOneProject": "Sélectionnez au moins un projet.",
+  "watchSaveFailed": "Impossible d'enregistrer le veilleur Sentry. Réessayez."
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { useDisclosureSummary } from "@/components/settings/settings-disclosure-row";
+import { SETTINGS_TARGET_DISCLOSURE_OPEN_EVENT } from "@/lib/settings-discovery/target";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
@@ -118,9 +120,23 @@ function ProfileMCPSelectionContent({
           {t("settings:mcpLoadFailed")}
         </p>
       )}
-      <MCPSelectionSaveFeedback error={editor.saveError} reload={editor.reload} />
+      <RevealOnError error={editor.saveError}>
+        <MCPSelectionSaveFeedback error={editor.saveError} reload={editor.reload} />
+      </RevealOnError>
     </CardContent>
   );
+}
+
+/** Opens the enclosing closed row so a failed save shows its recovery controls. */
+function RevealOnError({ error, children }: { error: unknown; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!error) return;
+    ref.current?.dispatchEvent(
+      new CustomEvent(SETTINGS_TARGET_DISCLOSURE_OPEN_EVENT, { bubbles: true }),
+    );
+  }, [error]);
+  return <div ref={ref}>{children}</div>;
 }
 
 function useProfileMCPWorkspace(workspaceId?: string | null) {
@@ -154,6 +170,7 @@ function useProfileMCPDraft(
   const draft = useMCPSettingsSelectionDraft("profile", profileId, selectedWorkspaceId);
   const { editor, selectedIds, dirty } = draft;
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: `agent-profile-mcp-selection:${profileId}:${selectedWorkspaceId ?? ""}`,
     revision: JSON.stringify({ selectedWorkspaceId, selectedIds }),
     isDirty: dirty,
@@ -188,6 +205,11 @@ export function ProfileMCPSelectionCard({
   const definitions = useMCPWorkspaceDefinitions(selectedWorkspaceId);
   const draft = useProfileMCPDraft(profileId, selectedWorkspaceId, definitions);
   const { editor, selectedIds, dirty, setSelectedIds } = draft;
+  useDisclosureSummary(
+    selectedIds.length > 0
+      ? t("settings:mcpSelectedCount", { count: selectedIds.length })
+      : t("agents:launchNone"),
+  );
   const [legacyOpen, setLegacyOpen] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const revealed = useRef<string | null>(null);

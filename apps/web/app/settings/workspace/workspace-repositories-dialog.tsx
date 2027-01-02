@@ -5,14 +5,7 @@ import { IconLoader2 } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import type { LocalRepository } from "@/lib/types/http";
 import { RepositoryDiscoveryControls } from "@/components/repository-discovery-controls";
 
@@ -151,64 +144,65 @@ export function DiscoverRepoDialog({
 }: DiscoverRepoDialogProps) {
   const { t } = useTranslation();
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{t("workspaces:addLocalRepository")}</DialogTitle>
-          <DialogDescription>{t("workspaces:discoverRepositoryDescription")}</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          {desktopRuntime && (
-            <RepositoryDiscoveryControls workspaceId={workspaceId} enabled={open} />
-          )}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <Label>{t("workspaces:discoveredRepositories")}</Label>
-              {!desktopRuntime && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="[@media(pointer:coarse)]:h-11"
-                  onClick={onRefreshDiscovery}
-                  disabled={isLoading}
-                >
-                  {isLoading
-                    ? t("workspaces:scanningRepositories")
-                    : t("workspaces:refreshRepositories")}
-                </Button>
-              )}
-            </div>
-            <Input
-              placeholder={t("workspaces:filterRepositories")}
-              value={repoSearch}
-              onChange={(e) => onRepoSearchChange(e.target.value)}
-            />
-            <div className="max-h-56 overflow-auto rounded-md border border-border">
-              <RepoListContent
-                isLoading={isLoading}
-                filteredRepositories={filteredRepositories}
-                selectedRepoPath={selectedRepoPath}
-                onSelectRepoPath={onSelectRepoPath}
-              />
-            </div>
-          </div>
-          <ManualRepositoryPath
-            manualRepoPath={manualRepoPath}
-            onManualRepoPathChange={onManualRepoPathChange}
-            manualValidation={manualValidation}
-            onValidateManualPath={onValidateManualPath}
-            isValidating={isValidating}
-          />
-        </div>
-        <DialogFooter>
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="wide"
+      title={t("workspaces:addLocalRepository")}
+      description={t("workspaces:discoverRepositoryDescription")}
+      contentTestId="discover-repository-dialog"
+      footer={
+        <>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             {t("common:cancel")}
           </Button>
           <Button type="button" onClick={onConfirm} disabled={!canSave}>
             {t("workspaces:useRepository")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {desktopRuntime && <RepositoryDiscoveryControls workspaceId={workspaceId} enabled={open} />}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <Label>{t("workspaces:discoveredRepositories")}</Label>
+            {!desktopRuntime && (
+              <Button
+                type="button"
+                variant="outline"
+                className="[@media(pointer:coarse)]:h-11"
+                onClick={onRefreshDiscovery}
+                disabled={isLoading}
+              >
+                {isLoading
+                  ? t("workspaces:scanningRepositories")
+                  : t("workspaces:refreshRepositories")}
+              </Button>
+            )}
+          </div>
+          <Input
+            placeholder={t("workspaces:filterRepositories")}
+            value={repoSearch}
+            onChange={(e) => onRepoSearchChange(e.target.value)}
+          />
+          <div className="max-h-56 overflow-auto rounded-md border border-border">
+            <RepoListContent
+              isLoading={isLoading}
+              filteredRepositories={filteredRepositories}
+              selectedRepoPath={selectedRepoPath}
+              onSelectRepoPath={onSelectRepoPath}
+            />
+          </div>
+        </div>
+        <ManualRepositoryPath
+          manualRepoPath={manualRepoPath}
+          onManualRepoPathChange={onManualRepoPathChange}
+          manualValidation={manualValidation}
+          onValidateManualPath={onValidateManualPath}
+          isValidating={isValidating}
+        />
+      </div>
+    </SettingsDialog>
   );
 }

@@ -162,7 +162,10 @@ async function createTeamCredential(page: Page, setup: SharedSetup, mobile: bool
   await page.getByPlaceholder("Name (e.g. OpenAI Production Key)").fill(TEAM);
   await page.getByPlaceholder("Secret value").fill("synthetic-team-value");
   const saved = waitForHttp(page, "POST", /\/api\/v1\/secrets$/);
-  await clickOrTap(page.getByRole("button", { name: "Save changes", exact: true }), mobile);
+  await clickOrTap(
+    page.getByRole("dialog").getByRole("button", { name: "Add secret", exact: true }),
+    mobile,
+  );
   expect((await saved).status()).toBe(201);
   const team = (await secrets(setup.collaborator, setup)).find((secret) => secret.name === TEAM)!;
   expect(team).toMatchObject({ team_managed: true, can_manage: true });

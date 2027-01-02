@@ -165,34 +165,31 @@ function renderStatefulForm(
   );
 }
 
-function expandFallbackSettings() {
-  fireEvent.click(screen.getByTestId("profile-fallback-settings-trigger"));
-}
+const commandPrefixRow = () => screen.queryByRole("button", { name: /^Command prefix/ });
 
-describe("ProfileFormFields command prefix visibility", () => {
-  it("keeps the command prefix behind collapsed advanced options", () => {
+describe("ProfileFormFields launch options", () => {
+  it("keeps the command prefix in a closed row until it is opened", () => {
     renderForm(formData({ cli_passthrough: false }));
+    const input = screen.getByTestId("command-prefix-input");
+    expect(input.closest("[hidden]")).not.toBeNull();
 
-    expect(screen.queryByTestId("command-prefix-input")).toBeNull();
-
-    fireEvent.click(screen.getByTestId("profile-advanced-options-trigger"));
-    expect(screen.getByTestId("command-prefix-input")).not.toBeNull();
+    fireEvent.click(commandPrefixRow()!);
+    expect(input.closest("[hidden]")).toBeNull();
   });
 
-  it("places fallback settings before advanced options at the bottom of the form", () => {
-    renderForm(formData({ cli_passthrough: false }));
-
-    const fallback = screen.getByTestId("profile-fallback-settings");
-    const advanced = screen.getByTestId("profile-advanced-options");
-    expect(
-      fallback.compareDocumentPosition(advanced) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+  it("orders Model, Permissions and Launch options", () => {
+    renderForm(formData());
+    const headings = screen.getAllByRole("heading").map((heading) => heading.textContent);
+    expect(headings.filter((name) => name !== "Profile name")).toEqual([
+      "Model",
+      "Permissions",
+      "Launch options",
+    ]);
   });
 
-  it("hides the command prefix field for a TUI-passthrough profile", () => {
+  it("hides the command prefix row for a TUI-passthrough profile", () => {
     renderForm(formData({ cli_passthrough: true, command_prefix: "greywall --" }));
-
-    expect(screen.queryByTestId("command-prefix-input")).toBeNull();
+    expect(commandPrefixRow()).toBeNull();
   });
 });
 
@@ -237,59 +234,23 @@ describe("ProfileFormFields no-silent-model-fallback rows", () => {
     ).toContain("opus");
   });
 
-  it("keeps the agent fallback row visible but disabled when auto-fallback is on", () => {
-    renderForm(formData({ auto_fallback: true }));
-    expandFallbackSettings();
-    expect(screen.queryByTestId("profile-fallback-model-field")).not.toBeNull();
-    expect(screen.getByRole("switch", { name: "Agent fallback" })).toHaveProperty("disabled", true);
-    expect(screen.queryByTestId("profile-auto-fallback-field")).not.toBeNull();
+  it.each([
+    [{}, "Use the executor default"],
+    [{ auto_fallback: true, fallback_model: "mock-fast" }, "Choose automatically"],
+    [{ require_exact_model: true, fallback_model: "mock-fast" }, "Stop with an error"],
+  ])("shows %o as one choice with no alternative picker", (stored, choice) => {
+    const onChange = vi.fn();
+    renderForm(formData(stored), modelConfig, onChange);
+    expect(screen.getByTestId("profile-unavailable-choice").textContent).toContain(choice);
+    expect(screen.queryByTestId("profile-fallback-model-field")).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("disables fallback controls while exact model is required", () => {
-    renderForm(formData({ require_exact_model: true, fallback_model: "mock-fast" }));
-    expandFallbackSettings();
-    expect(
-      screen.getByRole("switch", { name: "Require exact model" }).getAttribute("data-state"),
-    ).toBe("checked");
-    expect(
-      screen.getByRole("switch", { name: "Fallback automatically to next model" }),
-    ).toHaveProperty("disabled", true);
-    expect(screen.getByRole("switch", { name: "Agent fallback" })).toHaveProperty("disabled", true);
-    expect(screen.getByTestId("profile-fallback-settings-summary").textContent).toContain(
-      "Exact model required",
-    );
-  });
-
-  it("marks a gone fallback model red in its picker", () => {
+  it("shows the alternative model, red when it is gone", () => {
     renderForm(formData({ fallback_model: "gpt-gone" }));
-    expandFallbackSettings();
     const trigger = screen.getByRole("button", { name: "Agent fallback model settings" });
     expect(trigger.className).toContain("text-destructive");
     expect(trigger.textContent).toContain("gpt-gone");
-  });
-
-  it("hides the fallback selector until its attached switch is on", () => {
-    renderForm(formData({ auto_fallback: false }));
-    expandFallbackSettings();
-    // The optional fallback row renders its label + switch, but the model
-    // selector only appears once the user opts in via the attached switch.
-    expect(screen.queryByTestId("profile-fallback-model-field")).not.toBeNull();
-    expect(screen.queryByRole("button", { name: "Agent fallback model settings" })).toBeNull();
-  });
-
-  it("shows the fallback selector when a fallback model is configured", () => {
-    renderForm(formData({ fallback_model: "mock-fast" }));
-    expandFallbackSettings();
-    expect(screen.getByRole("button", { name: "Agent fallback model settings" })).not.toBeNull();
-  });
-
-  it("clears the fallback model when its attached switch is turned off", () => {
-    const onChange = vi.fn();
-    renderForm(formData({ fallback_model: "mock-fast" }), modelConfig, onChange);
-    expandFallbackSettings();
-    const fallbackToggle = screen.getByRole("switch", { name: "Agent fallback" });
-    fallbackToggle.click();
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ fallback_model: "" }));
   });
 });
 

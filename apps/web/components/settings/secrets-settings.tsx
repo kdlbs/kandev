@@ -1,21 +1,24 @@
 "use client";
 
-import { useEffect, useRef, type RefObject } from "react";
+import { SettingsPageHeader } from "@/components/settings/settings-typography";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button } from "@kandev/ui/button";
 import { SettingsPageTemplate } from "@/components/settings/settings-page-template";
-import { SettingsGroup } from "@/components/settings/settings-group";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SettingsOperationError } from "@/components/settings/settings-error";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import { WorkspaceSectionHeader } from "@/components/settings/workspaces/workspace-section-header";
 import { useAppStore } from "@/components/state-provider";
 import type { SecretListItem, SecretScope } from "@/lib/types/http-secrets";
 import { useWorkspaceResourceManagement } from "@/hooks/domains/workspace/use-workspace-resource-management";
 import { SecretForm, defaultFormState, type SecretFormState } from "./secret-form";
+import { SecretsShareConfirmation } from "./secrets-share-confirmation";
 import { LLMProxyHandlesGroup } from "./llm-proxy-handles-group";
 import { SecretListItemRow } from "./secrets-list-item-row";
 import { SecretDeleteConflictDialog } from "./secrets-delete-dialog";
 import { CopyMoveSecretDialog, type CopyMoveMode } from "./copy-move-secret-dialog";
-import { SecretsShareConfirmation } from "./secrets-share-confirmation";
 import { SecretsUsageDialog } from "./secrets-usage-dialog";
 import {
   getSecretDraftMeta,
@@ -130,13 +133,189 @@ function SecretsListSection({
   );
 }
 
+type SecretCreateDialogProps = {
+  open: boolean;
+  scope: SecretScope;
+  canCreateShared: boolean;
+  canCreatePersonal: boolean;
+  canCreateOrg: boolean;
+  canManageSecrets: boolean;
+  canManageProtected: boolean;
+  actions: SecretsSettingsActions;
+};
+
+function useSecretCreateDialog({
+  open,
+  scope,
+  canCreatePersonal,
+  canManageProtected,
+  canManageSecrets,
+  actions,
+}: {
+  open: boolean;
+  scope: SecretScope;
+  canCreatePersonal: boolean;
+  canManageProtected: boolean;
+  canManageSecrets: boolean;
+  actions: SecretsSettingsActions;
+}) {
+  const { t } = useTranslation();
+  const initial = (): SecretFormState => ({
+    ...defaultFormState,
+    ownerKind: canCreatePersonal ? "user" : "workspace",
+  });
+  const [formState, setFormState] = useState<SecretFormState>(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [attempted, setAttempted] = useState(false);
+  const [touched, setTouched] = useState({ name: false, value: false });
+  const [shareOpen, setShareOpen] = useState(false);
+  const shareTriggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setFormState(initial());
+    setError(null);
+    setAttempted(false);
+    setTouched({ name: false, value: false });
+    setShareOpen(false);
+    // Initial state depends on the permission props at the moment of opening.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const patchForm = (patch: Partial<SecretFormState>) => {
+    setFormState((previous) => ({ ...previous, ...patch }));
+    setError(null);
+  };
+  const nameMissing = attempted || touched.name ? !formState.name.trim() : false;
+  const valueMissing = attempted || touched.value ? !formState.value.trim() : false;
+  const canManage =
+    scope === "workspace" && formState.ownerKind === "user" ? canManageProtected : canManageSecrets;
+  const disabled = actions.isBusy || !canManage;
+  const handleSubmit = async () => {
+    setAttempted(true);
+    if (disabled || !formState.name.trim() || !formState.value.trim()) return;
+    setError(null);
+    try {
+      await actions.createSecret({ ...formState, name: formState.name.trim() });
+    } catch {
+      setError(t("settings:secretCreateFailed"));
+    }
+  };
+  return {
+    initial,
+    formState,
+    patchForm,
+    error,
+    nameMissing,
+    valueMissing,
+    canManage,
+    handleSubmit,
+    shareOpen,
+    setShareOpen,
+    shareTriggerRef,
+  };
+}
+
+function SecretCreateDialog({
+  open,
+  scope,
+  canCreateShared,
+  canCreatePersonal,
+  canCreateOrg,
+  canManageSecrets,
+  canManageProtected,
+  actions,
+}: SecretCreateDialogProps) {
+  const { t } = useTranslation();
+  const state = useSecretCreateDialog({
+    open,
+    scope,
+    canCreatePersonal,
+    canManageProtected,
+    canManageSecrets,
+    actions,
+  });
+  const { formState, patchForm, error, nameMissing, valueMissing, canManage } = state;
+  return (
+    <>
+      <SettingsDialog
+        open={open}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) actions.resetForm();
+        }}
+        title={t("settings:newSecret")}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void state.handleSubmit();
+        }}
+        error={error ? <SettingsOperationError title={error} /> : undefined}
+        contentTestId="secret-create-dialog"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className={settingsActionClassName("cursor-pointer")}
+              disabled={actions.isBusy}
+              onClick={actions.resetForm}
+            >
+              {t("settings:cancel")}
+            </Button>
+            <Button
+              type="submit"
+              className={settingsActionClassName("cursor-pointer")}
+              disabled={actions.isBusy}
+            >
+              {t("settings:addSecret")}
+            </Button>
+          </>
+        }
+      >
+        <SecretForm
+          canManage={canManage}
+          formState={formState}
+          onFormChange={patchForm}
+          onSubmit={() => undefined}
+          onCancel={actions.resetForm}
+          isValid={!nameMissing && !valueMissing}
+          isBusy={actions.isBusy}
+          submitLabel={t("settings:addSecret")}
+          showActions={false}
+          framed={false}
+          fieldLayout
+          baselineState={state.initial()}
+          canCreateShared={canCreateShared}
+          canCreatePersonal={canCreatePersonal}
+          canCreateOrg={canCreateOrg}
+          shareTriggerRef={state.shareTriggerRef}
+          nameError={nameMissing ? t("settings:aSecretNameIsRequired") : undefined}
+          valueError={valueMissing ? t("settings:aSecretValueIsRequired") : undefined}
+          onUsePolicyChange={(policy) => {
+            if (policy === "collaborators") state.setShareOpen(true);
+            else patchForm({ usePolicy: policy });
+          }}
+        />
+      </SettingsDialog>
+      <SecretsShareConfirmation
+        open={state.shareOpen}
+        targetKey="new-secret"
+        triggerRef={state.shareTriggerRef}
+        onCancel={() => state.setShareOpen(false)}
+        onConfirm={() => {
+          patchForm({ usePolicy: "collaborators" });
+          state.setShareOpen(false);
+        }}
+      />
+    </>
+  );
+}
+
 function startSecretCreation(
   actions: SecretsSettingsActions,
-  state: SecretsSettingsState,
-  canCreatePersonal: boolean,
+  _state: SecretsSettingsState,
+  _canCreatePersonal: boolean,
 ) {
   actions.startCreate();
-  if (!canCreatePersonal) state.setFormState({ ...defaultFormState, ownerKind: "workspace" });
 }
 
 /** Renders the secrets list, create/edit forms, and delete dialog for the current scope. */
@@ -152,7 +331,8 @@ function SecretsSettingsBody({
   shareTriggerRef,
   onFormChange,
   canManageDraft,
-}: SecretsSettingsBodyProps) {
+  canManageProtected,
+}: SecretsSettingsBodyProps & { canManageProtected: boolean }) {
   const { t } = useTranslation();
   const { editingId, showCreate, formState, items } = state;
   const { isValid, isBusy } = actions;
@@ -169,26 +349,6 @@ function SecretsSettingsBody({
   );
   const body = (
     <>
-      {showCreate && (
-        <SecretForm
-          canManage={canManageDraft}
-          title={t("settings:newSecret")}
-          formState={formState}
-          onFormChange={onFormChange}
-          onSubmit={actions.handleCreate}
-          onCancel={actions.resetForm}
-          isValid={isValid}
-          isBusy={isBusy}
-          submitLabel={t("settings:addSecret")}
-          showSubmit={false}
-          baselineState={defaultFormState}
-          canCreateShared={canCreateShared}
-          canCreatePersonal={canCreatePersonal}
-          canCreateOrg={canCreateOrg}
-          shareTriggerRef={shareTriggerRef}
-          onUsePolicyChange={actions.requestUsePolicyChange}
-        />
-      )}
       {editingId && (
         <SecretForm
           canManage={canManageDraft}
@@ -215,6 +375,16 @@ function SecretsSettingsBody({
         isBusy={isBusy}
       />
       {scope === "workspace" && workspaceId && <LLMProxyHandlesGroup workspaceId={workspaceId} />}
+      <SecretCreateDialog
+        open={showCreate}
+        scope={scope}
+        canCreateShared={canCreateShared}
+        canCreatePersonal={canCreatePersonal}
+        canCreateOrg={canCreateOrg}
+        canManageSecrets={canManageSecrets}
+        canManageProtected={canManageProtected}
+        actions={actions}
+      />
     </>
   );
   const description = secretScopeDescription(t, scope);
@@ -227,15 +397,14 @@ function SecretsSettingsBody({
     );
   }
   return (
-    <SettingsGroup
-      title={secretScopeTitle(t, scope)}
-      description={description}
-      data-testid="secrets-settings-body"
-      contentClassName="space-y-6 divide-y-0"
-      action={addAction}
-    >
+    <section className="min-w-0 space-y-6" data-testid="secrets-settings-body">
+      <SettingsPageHeader
+        title={secretScopeTitle(t, scope)}
+        description={description}
+        actions={addAction}
+      />
       {body}
-    </SettingsGroup>
+    </section>
   );
 }
 
@@ -258,17 +427,16 @@ function SecretsSettingsContent({
   actions: SecretsSettingsActions;
 }) {
   const { t } = useTranslation();
-  const { editingId, showCreate, formState, setFormState, items } = state;
+  const { editingId, formState, setFormState, items } = state;
   const { isValid } = actions;
   const shareTriggerRef = useRef<HTMLButtonElement>(null);
-  const { edit, isDirty, revision } = getSecretDraftMeta(items, editingId, showCreate, formState);
-  const invalidReason = secretDraftInvalidReason(t, showCreate, isDirty, isValid);
+  const { edit, isDirty, revision } = getSecretDraftMeta(items, editingId, false, formState);
+  const invalidReason = secretDraftInvalidReason(t, false, isDirty, isValid);
   const access = useWorkspaceResourceManagement(workspaceId);
   const editingSecret = items.find((secret) => secret.id === editingId);
+  const canManageProtected = scope !== "workspace" || access.canManageProtected();
   let canManageDraft = canManageSecrets;
-  if (scope === "workspace" && !showCreate) canManageDraft = access.canManage(editingSecret);
-  if (scope === "workspace" && showCreate && formState.ownerKind === "user")
-    canManageDraft = access.canManageProtected();
+  if (scope === "workspace" && editingId) canManageDraft = access.canManage(editingSecret);
   useEffect(() => {
     if (!canManageDraft && state.shareConfirmationOpen) actions.cancelShareConfirmation();
   }, [canManageDraft, state.shareConfirmationOpen, actions.cancelShareConfirmation]);
@@ -289,7 +457,7 @@ function SecretsSettingsContent({
       saveRevision={revision}
       canSave={canManageDraft && (!isDirty || isValid)}
       invalidReason={invalidReason}
-      onSave={showCreate ? actions.handleCreate : actions.handleUpdate}
+      onSave={actions.handleUpdate}
       onDiscard={actions.resetForm}
     >
       <SecretsSettingsBody
@@ -299,6 +467,7 @@ function SecretsSettingsContent({
         canCreateOrg={canCreateOrg}
         canManageSecrets={canManageSecrets}
         canManageDraft={canManageDraft}
+        canManageProtected={canManageProtected}
         state={state}
         actions={actions}
         edit={edit}

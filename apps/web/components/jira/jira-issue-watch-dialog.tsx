@@ -1,34 +1,24 @@
 "use client";
 
-import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
+import { watchSaveOperation } from "@/components/integrations/watch-stale-error";
+import { useId, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { Button } from "@kandev/ui/button";
 import { Switch } from "@kandev/ui/switch";
 import { Label } from "@kandev/ui/label";
 import { Input } from "@kandev/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@kandev/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { WatchDialogActions } from "@/components/settings/watch-dialog-actions";
+import { SettingsFieldError, SettingsOperationError } from "@/components/settings/settings-error";
+import { WatchPromptField, WatchSelectField } from "./jira-issue-watch-fields";
 import { Textarea } from "@kandev/ui/textarea";
-import { IconInfoCircle } from "@tabler/icons-react";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kandev/ui/tooltip";
-import { CliModeIcon } from "@/components/cli-mode-icon";
+import { AgentProfilePickerField } from "@/components/settings/agent-profile-picker";
 import { useAppStore } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useSettingsData } from "@/hooks/domains/settings/use-settings-data";
 import { useWorkflows } from "@/hooks/use-workflows";
 import { useWorkflowSteps, stepPlaceholder } from "@/hooks/use-workflow-steps";
 import { searchJiraTickets } from "@/lib/api/domains/jira-api";
-import { SettingsPromptEditor } from "@/components/settings/settings-prompt-editor";
-import {
-  jiraIssueWatchPlaceholders,
-  DEFAULT_JIRA_ISSUE_WATCH_PROMPT,
-} from "@/components/jira/jira-issue-watch-placeholders";
+import { DEFAULT_JIRA_ISSUE_WATCH_PROMPT } from "@/components/jira/jira-issue-watch-placeholders";
 import { STEP_DEFAULT, resolveProfileId } from "@/lib/watcher-profile-default";
 import { isSelectableAgentProfile } from "@/lib/state/slices/settings/types";
 import { WatcherRepositoryFields } from "@/components/watcher-repository-fields";
@@ -39,7 +29,6 @@ import type {
   UpdateJiraIssueWatchInput,
 } from "@/lib/types/jira";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 
 type Props = {
   open: boolean;
@@ -52,6 +41,7 @@ type Props = {
   workspaceId?: string;
   onCreate: (req: CreateJiraIssueWatchInput) => Promise<unknown>;
   onUpdate: (id: string, req: UpdateJiraIssueWatchInput) => Promise<unknown>;
+  onStaleError?: (error: unknown, operation: "create" | "update") => void;
 };
 
 type FormState = {
@@ -137,11 +127,6 @@ function useFormData(workspaceId: string) {
   const workflows = useMemo(() => allWorkflows.filter((w) => !w.hidden), [allWorkflows]);
   const agentProfiles = useAppStore((s) => s.agentProfiles.items);
   const dynamicRoutingEnabled = useFeature("dynamicAgentRouting");
-  const selectableAgentProfiles = useMemo(
-    () =>
-      agentProfiles.filter((profile) => isSelectableAgentProfile(profile, dynamicRoutingEnabled)),
-    [agentProfiles, dynamicRoutingEnabled],
-  );
   const executors = useAppStore((s) => s.executors.items);
   const allExecutorProfiles = useMemo(
     () =>
@@ -150,60 +135,21 @@ function useFormData(workspaceId: string) {
         .flatMap((e) => e.profiles ?? []),
     [executors],
   );
-  return { workflows, agentProfiles: selectableAgentProfiles, allExecutorProfiles };
-}
-
-type SelectFieldItem = { id: string; label: string; icon?: React.ReactNode };
-
-function SelectField(props: {
-  label: string;
-  description?: string;
-  value: string;
-  onChange: (v: string) => void;
-  placeholder: string;
-  items: SelectFieldItem[];
-  disabled?: boolean;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <Label>{props.label}</Label>
-      {props.description && <p className="text-xs text-muted-foreground">{props.description}</p>}
-      <Select
-        value={props.value || undefined}
-        onValueChange={props.onChange}
-        disabled={props.disabled}
-      >
-        <SelectTrigger className="cursor-pointer">
-          <SelectValue placeholder={props.placeholder} />
-        </SelectTrigger>
-        <SelectContent>
-          {props.items.map((item) => (
-            <SelectItem key={item.id} value={item.id}>
-              {item.icon ? (
-                <span className="flex items-center gap-1.5">
-                  <span>{item.label}</span>
-                  {item.icon}
-                </span>
-              ) : (
-                item.label
-              )}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  );
+  return { workflows, agentProfiles, dynamicRoutingEnabled, allExecutorProfiles };
 }
 
 function JQLField({
   workspaceId,
   jql,
   onChange,
+  error,
 }: {
   workspaceId: string;
   jql: string;
   onChange: (v: string) => void;
+  error?: string;
 }) {
+  const errorId = useId();
   const { t } = useTranslation();
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [testing, setTesting] = useState(false);
@@ -239,6 +185,8 @@ function JQLField({
       <Textarea
         value={jql}
         onChange={(e) => onChange(e.target.value)}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
         // A sample JQL query. JQL is a query language, not copy: `project`,
         // `status` and `PROJ` are the field names and project key Jira parses,
         // so a translated (or pseudo-transliterated) example would not run.
@@ -248,6 +196,7 @@ function JQLField({
         className="font-mono text-xs resize-y"
       />
       <p className="text-xs text-muted-foreground">{t("jira:atlassianJqlHelp")}</p>
+      {error && <SettingsFieldError id={errorId}>{error}</SettingsFieldError>}
       {result && (
         <p className={`text-xs ${result.ok ? "text-emerald-600" : "text-destructive"}`}>
           {result.message}
@@ -257,75 +206,21 @@ function JQLField({
   );
 }
 
-function PlaceholdersHelp() {
-  const { t } = useTranslation();
-  return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <IconInfoCircle className="h-3.5 w-3.5 text-muted-foreground/50 hover:text-muted-foreground cursor-help shrink-0" />
-        </TooltipTrigger>
-        <TooltipContent className="max-w-xs" align="start">
-          <p className="text-xs font-medium mb-1">{t("jira:availablePlaceholders")}</p>
-          <ul className="text-xs space-y-0.5">
-            {jiraIssueWatchPlaceholders(t).map((p) => (
-              <li key={p.key}>
-                <code className="text-[10px] bg-white/15 px-1 rounded">{`{{${p.key}}}`}</code>{" "}
-                <span className="opacity-70">{p.description}</span>
-              </li>
-            ))}
-          </ul>
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
-  );
-}
-
-function PromptField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const { t } = useTranslation();
-  // Memoized because `ScriptEditor` keys its Monaco completion-provider
-  // registration on `placeholders` identity. This used to be a module-scope
-  // const, so it was stable for free; now that it is built from `t`, a fresh
-  // array on every render would re-register the provider on every keystroke.
-  const placeholders = useMemo(() => jiraIssueWatchPlaceholders(t), [t]);
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-center gap-1.5">
-        <Label>{t("jira:taskPrompt")}</Label>
-        <PlaceholdersHelp />
-      </div>
-      <SettingsPromptEditor
-        value={value}
-        onChange={onChange}
-        placeholders={placeholders}
-        promptReferences
-        ariaLabel={t("jira:taskPrompt")}
-        testId="jira-issue-watch-prompt-editor"
-        help={
-          <p className="text-xs text-muted-foreground">
-            {/* The `{{` token is passed as a value so it never reaches the catalog,
-                where i18next would interpolate it away. */}
-            {t("jira:promptFieldHelp", { token: "{{" })}
-          </p>
-        }
-      />
-    </div>
-  );
-}
-
 function WorkspacePicker({
   value,
   onChange,
   disabled,
+  error,
 }: {
   value: string;
   onChange: (v: string) => void;
   disabled?: boolean;
+  error?: string;
 }) {
   const { t } = useTranslation();
   const workspaces = useAppStore((s) => s.workspaces.items);
   return (
-    <SelectField
+    <WatchSelectField
       label={t("common:workspace")}
       description={t("jira:tasksCreatedByThisWatcherLand")}
       value={value}
@@ -333,33 +228,44 @@ function WorkspacePicker({
       placeholder={t("jira:selectWorkspace")}
       items={workspaces.map((w) => ({ id: w.id, label: w.name }))}
       disabled={disabled}
+      error={error}
     />
   );
 }
 
+type WatchErrors = {
+  workflow?: string;
+  workflowStep?: string;
+};
+
 function AutomationFields({
   form,
   setForm,
+  errors,
 }: {
   form: FormState;
   setForm: React.Dispatch<React.SetStateAction<FormState>>;
+  errors: WatchErrors;
 }) {
   const { t } = useTranslation();
   const stepDefaultLabel = t("common:useStepDefaultOption");
-  const { workflows, agentProfiles, allExecutorProfiles } = useFormData(form.workspaceId);
+  const { workflows, agentProfiles, dynamicRoutingEnabled, allExecutorProfiles } = useFormData(
+    form.workspaceId,
+  );
   const { steps, loading: stepsLoading } = useWorkflowSteps(form.workflowId);
   return (
     <>
       <div className="grid grid-cols-2 gap-4">
-        <SelectField
+        <WatchSelectField
           label={t("jira:workflow")}
           description={t("jira:tasksAreCreatedInThisWorkflow")}
           value={form.workflowId}
           onChange={(v) => setForm((p) => ({ ...p, workflowId: v, workflowStepId: "" }))}
           placeholder={t("jira:selectWorkflow")}
           items={workflows.map((w) => ({ id: w.id, label: w.name }))}
+          error={errors.workflow}
         />
-        <SelectField
+        <WatchSelectField
           label={t("jira:workflowStep")}
           description={t("jira:initialStepForNewTasks")}
           value={form.workflowStepId}
@@ -367,6 +273,7 @@ function AutomationFields({
           placeholder={stepPlaceholder(form.workflowId, stepsLoading, steps.length)}
           items={steps.map((s) => ({ id: s.id, label: s.name }))}
           disabled={!form.workflowId || stepsLoading || steps.length === 0}
+          error={errors.workflowStep}
         />
       </div>
       <WatcherRepositoryFields
@@ -379,22 +286,18 @@ function AutomationFields({
         onBaseBranchChange={(baseBranch) => setForm((p) => ({ ...p, baseBranch }))}
       />
       <div className="grid grid-cols-2 gap-4">
-        <SelectField
+        <AgentProfilePickerField
           label={t("jira:agentProfile")}
           description={t("jira:optionalFallsBackToStepDefault")}
+          profiles={agentProfiles}
           value={form.agentProfileId || STEP_DEFAULT}
-          onChange={(v) => setForm((p) => ({ ...p, agentProfileId: resolveProfileId(v) }))}
+          onValueChange={(v) => setForm((p) => ({ ...p, agentProfileId: resolveProfileId(v) }))}
+          profileFilter={(profile) => isSelectableAgentProfile(profile, dynamicRoutingEnabled)}
+          fallback={{ value: STEP_DEFAULT, label: stepDefaultLabel }}
           placeholder={stepDefaultLabel}
-          items={[
-            { id: STEP_DEFAULT, label: stepDefaultLabel },
-            ...agentProfiles.map((p) => ({
-              id: p.id,
-              label: p.label,
-              icon: p.cli_passthrough ? <CliModeIcon /> : undefined,
-            })),
-          ]}
+          testId="jira-issue-watch-agent-profile"
         />
-        <SelectField
+        <WatchSelectField
           label={t("jira:executorProfile")}
           description={t("jira:optionalFallsBackToStepDefault")}
           value={form.executorProfileId || STEP_DEFAULT}
@@ -477,13 +380,6 @@ function SettingsFields({
   );
 }
 
-// `t` is threaded in: this is a plain function, and the guard only inspects JSX,
-// so a literal returned from here would never be reported.
-function savingLabel(t: TFunction, saving: boolean, isEdit: boolean): string {
-  if (saving) return t("jira:saving");
-  return isEdit ? t("jira:update") : t("jira:create");
-}
-
 export function JiraIssueWatchDialog(props: Props) {
   if (!props.open) return null;
   return (
@@ -494,8 +390,13 @@ export function JiraIssueWatchDialog(props: Props) {
   );
 }
 
-function useWatchSave({ watch, onCreate, onUpdate, onOpenChange }: Props, form: FormState) {
+function useWatchSave(
+  { watch, onCreate, onUpdate, onOpenChange, onStaleError }: Props,
+  form: FormState,
+) {
+  const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const live = useRef(false);
   const pending = useRef<object | null>(null);
   useLayoutEffect(() => {
@@ -543,13 +444,37 @@ function useWatchSave({ watch, onCreate, onUpdate, onOpenChange }: Props, form: 
         await onCreate({ ...payload, workspaceId: form.workspaceId });
       }
       if (live.current && pending.current === request) changeOpen(false);
-    } catch {
-      // Error surfaced by caller's toast.
+    } catch (cause) {
+      if (live.current && pending.current === request)
+        setError(cause instanceof Error ? cause.message : t("jira:watchSaveFailed"));
+      else onStaleError?.(cause, watchSaveOperation(watch));
     } finally {
       if (live.current && pending.current === request) retireSave();
     }
-  }, [form, watch, onCreate, onUpdate, changeOpen, retireSave]);
-  return { saving, handleSave, changeOpen, retireSave };
+  }, [changeOpen, form, onCreate, onOpenChange, onStaleError, onUpdate, retireSave, t, watch]);
+  return { saving, error, setError, handleSave, changeOpen, retireSave };
+}
+
+function jiraWatchErrors(form: FormState, attempted: boolean, t: (key: string) => string) {
+  return {
+    workspace: attempted && !form.workspaceId ? t("common:watchSelectWorkspace") : undefined,
+    jql: attempted && !form.jql.trim() ? t("jira:watchJqlRequired") : undefined,
+    workflow: attempted && !form.workflowId ? t("common:watchSelectWorkflow") : undefined,
+    workflowStep:
+      attempted && !form.workflowStepId ? t("common:watchSelectWorkflowStep") : undefined,
+    prompt: attempted && !form.prompt.trim() ? t("common:watchEnterPrompt") : undefined,
+  };
+}
+
+function jiraWatchInvalid(form: FormState) {
+  return (
+    !form.workspaceId ||
+    !form.jql.trim() ||
+    !form.workflowId ||
+    !form.workflowStepId ||
+    !form.prompt.trim() ||
+    parseMaxInflightTasks(form.maxInflightTasks) === "invalid"
+  );
 }
 
 function WatchDialogOpening(props: Props) {
@@ -559,72 +484,83 @@ function WatchDialogOpening(props: Props) {
   const [form, setForm] = useState<FormState>(() =>
     watch ? formStateFromWatch(watch) : makeEmptyForm(workspaceId ?? activeWorkspaceId ?? ""),
   );
-  const { saving, handleSave, changeOpen, retireSave } = useWatchSave(props, form);
+  const { saving, error, setError, handleSave, changeOpen, retireSave } = useWatchSave(props, form);
+  const [attempted, setAttempted] = useState(false);
+  const updateForm = useCallback<React.Dispatch<React.SetStateAction<FormState>>>(
+    (action) => {
+      setError(null);
+      setForm(action);
+    },
+    [setError, setForm],
+  );
 
   // Default hydration can fill an empty workspace without replacing raw input
   // or a workspace already selected for this opening.
   useEffect(() => {
     if (!watch && !workspaceId && activeWorkspaceId) {
-      setForm((previous) =>
+      updateForm((previous) =>
         previous.workspaceId ? previous : clearWorkspaceScopedForm(previous, activeWorkspaceId),
       );
     }
-  }, [watch, workspaceId, activeWorkspaceId]);
+  }, [watch, workspaceId, activeWorkspaceId, updateForm]);
   const changeWorkspace = useCallback(
     (nextWorkspace: string) => {
       if (nextWorkspace === form.workspaceId) return;
       retireSave();
-      setForm((previous) => clearWorkspaceScopedForm(previous, nextWorkspace));
+      updateForm((previous) => clearWorkspaceScopedForm(previous, nextWorkspace));
     },
-    [form.workspaceId, retireSave],
+    [form.workspaceId, retireSave, updateForm],
   );
 
   const workspaceLocked = !!watch || !!workspaceId;
-  const parsedMaxInflight = parseMaxInflightTasks(form.maxInflightTasks);
-  const canSave =
-    !!form.workspaceId &&
-    !!form.jql.trim() &&
-    !!form.workflowId &&
-    !!form.workflowStepId &&
-    !!form.prompt.trim() &&
-    parsedMaxInflight !== "invalid";
+  const errors = jiraWatchErrors(form, attempted, t);
+  const submit = () => {
+    setAttempted(true);
+    setError(null);
+    if (jiraWatchInvalid(form)) return;
+    void handleSave();
+  };
 
   return (
-    <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogContent className="w-full max-w-full sm:w-[800px] sm:max-w-none max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>
-            {watch ? t("jira:editJiraWatcher") : t("jira:createJiraWatcher")}
-          </DialogTitle>
-          <DialogDescription>{t("jira:watchDialogDescription")}</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-5">
-          <WorkspacePicker
-            value={form.workspaceId}
-            onChange={changeWorkspace}
-            disabled={workspaceLocked}
-          />
-          <JQLField
-            workspaceId={form.workspaceId}
-            jql={form.jql}
-            onChange={(v) => setForm((p) => ({ ...p, jql: v }))}
-          />
-          <AutomationFields form={form} setForm={setForm} />
-          <PromptField
-            value={form.prompt}
-            onChange={(v) => setForm((p) => ({ ...p, prompt: v }))}
-          />
-          <SettingsFields form={form} setForm={setForm} />
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => changeOpen(false)} className="cursor-pointer">
-            {t("common:cancel")}
-          </Button>
-          <Button onClick={handleSave} disabled={saving || !canSave} className="cursor-pointer">
-            {savingLabel(t, saving, !!watch)}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open={open}
+      onOpenChange={changeOpen}
+      size="wide"
+      title={watch ? t("jira:editJiraWatcher") : t("jira:createJiraWatcher")}
+      description={t("jira:watchDialogDescription")}
+      contentTestId="jira-issue-watch-dialog"
+      error={error ? <SettingsOperationError title={error} /> : undefined}
+      footer={
+        <WatchDialogActions
+          onCancel={() => changeOpen(false)}
+          onSubmit={submit}
+          saving={saving}
+          submitLabel={watch ? t("jira:update") : t("jira:create")}
+          savingLabel={t("jira:saving")}
+        />
+      }
+    >
+      <div className="space-y-5">
+        <WorkspacePicker
+          value={form.workspaceId}
+          onChange={changeWorkspace}
+          disabled={workspaceLocked}
+          error={errors.workspace}
+        />
+        <JQLField
+          workspaceId={form.workspaceId}
+          jql={form.jql}
+          onChange={(v) => updateForm((p) => ({ ...p, jql: v }))}
+          error={errors.jql}
+        />
+        <AutomationFields form={form} setForm={updateForm} errors={errors} />
+        <WatchPromptField
+          value={form.prompt}
+          onChange={(v) => updateForm((p) => ({ ...p, prompt: v }))}
+          error={errors.prompt}
+        />
+        <SettingsFields form={form} setForm={updateForm} />
+      </div>
+    </SettingsDialog>
   );
 }

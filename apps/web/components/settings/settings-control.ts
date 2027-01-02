@@ -7,6 +7,13 @@ export function settingsControlClassName(className?: string) {
   return cn(controlSizingClassName("standard"), SETTINGS_TYPOGRAPHY.control, className);
 }
 
+/** Profile and model selectors share the same field face and alignment. */
+export const settingsSelectTriggerClassName = cn(
+  controlSizingClassName("standard"),
+  SETTINGS_TYPOGRAPHY.control,
+  "min-w-0 items-center gap-1.5 overflow-hidden rounded-md border border-input bg-background px-2 py-1.5 text-xs/relaxed font-normal whitespace-nowrap transition-colors hover:bg-secondary/50 focus-visible:border-ring focus-visible:ring-ring/35 focus-visible:ring-[2px] aria-invalid:border-destructive aria-invalid:ring-destructive/25 disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-55 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+);
+
 /** Credential and secret fields share the technical value treatment. */
 export function settingsCredentialClassName(className?: string) {
   return settingsControlClassName(cn("font-mono", className));

@@ -482,9 +482,9 @@ it("validates hover drafts, preserves them after a failed save, and discards", a
   renderAppearance();
   const delay = screen.getByRole("spinbutton", { name: "Hover delay (ms)" });
   fireEvent.change(delay, { target: { value: "" } });
-  expect(
-    (screen.getByRole("button", { name: SAVE_CHANGES_LABEL }) as HTMLButtonElement).disabled,
-  ).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: SAVE_CHANGES_LABEL }));
+  expect(document.activeElement).toBe(delay);
+  expect(apiMocks.updateUserSettings).not.toHaveBeenCalled();
   fireEvent.change(delay, { target: { value: "750" } });
   apiMocks.updateUserSettings.mockRejectedValueOnce(new Error("Save failed"));
   fireEvent.click(screen.getByRole("button", { name: SAVE_CHANGES_LABEL }));

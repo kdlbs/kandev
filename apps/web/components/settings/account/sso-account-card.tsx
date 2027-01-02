@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconShieldCheck } from "@tabler/icons-react";
@@ -8,7 +9,7 @@ import { CardContent } from "@kandev/ui/card";
 import { Input } from "@kandev/ui/input";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { SettingsCardHeader } from "@/components/settings/settings-card-header";
-import { SettingsErrorText, SettingsFieldLabel } from "@/components/settings/settings-typography";
+import { SettingsFieldLabel } from "@/components/settings/settings-typography";
 import { useSsoAccountStatus } from "@/hooks/domains/auth/use-sso-account";
 import type { SsoAccountStatus } from "@/lib/api/domains/auth-api";
 
@@ -68,9 +69,9 @@ export function SsoAccountCard() {
             <p className="text-sm font-medium">{t("account:ssoEligible")}</p>
           ) : null}
           {outcomeKey && (
-            <SettingsErrorText role="status" data-testid="account-sso-outcome">
+            <SettingsFieldError role="status" data-testid="account-sso-outcome">
               {t(outcomeKey)}
-            </SettingsErrorText>
+            </SettingsFieldError>
           )}
         </div>
         {status.eligible && !status.connected ? <ConnectControl status={status} /> : null}
@@ -86,7 +87,9 @@ export function SsoAccountCard() {
           </Button>
         )}
         {cancelError && (
-          <SettingsErrorText role="alert">{t("account:ssoCancelHandoffFailed")}</SettingsErrorText>
+          <SettingsFieldError role="alert">
+            {t("account:ssoCancelHandoffFailed")}
+          </SettingsFieldError>
         )}
         {status.eligible && !status.connected ? (
           <p className="text-xs text-muted-foreground">{t("account:ssoConnectHelp")}</p>

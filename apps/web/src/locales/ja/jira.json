@@ -227,5 +227,7 @@
   "clearViewAsDefault": "{{name}} をデフォルトビューから解除",
   "defaultViewDeleteFailed": "保存した Jira ビューを削除できませんでした。もう一度お試しください。",
   "defaultViewSaveFailed": "Jira のデフォルトビューを保存できませんでした。もう一度お試しください。",
-  "setViewAsDefault": "{{name}} をデフォルトビューに設定"
+  "setViewAsDefault": "{{name}} をデフォルトビューに設定",
+  "watchJqlRequired": "JQL クエリを入力してください。",
+  "watchSaveFailed": "Jira ウォッチャーを保存できませんでした。もう一度お試しください。"
 }

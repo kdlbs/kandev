@@ -3,14 +3,6 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
 import { Progress } from "@kandev/ui/progress";
 import { Spinner } from "@kandev/ui/spinner";
 import { IconAlertTriangle, IconCheck } from "@tabler/icons-react";
@@ -27,6 +19,8 @@ import {
   percentDone,
 } from "@/lib/startup-progress/format";
 import type { StartupSnapshot, StartupStepSnapshot } from "@/lib/startup-progress/types";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 
 type RestartProgressDialogProps = {
   phase: KandevRestartPhase;
@@ -48,39 +42,41 @@ export function RestartProgressDialog({
   const done = phase === "done";
   const failed = phase === "error";
   return (
-    <Dialog open onOpenChange={(open) => !open && (done || failed) && onDismiss()}>
-      <DialogContent
-        className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-md"
-        data-testid="restart-progress-dialog"
-        data-phase={phase}
-      >
-        <DialogHeader className="shrink-0">
-          <DialogTitle className="flex items-center gap-2">
-            <RestartStatusIcon phase={phase} />
-            {restartTitle(phase, t)}
-          </DialogTitle>
-          <DialogDescription>{restartDescription(phase, errorMessage, t)}</DialogDescription>
-        </DialogHeader>
-        {(phase === "restarting" || ((done || failed) && startupProgress.snapshot)) && (
-          <StartupProgressDetail
-            snapshot={startupProgress.snapshot}
-            lastKnown={startupProgress.lastKnown}
-            t={t}
-          />
-        )}
-        {(done || failed) && (
-          <DialogFooter className="shrink-0">
-            <Button
-              variant={failed ? "outline" : "default"}
-              className="h-12 w-full cursor-pointer sm:h-7 sm:w-auto"
-              onClick={done ? () => window.location.reload() : onDismiss}
-            >
-              {done ? t("system:reloadPage") : t("system:dismiss")}
-            </Button>
-          </DialogFooter>
-        )}
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open
+      onOpenChange={(open) => {
+        if (!open && (done || failed)) onDismiss();
+      }}
+      title={
+        <span className="flex items-center gap-2">
+          <RestartStatusIcon phase={phase} />
+          {restartTitle(phase, t)}
+        </span>
+      }
+      description={restartDescription(phase, errorMessage, t)}
+      contentTestId="restart-progress-dialog"
+      bodyClassName="flex min-h-0 flex-col overflow-hidden px-4 py-4"
+      contentProps={{ "data-phase": phase }}
+      footer={
+        done || failed ? (
+          <Button
+            variant={failed ? "outline" : "default"}
+            className={settingsActionClassName("cursor-pointer")}
+            onClick={done ? () => window.location.reload() : onDismiss}
+          >
+            {done ? t("system:reloadPage") : t("system:dismiss")}
+          </Button>
+        ) : undefined
+      }
+    >
+      {(phase === "restarting" || ((done || failed) && startupProgress.snapshot)) && (
+        <StartupProgressDetail
+          snapshot={startupProgress.snapshot}
+          lastKnown={startupProgress.lastKnown}
+          t={t}
+        />
+      )}
+    </SettingsDialog>
   );
 }
 

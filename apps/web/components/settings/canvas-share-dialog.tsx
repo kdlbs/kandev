@@ -3,27 +3,11 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from "@kandev/ui/drawer";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { Textarea } from "@kandev/ui/textarea";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useCanvasShare } from "@/hooks/domains/canvas/use-canvas-share";
 import { useCanvasExportDefaults } from "@/hooks/domains/canvas/use-canvas-export-defaults";
 import {
@@ -69,7 +53,6 @@ export function CanvasShareDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
   const share = useCanvasShare(canvas);
   const { reset, cancel, invalidate } = share;
   const [metadata, setMetadata] = useState<ShareMetadata>(() => seedShareMetadata(canvas));
@@ -149,58 +132,39 @@ export function CanvasShareDialog({
       })
       .catch(() => undefined);
   };
-  const body = (
-    <CanvasShareBody
-      canvas={canvas}
-      defaults={defaults}
-      defaultsLoading={defaultsLoading}
-      defaultsError={defaultsError}
-      onRetry={retry}
-      metadata={metadata}
-      onChange={updateMetadata}
-      detailsOpen={detailsOpen}
-      onDetailsOpenChange={setDetailsOpen}
-      onPrepare={prepare}
-      share={share}
-    />
-  );
-  const footer = (
-    <div className="flex shrink-0 flex-col-reverse gap-2 border-t px-4 py-3 md:flex-row md:justify-end">
-      <Button
-        variant="outline"
-        className="min-h-11 cursor-pointer md:min-h-7 [@media(pointer:coarse)]:min-h-11"
-        onClick={close}
-      >
-        {t("common:cancel")}
-      </Button>
-    </div>
-  );
-
-  if (isMobile) {
-    return (
-      <Drawer open={open} onOpenChange={handleOpenChange}>
-        <DrawerContent className="flex h-[100dvh] max-h-[100dvh] flex-col overflow-hidden">
-          <DrawerHeader className="shrink-0 px-4 py-3 text-left">
-            <DrawerTitle>{t("canvases:shareCanvas")}</DrawerTitle>
-            <DrawerDescription>{t("canvases:shareCanvasDescription")}</DrawerDescription>
-          </DrawerHeader>
-          {body}
-          <DrawerFooter className="shrink-0 p-0">{footer}</DrawerFooter>
-        </DrawerContent>
-      </Drawer>
-    );
-  }
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-        <DialogHeader className="shrink-0 px-4 pb-1 pt-3 text-left">
-          <DialogTitle>{t("canvases:shareCanvas")}</DialogTitle>
-          <DialogDescription>{t("canvases:shareCanvasDescription")}</DialogDescription>
-        </DialogHeader>
-        {body}
-        <DialogFooter className="p-0">{footer}</DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      size="wide"
+      title={t("canvases:shareCanvas")}
+      description={t("canvases:shareCanvasDescription")}
+      contentTestId="canvas-share-dialog"
+      footer={
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 cursor-pointer md:min-h-7 [@media(pointer:coarse)]:min-h-11"
+          onClick={close}
+        >
+          {t("common:cancel")}
+        </Button>
+      }
+    >
+      <CanvasShareBody
+        canvas={canvas}
+        defaults={defaults}
+        defaultsLoading={defaultsLoading}
+        defaultsError={defaultsError}
+        onRetry={retry}
+        metadata={metadata}
+        onChange={updateMetadata}
+        detailsOpen={detailsOpen}
+        onDetailsOpenChange={setDetailsOpen}
+        onPrepare={prepare}
+        share={share}
+      />
+    </SettingsDialog>
   );
 }
 
@@ -233,7 +197,7 @@ function CanvasShareBody({
 }: ShareBodyProps) {
   const { t } = useTranslation();
   return (
-    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4">
+    <div className="space-y-4">
       {!canvas?.active_release_id || canvas.active_release_status !== "valid" ? (
         <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
           {t("canvases:shareNoRelease")}

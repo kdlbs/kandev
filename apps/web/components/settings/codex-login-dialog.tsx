@@ -2,23 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconCheck, IconCopy, IconExternalLink, IconLoader2 } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerDescription,
-  DrawerFooter,
-} from "@kandev/ui/drawer";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { SettingsDialog } from "./settings-dialog";
 import { openExternalLink } from "@/lib/desktop/external-links";
 import { copyToClipboard } from "@/lib/utils/copy-to-clipboard";
 import { useCodexLogin } from "./use-codex-login";
@@ -106,60 +90,37 @@ function Interaction({ flow, onTerminal }: { flow: Flow; onTerminal: () => void 
 
 export function CodexLoginDialog(props: Props) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
   const flow = useCodexLogin(props);
   const { login, method, restart } = flow;
-  const title = t("agents:codexSignIn");
-  const description = t("agents:codexTarget");
-  const body = <Interaction flow={flow} onTerminal={props.onTerminal} />;
-  const actions = (
-    <>
-      {["waiting", "expired", "failed", "unsupported"].includes(login.state) && (
-        <Button
-          type="button"
-          variant="ghost"
-          className="h-auto whitespace-normal md:mr-auto"
-          onClick={() => void restart(method === "browser" ? "device" : "browser")}
-        >
-          {method === "browser" ? t("agents:codexUseCode") : t("agents:codexUseBrowser")}
-        </Button>
-      )}
-      <Button type="button" variant="outline" onClick={props.onClose}>
-        {t("common:cancel")}
-      </Button>
-    </>
-  );
-  const close = (open: boolean) => {
-    if (!open) props.onClose();
-  };
-  if (isMobile)
-    return (
-      <Drawer open onOpenChange={close}>
-        <DrawerContent
-          className="max-h-[92dvh] [&_button]:min-h-11 [&_button]:whitespace-normal"
-          onCloseAutoFocus={props.onCloseAutoFocus}
-        >
-          <DrawerHeader className="text-left">
-            <DrawerTitle>{title}</DrawerTitle>
-            <DrawerDescription>{description}</DrawerDescription>
-          </DrawerHeader>
-          <div className="overflow-y-auto px-4">{body}</div>
-          <DrawerFooter className="pb-[max(1rem,env(safe-area-inset-bottom))]">
-            {actions}
-          </DrawerFooter>
-        </DrawerContent>
-      </Drawer>
-    );
   return (
-    <Dialog open onOpenChange={close}>
-      <DialogContent className="sm:max-w-md" onCloseAutoFocus={props.onCloseAutoFocus}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        {body}
-        <DialogFooter>{actions}</DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) props.onClose();
+      }}
+      title={t("agents:codexSignIn")}
+      description={t("agents:codexTarget")}
+      size="wide"
+      onCloseAutoFocus={props.onCloseAutoFocus}
+      footer={
+        <>
+          {["waiting", "expired", "failed", "unsupported"].includes(login.state) && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-auto whitespace-normal md:mr-auto"
+              onClick={() => void restart(method === "browser" ? "device" : "browser")}
+            >
+              {method === "browser" ? t("agents:codexUseCode") : t("agents:codexUseBrowser")}
+            </Button>
+          )}
+          <Button type="button" variant="outline" onClick={props.onClose}>
+            {t("common:cancel")}
+          </Button>
+        </>
+      }
+    >
+      <Interaction flow={flow} onTerminal={props.onTerminal} />
+    </SettingsDialog>
   );
 }

@@ -301,6 +301,7 @@ function useCoordinatedInstanceSave({
   const isDirty = instance === null || revision !== JSON.stringify(baseline);
 
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: `sentry-instance:${instance?.id ?? "new"}:${openingId}`,
     revision,
     isDirty,

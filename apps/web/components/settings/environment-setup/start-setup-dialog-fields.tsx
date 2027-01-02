@@ -1,39 +1,121 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
 import { linkToTask } from "@/lib/links";
-import { DialogFooter } from "@kandev/ui/dialog";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
-import { Input } from "@kandev/ui/input";
 import { Textarea } from "@kandev/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { IconCheck, IconLock, IconTrash, IconX } from "@tabler/icons-react";
+import { BranchSelector } from "@/components/branch-selector";
 import {
   settingsActionClassName,
-  settingsControlClassName,
+  settingsSelectTriggerClassName,
 } from "@/components/settings/settings-control";
 import { SettingsField } from "@/components/settings/settings-field";
+import { cn } from "@/lib/utils";
+import { useBranches } from "@/hooks/domains/workspace/use-repository-branches";
+import { useOptionalAppStoreApi } from "@/components/state-provider";
 import { useAgentProfileOptions } from "@/components/task-create-dialog-options";
-import { AgentSelector } from "@/components/task-create-dialog-selectors";
+import { AgentProfilePicker } from "@/components/settings/agent-profile-picker";
+import { useFeature } from "@/hooks/domains/features/use-feature";
 import { executorProfileCredentialsPath } from "@/lib/settings/executor-settings-routes";
+import { isSelectableAgentProfile } from "@/lib/state/slices/settings/types";
 import type { EnvironmentSetupRun } from "@/lib/api/domains/environment-setup-api";
 import type { Repository } from "@/lib/types/http";
 import type { buildEnvironmentSetupAgentOptions } from "./environment-setup-options";
-import { SETUP_SELECT_TRIGGER_CLASS, SetupMultiSelect } from "./setup-multi-select";
+import { SetupMultiSelect } from "./setup-multi-select";
 import type { AgentCredentialState } from "./use-agent-credential-states";
 
 type WorkspaceOption = { id: string; name: string };
 type AgentOptions = ReturnType<typeof buildEnvironmentSetupAgentOptions>;
+const SETTINGS_ACTION_POINTER_CLASS = settingsActionClassName("cursor-pointer");
+
+type BranchFieldProps = {
+  workspaceId: string;
+  repository: Repository;
+  value: string;
+  onChange: (branch: string) => void;
+};
+
+function BranchSelectorField({
+  workspaceId,
+  repository,
+  value,
+  onChange,
+  branches,
+  loading,
+  onOpenChange,
+  onRefresh,
+}: BranchFieldProps & {
+  branches: Array<{ name: string }>;
+  loading: boolean;
+  onOpenChange?: (open: boolean) => void;
+  onRefresh?: () => void;
+}) {
+  const { t } = useTranslation();
+  const options = branches.map((branch) => ({ value: branch.name, label: branch.name }));
+  if (value && !options.some((option) => option.value === value)) {
+    options.unshift({ value, label: value });
+  }
+  const label = t("executors:environmentSetupBranchFor", { name: repository.name });
+  return (
+    <BranchSelector
+      options={options}
+      value={value}
+      onValueChange={onChange}
+      disabled={!workspaceId}
+      placeholder={t("executors:environmentSetupBranchPlaceholder")}
+      searchPlaceholder={t("task:searchBranches")}
+      emptyMessage={t("task:noBranchesFound")}
+      ariaLabel={label}
+      testId={`environment-setup-branch-${repository.id}`}
+      triggerClassName={cn(settingsSelectTriggerClassName, "w-36 sm:w-44")}
+      loading={loading}
+      onRefresh={onRefresh}
+      onOpenChange={onOpenChange}
+      allowCustomValue
+      customValueLabel={(branch) => t("executors:environmentSetupUseBranch", { branch })}
+    />
+  );
+}
+
+function ConnectedBranchField(props: BranchFieldProps) {
+  const [opened, setOpened] = useState(false);
+  const branchSource = props.workspaceId
+    ? ({ kind: "id", workspaceId: props.workspaceId, repositoryId: props.repository.id } as const)
+    : null;
+  const { branches, isLoading, refresh } = useBranches(branchSource, opened);
+  return (
+    <BranchSelectorField
+      {...props}
+      branches={branches}
+      loading={opened && isLoading}
+      onOpenChange={(open) => {
+        if (open) setOpened(true);
+      }}
+      onRefresh={() => void refresh?.()}
+    />
+  );
+}
+
+function BranchField(props: BranchFieldProps) {
+  const store = useOptionalAppStoreApi();
+  if (!store) return <BranchSelectorField {...props} branches={[]} loading={false} />;
+  return <ConnectedBranchField {...props} />;
+}
 
 export function RepositoriesField({
+  workspaceId,
   repositories,
   loading,
   selected,
   onToggle,
   onBranchChange,
 }: {
+  workspaceId: string;
   repositories: Repository[];
   loading: boolean;
   selected: Record<string, string>;
@@ -58,12 +140,11 @@ export function RepositoriesField({
             data-testid="environment-setup-selected-repository"
           >
             <span className="min-w-0 flex-1 truncate text-sm md:text-xs">{repository.name}</span>
-            <Input
+            <BranchField
+              workspaceId={workspaceId}
+              repository={repository}
               value={selected[repository.id]}
-              onChange={(event) => onBranchChange(repository.id, event.target.value)}
-              aria-label={t("executors:environmentSetupBranchFor", { name: repository.name })}
-              className={settingsControlClassName("w-32 font-mono sm:w-44")}
-              data-testid={`environment-setup-branch-${repository.id}`}
+              onChange={(branch) => onBranchChange(repository.id, branch)}
             />
             <RemoveButton
               label={t("executors:environmentSetupRemoveRepository", { name: repository.name })}
@@ -148,10 +229,9 @@ export function WorkspaceSelectField({
 type SelectorOption = ReturnType<typeof useAgentProfileOptions>[number];
 
 /** The shared agent options, naming the workflows that use each agent. */
-export function useSetupAgentOptions(options: AgentOptions): SelectorOption[] {
+export function useSetupAgentOptions(options: AgentOptions) {
   const { t } = useTranslation();
-  const selectorOptions = useAgentProfileOptions(options);
-  return selectorOptions.map((option) => {
+  const selectorOptions = useAgentProfileOptions(options).map((option) => {
     const workflows = options.find(({ id }) => id === option.value)?.workflowNames ?? [];
     return {
       ...option,
@@ -161,17 +241,20 @@ export function useSetupAgentOptions(options: AgentOptions): SelectorOption[] {
           : t("executors:environmentSetupOtherAgents"),
     };
   });
+  return { profiles: options, selectorOptions };
 }
 
 export function SetupAgentField({
-  options,
+  profiles,
+  disabled,
   value,
   onChange,
   credentialState,
   profileId,
   onRetryCredentials,
 }: {
-  options: SelectorOption[];
+  profiles: AgentOptions;
+  disabled: boolean;
   value: string;
   onChange: (value: string) => void;
   credentialState: AgentCredentialState | undefined;
@@ -179,32 +262,42 @@ export function SetupAgentField({
   onRetryCredentials: () => void;
 }) {
   const { t } = useTranslation();
-  const selected = options.find((option) => option.value === value);
+  const dynamicRoutingEnabled = useFeature("dynamicAgentRouting");
+  const selected = profiles.find((option) => option.id === value);
+  const credentialStatus = selected ? (
+    <AgentCredentialLine
+      label={selected.label}
+      state={credentialState}
+      profileId={profileId}
+      onRetry={onRetryCredentials}
+      testId="environment-setup-agent-credentials-error"
+    />
+  ) : undefined;
+  const credentialIsError =
+    credentialState === "missing_credentials" || credentialState === "error";
   return (
     <SettingsField
       label={t("executors:environmentSetupSetupAgent")}
       labelProps={{ htmlFor: "environment-setup-agent" }}
+      error={credentialIsError ? credentialStatus : undefined}
     >
-      <AgentSelector
-        options={options}
+      <AgentProfilePicker
+        profiles={profiles}
         value={value}
         onValueChange={(next) => next && onChange(next)}
-        disabled={options.length === 0}
+        disabled={disabled}
+        profileFilter={(profile) => isSelectableAgentProfile(profile, dynamicRoutingEnabled)}
+        group={(profile) =>
+          profile.workflowNames.length > 0
+            ? t("executors:environmentSetupUsedInWorkflows")
+            : t("executors:environmentSetupOtherAgents")
+        }
         placeholder={t("executors:environmentSetupSelectAgent")}
-        triggerClassName={SETUP_SELECT_TRIGGER_CLASS}
+        triggerClassName="w-full"
         triggerId="environment-setup-agent"
-        popoverPortal
         testId="environment-setup-agent-select"
       />
-      {selected && (
-        <AgentCredentialLine
-          label={selected.label}
-          state={credentialState}
-          profileId={profileId}
-          onRetry={onRetryCredentials}
-          testId="environment-setup-agent-credentials-error"
-        />
-      )}
+      {!credentialIsError && credentialStatus}
     </SettingsField>
   );
 }
@@ -230,11 +323,26 @@ export function AgentsToTestField({
       selected.includes(value) &&
       (states[value] === "missing_credentials" || states[value] === "error"),
   );
+  const credentialErrors = problems.length > 0 && (
+    <span className="block space-y-1">
+      {problems.map((option) => (
+        <AgentCredentialLine
+          key={option.value}
+          label={option.label}
+          state={states[option.value]}
+          profileId={profileId}
+          onRetry={onRetryCredentials}
+          testId="environment-setup-test-agent-credentials-error"
+        />
+      ))}
+    </span>
+  );
   return (
     <SettingsField
       label={t("executors:environmentSetupAgentsToTest")}
       labelProps={{ htmlFor: "environment-setup-test-agents" }}
       helper={t("executors:environmentSetupAgentQuotaNotice")}
+      error={credentialErrors || undefined}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2">
         {options
@@ -274,16 +382,6 @@ export function AgentsToTestField({
           optionTestIdPrefix="environment-setup-test-agent"
         />
       </div>
-      {problems.map((option) => (
-        <AgentCredentialLine
-          key={option.value}
-          label={option.label}
-          state={states[option.value]}
-          profileId={profileId}
-          onRetry={onRetryCredentials}
-          testId="environment-setup-test-agent-credentials-error"
-        />
-      ))}
     </SettingsField>
   );
 }
@@ -306,11 +404,7 @@ function AgentCredentialLine({
   if (state === "missing_credentials" || state === "error") {
     const missing = state === "missing_credentials";
     return (
-      <div
-        role="alert"
-        className="flex flex-wrap items-center gap-x-2 text-[11px] text-destructive"
-        data-testid={testId}
-      >
+      <span className="flex flex-wrap items-center gap-x-2" data-testid={testId}>
         <span className="flex min-w-0 items-center gap-1">
           <IconLock className="size-3.5 shrink-0" aria-hidden="true" />
           {missing
@@ -333,7 +427,7 @@ function AgentCredentialLine({
             {t("executors:environmentSetupCheckAgain")}
           </button>
         )}
-      </div>
+      </span>
     );
   }
   const checking = !state || state === "loading";
@@ -375,7 +469,7 @@ export function ActiveSetupRunNotice({
       </p>
       <p className="text-muted-foreground">{t("executors:environmentSetupActiveRunHint")}</p>
       <div className="flex flex-wrap gap-2">
-        <Button asChild variant="outline" className={settingsActionClassName("cursor-pointer")}>
+        <Button asChild variant="outline" className={SETTINGS_ACTION_POINTER_CLASS}>
           <Link href={linkToTask(activeRun.task_id)}>
             {t("executors:environmentSetupOpenActiveTask")}
           </Link>
@@ -383,7 +477,7 @@ export function ActiveSetupRunNotice({
         <Button
           type="button"
           variant="outline"
-          className={settingsActionClassName("cursor-pointer")}
+          className={SETTINGS_ACTION_POINTER_CLASS}
           disabled={submitting}
           onClick={onCancelRun}
         >
@@ -394,7 +488,7 @@ export function ActiveSetupRunNotice({
           <Button
             type="button"
             variant="outline"
-            className={settingsActionClassName("cursor-pointer")}
+            className={SETTINGS_ACTION_POINTER_CLASS}
             onClick={onConfirmReplace}
           >
             {t("executors:environmentSetupReplaceActiveRun")}
@@ -439,30 +533,27 @@ export function StartSetupDialogFooter({
   canSubmit,
   submitting,
   onCancel,
-  onStart,
 }: {
   activeRun?: EnvironmentSetupRun;
   canSubmit: boolean;
   submitting: boolean;
   onCancel: () => void;
-  onStart: () => void;
 }) {
   const { t } = useTranslation();
   return (
-    <DialogFooter className="border-t px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <>
       <Button
         type="button"
         variant="outline"
-        className={settingsActionClassName("cursor-pointer max-md:hidden")}
+        className={SETTINGS_ACTION_POINTER_CLASS}
         onClick={onCancel}
         disabled={submitting}
       >
         {t("common:cancel")}
       </Button>
       <Button
-        type="button"
-        className={settingsActionClassName("cursor-pointer max-md:h-12 max-md:w-full")}
-        onClick={onStart}
+        type="submit"
+        className={SETTINGS_ACTION_POINTER_CLASS}
         disabled={!canSubmit}
         data-testid="environment-setup-start-submit"
       >
@@ -470,6 +561,6 @@ export function StartSetupDialogFooter({
           ? t("executors:environmentSetupReplaceActiveRun")
           : t("executors:environmentSetupStart")}
       </Button>
-    </DialogFooter>
+    </>
   );
 }

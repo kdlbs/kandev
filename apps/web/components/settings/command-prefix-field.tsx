@@ -14,10 +14,13 @@ export function CommandPrefixField({
   profile,
   baselineProfile,
   onChange,
+  hideLabel = false,
 }: {
   profile: ProfileFormData;
   baselineProfile?: ProfileFormData;
   onChange: (patch: Partial<ProfileFormData>) => void;
+  /** The owning row already names the field. */
+  hideLabel?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -29,8 +32,9 @@ export function CommandPrefixField({
       }
       data-settings-dirty-level="container"
     >
-      <Label htmlFor="profile-command-prefix">{t("agents:commandPrefix")}</Label>
+      {!hideLabel && <Label htmlFor="profile-command-prefix">{t("agents:commandPrefix")}</Label>}
       <Input
+        aria-label={t("agents:commandPrefix")}
         id="profile-command-prefix"
         data-testid="command-prefix-input"
         value={profile.command_prefix ?? ""}

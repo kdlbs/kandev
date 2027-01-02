@@ -226,7 +226,12 @@ export function RepositorySecretBindings({ repository, onUpdate }: RepositorySec
   };
 
   return (
-    <div className="space-y-3" data-testid="repository-secret-bindings">
+    <div
+      id="repository-secret-bindings"
+      tabIndex={-1}
+      className="space-y-3"
+      data-testid="repository-secret-bindings"
+    >
       <div>
         <div className="text-sm font-medium text-foreground">
           {t("workspaces:environmentSecrets")}

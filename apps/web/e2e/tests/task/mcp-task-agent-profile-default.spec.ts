@@ -96,12 +96,11 @@ test.describe("MCP-created task agent profile default", () => {
       .hover();
     await expect(testPage.getByRole("tooltip")).toContainText("spawn_session_kandev");
     await testPage.mouse.move(0, 0);
-    const workspaceDefault = testPage.getByRole("radio", {
-      name: "Workspace default profile",
-    });
-    await expect(workspaceDefault).not.toBeChecked();
-    await workspaceDefault.click();
-    await expect(workspaceDefault).toBeChecked();
+    const profileSelect = testPage.locator("#mcp-task-profile-default");
+    await expect(profileSelect).toContainText("Creating session profile");
+    await profileSelect.click();
+    await testPage.getByRole("option", { name: "Workspace default profile", exact: true }).click();
+    await expect(profileSelect).toContainText("Workspace default profile");
     await expect
       .poll(async () => (await apiClient.getUserSettings()).settings.mcp_task_agent_profile_default)
       .toBe("current_task");
@@ -114,7 +113,9 @@ test.describe("MCP-created task agent profile default", () => {
       .toBe("workspace_default");
 
     await testPage.reload();
-    await expect(workspaceDefault).toBeChecked();
+    await expect(testPage.locator("#mcp-task-profile-default")).toContainText(
+      "Workspace default profile",
+    );
 
     const subtaskTitle = "Workspace Default MCP Subtask E2E";
     const script = [

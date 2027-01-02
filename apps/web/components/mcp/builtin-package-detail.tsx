@@ -22,7 +22,9 @@ function PackageChoice({
   const { t } = useTranslation();
   const view = editor.view!;
   const restriction = builtinPackageRestriction(editor.view, item);
-  if (restriction) return <p className="rounded-md bg-muted p-3 text-sm">{t(restriction)}</p>;
+  const workspaceConfiguration = scope === "workspaces" && item.id === "configuration";
+  if (restriction && !workspaceConfiguration)
+    return <p className="rounded-md bg-muted p-3 text-sm">{t(restriction)}</p>;
   const { dirty } = builtinPackageChoice(view, editor.draft, scope, item.id);
   return (
     <div

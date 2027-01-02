@@ -9,16 +9,9 @@ import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { Badge } from "@kandev/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { IconPlus, IconServer, IconTrash } from "@tabler/icons-react";
-import { SettingsPageHeader } from "@/components/settings/settings-typography";
+import { WorkspaceSectionHeader } from "./workspace-section-header";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useToast } from "@/components/toast-provider";
 import { useMCPWorkspaceSettings } from "@/hooks/domains/workspace/use-mcp-workspace-settings";
@@ -367,23 +360,23 @@ function DeleteMCPServerDialog({
 }) {
   const { t } = useTranslation();
   return (
-    <Dialog open={Boolean(target)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("settings:deleteMcpServer")}</DialogTitle>
-          <DialogDescription>
-            {t("settings:mcpDeleteDescription", { name: target?.display_name ?? "" })}
-            {(target?.selection_impact?.automation ?? 0) > 0 && (
-              <span className="mt-2 block" data-testid="mcp-automation-delete-impact">
-                {t("settings:mcpAutomationDeleteWarning")}
-              </span>
-            )}
-          </DialogDescription>
-        </DialogHeader>
-        {selectionImpactTotal(target?.selection_impact) > 0 && (
-          <SelectionImpact impact={target?.selection_impact} />
-        )}
-        <DialogFooter>
+    <SettingsDialog
+      open={Boolean(target)}
+      onOpenChange={(open) => !open && onClose()}
+      title={t("settings:deleteMcpServer")}
+      description={
+        <>
+          {t("settings:mcpDeleteDescription", { name: target?.display_name ?? "" })}
+          {(target?.selection_impact?.automation ?? 0) > 0 && (
+            <span className="mt-2 block" data-testid="mcp-automation-delete-impact">
+              {t("settings:mcpAutomationDeleteWarning")}
+            </span>
+          )}
+        </>
+      }
+      contentTestId="delete-mcp-server-dialog"
+      footer={
+        <>
           <Button
             type="button"
             variant="outline"
@@ -401,9 +394,15 @@ function DeleteMCPServerDialog({
           >
             {deleting ? t("settings:deleting") : t("settings:delete")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      {selectionImpactTotal(target?.selection_impact) > 0 ? (
+        <SelectionImpact impact={target?.selection_impact} />
+      ) : (
+        <span className="sr-only">{target?.display_name ?? ""}</span>
+      )}
+    </SettingsDialog>
   );
 }
 
@@ -481,10 +480,10 @@ function useMCPServerActions(data: ReturnType<typeof useMCPWorkspaceSettings>, c
 function MCPSettingsHeader({ onAdd, disabled }: { onAdd: () => void; disabled: boolean }) {
   const { t } = useTranslation();
   return (
-    <SettingsPageHeader
-      title={t("settings:mcpServers")}
+    <WorkspaceSectionHeader
+      tab="mcp-servers"
       description={t("settings:workspaceMcpServersDescription")}
-      actions={
+      action={
         <Button
           type="button"
           className={controlSizingClassName("standard", "w-full cursor-pointer md:w-auto")}

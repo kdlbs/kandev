@@ -1,25 +1,14 @@
 "use client";
 
+import { SettingsNativeSelect } from "@/components/settings/settings-native-select";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@kandev/ui/alert-dialog";
 import { Button } from "@kandev/ui/button";
 import { CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { IconLock, IconRefresh } from "@tabler/icons-react";
 import { SettingsCard } from "@/components/settings/settings-card";
-import {
-  settingsActionClassName,
-  settingsControlClassName,
-} from "@/components/settings/settings-control";
+import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import {
   COORDINATOR_LEVELS,
   requiresCoordinatorConfirmation,
@@ -92,12 +81,9 @@ export function CoordinatorLevelSetting({
         <p className="text-sm text-muted-foreground">{t("system:coordinatorLevelDescription")}</p>
       </CardHeader>
       <CardContent className="space-y-3">
-        <select
+        <SettingsNativeSelect
           ref={selector}
           aria-label={t("system:coordinatorLevelLabel")}
-          className={settingsControlClassName(
-            "w-full min-w-0 cursor-pointer rounded-md border border-input bg-background px-2 disabled:cursor-not-allowed",
-          )}
           value={requestedLevel}
           disabled={disabled}
           onChange={(event) => chooseLevel(event.target.value as CoordinatorLevel)}
@@ -107,7 +93,7 @@ export function CoordinatorLevelSetting({
               {levelLabel(level, t)}
             </option>
           ))}
-        </select>
+        </SettingsNativeSelect>
         <p className="text-xs leading-relaxed text-muted-foreground">
           {t("system:coordinatorLevelTopDescription")}
         </p>
@@ -193,36 +179,28 @@ function CoordinatorLevelConfirmDialog({
 }) {
   const { t } = useTranslation();
   return (
-    <AlertDialog open={pendingLevel !== null} onOpenChange={(open) => !open && onClose()}>
-      <AlertDialogContent
-        data-testid="coordinator-level-confirm-dialog"
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          onRestoreFocus();
-        }}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t("system:coordinatorLevelConfirmTitle")}</AlertDialogTitle>
-          <AlertDialogDescription className="text-left">
-            {pendingLevel === "measured"
-              ? t("system:coordinatorLevelConfirmMeasured")
-              : t("system:coordinatorLevelConfirmAutonomy")}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel className="cursor-pointer">{t("common:cancel")}</AlertDialogCancel>
-          <AlertDialogAction
-            className="cursor-pointer"
-            data-testid="coordinator-level-confirm"
-            onClick={() => {
-              if (pendingLevel) onConfirm(pendingLevel);
-            }}
-          >
-            {t("system:coordinatorLevelConfirmAction")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <SettingsConfirmDialog
+      open={pendingLevel !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t("system:coordinatorLevelConfirmTitle")}
+      description={
+        pendingLevel === "measured"
+          ? t("system:coordinatorLevelConfirmMeasured")
+          : t("system:coordinatorLevelConfirmAutonomy")
+      }
+      confirmLabel={t("system:coordinatorLevelConfirmAction")}
+      onConfirm={() => {
+        if (pendingLevel) onConfirm(pendingLevel);
+      }}
+      contentTestId="coordinator-level-confirm-dialog"
+      confirmTestId="coordinator-level-confirm"
+      getReturnFocus={() => {
+        onRestoreFocus();
+        return null;
+      }}
+    />
   );
 }
 

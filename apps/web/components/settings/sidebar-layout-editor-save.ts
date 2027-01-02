@@ -262,6 +262,7 @@ export function useSidebarLayoutSave({
     setStatus: (value) => setSaveError(value),
   });
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: "sidebar-layout",
     order: 20,
     revision: `${workspaceId ?? "none"}:${layoutValue(draft)}`,

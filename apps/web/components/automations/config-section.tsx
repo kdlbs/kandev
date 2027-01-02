@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { SettingsFieldLabel } from "@/components/settings/settings-typography";
 import { settingsControlClassName } from "@/components/settings/settings-control";
 import { useAppStore } from "@/components/state-provider";
+import { AutomationAgentPicker } from "./automation-agent-picker";
 import { useSettingsData } from "@/hooks/domains/settings/use-settings-data";
 import { useSecrets } from "@/hooks/domains/settings/use-secrets";
 import { useRepositories } from "@/hooks/domains/workspace/use-repositories";
@@ -18,7 +19,7 @@ import {
 } from "./automation-credential-error";
 import { WorkflowSelectorRow } from "@/components/workflow-selector-row";
 import { WorkspaceRepoChips } from "@/components/task-create-dialog-workspace-repo-chips";
-import { AgentSelector, ExecutorProfileSelector } from "@/components/task-create-dialog-selectors";
+import { ExecutorProfileSelector } from "@/components/task-create-dialog-selectors";
 import {
   useAgentProfileOptions,
   useExecutorProfileOptions,
@@ -147,7 +148,12 @@ function RepositoryAccess({
     update: (item: RepositorySelection) => RepositorySelection,
   ) => onChange(selections.map((item, index) => (rows[index]?.key === key ? update(item) : item)));
   return (
-    <div className="space-y-2 sm:col-span-2" data-credential-field="repositorySelections">
+    <div
+      id="automation-repositories"
+      tabIndex={-1}
+      className="space-y-2 sm:col-span-2"
+      data-credential-field="repositorySelections"
+    >
       <div>
         <h3 className="text-sm font-medium">{t("automations:repositoryModeTitle")}</h3>
         <p className="text-xs text-muted-foreground">
@@ -404,6 +410,7 @@ export function WorkflowField({
             ? t("automations:selectWorkflowRequired")
             : t("automations:selectWorkflowOptional")
         }
+        triggerId="automation-workflow"
       />
       {required ? (
         <p className="text-xs text-muted-foreground">{t("automations:normalTaskWorkflowHelp")}</p>
@@ -423,15 +430,25 @@ function AgentCredentialProfile({
   onValueChange: (id: string) => void;
 }) {
   const { t } = useTranslation();
+  const profiles = useAppStore((state) => state.agentProfiles.items);
+  const availableProfileIds = useMemo(
+    () => new Set(options.map((option) => option.value)),
+    [options],
+  );
   return (
     <div className="space-y-1.5" data-settings-dirty={dirty} data-credential-field="agentProfileId">
       <SettingsFieldLabel>{t("automations:agentProfileLabel")}</SettingsFieldLabel>
-      <AgentSelector
-        options={options}
+      <AutomationAgentPicker
+        profiles={profiles}
         value={profileId}
         onValueChange={onValueChange}
         disabled={false}
         placeholder={t("automations:agentProfilePlaceholder")}
+        profileFilter={(profile) => availableProfileIds.has(profile.id)}
+        searchPlaceholder={t("task:searchAgents")}
+        emptyMessage={t("task:noAgentFound")}
+        iconTestId="shared-agent-logo"
+        testId="agent-profile-selector"
         triggerClassName={settingsControlClassName()}
         ariaDescribedBy={
           credentials.credentialError?.target === "agentProfileId"

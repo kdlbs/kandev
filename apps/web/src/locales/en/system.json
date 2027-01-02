@@ -1013,7 +1013,6 @@
   "executorPolicyLoading": "Loading executor policy…",
   "executorPolicyAdminOnly": "Sign in as an instance administrator to edit this policy.",
   "executorPolicyLoadFailed": "Could not load executor policy.",
-  "executorPolicyDisableType": "Disable {{type}}",
   "executorPolicyDeployment": "Disabled by deployment",
   "executorPolicyProviderDependency": "Disabled because all plugin executors are disabled",
   "executorPolicyDependency": "Disabled because Local is disabled",
@@ -1532,5 +1531,8 @@
   "installationAuthDisableTitle": "Disable Authentication & users?",
   "installationAuthDisableDescription": "After restart, anyone who can reach this installation can access it without signing in. Account ownership is retained.",
   "installationAuthEnableAction": "Enable",
-  "installationAuthDisableAction": "Disable"
+  "installationAuthDisableAction": "Disable",
+  "executorPolicyAllowType": "Allow {{type}}",
+  "executorPolicyTypes": "Executor types",
+  "featureToggleRestartNeeded": "Restart needed"
 }

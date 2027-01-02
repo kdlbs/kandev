@@ -5,13 +5,7 @@ import { useTranslation } from "react-i18next";
 import { IconTrash } from "@tabler/icons-react";
 import { toast } from "@/lib/toast/sonner";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { Input } from "@kandev/ui/input";
 import { Switch } from "@kandev/ui/switch";
 import { Badge } from "@kandev/ui/badge";
@@ -43,32 +37,24 @@ export function MarketplaceSourcesDialog({
 }: MarketplaceSourcesDialogProps) {
   const { t } = useTranslation();
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        data-testid="marketplace-sources-dialog"
-        data-layout="contained"
-        className="max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden"
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("plugins:marketplaceSources")}
+      description={t("plugins:marketplaceSourcesDescription", { document: "index.json" })}
+      contentTestId="marketplace-sources-dialog"
+      contentProps={{ "data-layout": "contained" }}
+      footer={<AddSourceForm onChanged={onChanged} />}
+    >
+      <div
+        data-testid="marketplace-sources-list"
+        className="min-h-0 min-w-0 space-y-2 overflow-x-hidden overflow-y-auto overscroll-contain max-h-[min(50dvh,28rem)]"
       >
-        <DialogHeader>
-          <DialogTitle>{t("plugins:marketplaceSources")}</DialogTitle>
-          <DialogDescription>
-            {/* `index.json` is the document name a source must serve. */}
-            {t("plugins:marketplaceSourcesDescription", { document: "index.json" })}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div
-          data-testid="marketplace-sources-list"
-          className="min-h-0 min-w-0 space-y-2 overflow-x-hidden overflow-y-auto overscroll-contain"
-        >
-          {sources.map((source) => (
-            <SourceItem key={source.id} source={source} onChanged={onChanged} />
-          ))}
-        </div>
-
-        <AddSourceForm onChanged={onChanged} />
-      </DialogContent>
-    </Dialog>
+        {sources.map((source) => (
+          <SourceItem key={source.id} source={source} onChanged={onChanged} />
+        ))}
+      </div>
+    </SettingsDialog>
   );
 }
 

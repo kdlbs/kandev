@@ -1,8 +1,8 @@
 "use client";
 
+import { OpenCodeSavedLoginWarning } from "@/components/settings/opencode-saved-login-warning";
 import { useCallback, useMemo } from "react";
-import { Trans, useTranslation } from "react-i18next";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { useTranslation } from "react-i18next";
 import type { SelectConfigOption } from "@/components/model-config-selector";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
@@ -17,6 +17,7 @@ import { CopilotPluginProfileSelection } from "@/components/settings/copilot-plu
 import { DevinSandboxPreferenceField } from "@/components/settings/devin-sandbox-preference";
 import { useProfileFormCapabilities } from "@/components/settings/profile-capability-helpers";
 import { useCandidateModelOptions } from "@/hooks/domains/settings/use-candidate-model-options";
+import { ProfileSettingsGroups } from "@/components/settings/profile-settings-groups";
 import { ProfileCapabilitiesSection } from "@/components/settings/profile-capabilities-row";
 import { ModelFallbackSection } from "@/components/settings/profile-model-fields";
 import { SettingsFieldLabel } from "@/components/settings/settings-typography";
@@ -28,11 +29,6 @@ import type {
   PassthroughConfig,
   ProfileLaunchSettingsRequest,
 } from "@/lib/types/http";
-
-// i18n-exempt: OpenCode environment variable identifiers stay literal.
-const OPENCODE_API_KEY_NAME = "OPENCODE_API_KEY";
-// i18n-exempt: OpenCode environment variable identifiers stay literal.
-const XDG_DATA_HOME_NAME = "XDG_DATA_HOME";
 
 export type ProfileFormData = {
   name: string;
@@ -136,6 +132,16 @@ export type ProfileFormFieldsProps = {
    * onboarding flow to keep the first-run UI narrow.
    */
   hideCustomCLIFlags?: boolean;
+  /** A row shown below the name, such as Enabled on phones. */
+  nameExtra?: React.ReactNode;
+  /** Page-owned launch rows: CLI flags, provider, variables and MCP servers. */
+  launchRows?: React.ReactNode;
+  /** The command preview row, which closes the Launch options group. */
+  previewRow?: React.ReactNode;
+  /** Reports "Use another model" with no model picked. */
+  onFallbackMissingChange?: (missing: boolean) => void;
+  /** Shows that error after a save attempt. */
+  showFallbackError?: boolean;
 };
 
 function NameField({
@@ -253,7 +259,7 @@ export function ProfileNameField({
   );
 }
 
-function useProfileFormModel({
+export function useProfileFormModel({
   agentName,
   profile,
   baselineProfile,
@@ -263,7 +269,18 @@ function useProfileFormModel({
   onModelConfigResolutionPendingChange,
   onCatalogChange,
   forceInitialProbe,
-}: ProfileFormFieldsProps) {
+}: Pick<
+  ProfileFormFieldsProps,
+  | "agentName"
+  | "profile"
+  | "baselineProfile"
+  | "onChange"
+  | "modelConfig"
+  | "capabilityProfileId"
+  | "onModelConfigResolutionPendingChange"
+  | "onCatalogChange"
+  | "forceInitialProbe"
+>) {
   const capabilityResult = useProfileFormCapabilities(agentName, profile, modelConfig, onChange, {
     profileId: capabilityProfileId,
     onPendingChange: onModelConfigResolutionPendingChange,
@@ -301,12 +318,13 @@ export function ProfileFormFields(props: ProfileFormFieldsProps) {
     requireModelChoice,
     capabilityProfileId,
   } = props;
-  const isCompact = variant === "compact";
-  const { capabilityResult, resolveConfigurationOptions, applyConfiguration } =
-    useProfileFormModel(props);
+  const model = useProfileFormModel(props);
+  // Everything below is the compact editor used outside the settings pages.
+  if (variant !== "compact") return <ProfileSettingsGroups {...props} model={model} />;
+  const { capabilityResult, resolveConfigurationOptions, applyConfiguration } = model;
 
   return (
-    <div className={isCompact ? "space-y-3" : "space-y-4"}>
+    <div className="space-y-3">
       <NameField
         profile={profile}
         onChange={onChange}
@@ -322,7 +340,7 @@ export function ProfileFormFields(props: ProfileFormFieldsProps) {
         onChange={onChange}
         modelConfig={modelConfig}
         agentName={agentName}
-        isCompact={isCompact}
+        isCompact
         requireModelChoice={requireModelChoice}
         result={capabilityResult}
         resolveConfigurationOptions={resolveConfigurationOptions}
@@ -330,9 +348,8 @@ export function ProfileFormFields(props: ProfileFormFieldsProps) {
       />
 
       <OpenCodeSavedLoginWarning
-        visible={
-          agentName === "opencode-acp" && capabilityResult.overriddenEnvKey === "OPENCODE_API_KEY"
-        }
+        agentName={agentName}
+        overriddenEnvKey={capabilityResult.overriddenEnvKey}
       />
 
       <DevinSandboxPreferenceField
@@ -348,7 +365,7 @@ export function ProfileFormFields(props: ProfileFormFieldsProps) {
         onChange={onChange}
         permissionSettings={permissionSettings}
         passthroughConfig={passthroughConfig}
-        variant={variant}
+        variant="compact"
         lockPassthrough={lockPassthrough}
         baselineProfile={baselineProfile}
       />
@@ -375,44 +392,12 @@ export function ProfileFormFields(props: ProfileFormFieldsProps) {
         baselineProfile={baselineProfile}
         onChange={onChange}
         permissionSettings={permissionSettings}
-        variant={variant}
         hideCustomCLIFlags={hideCustomCLIFlags}
         models={capabilityResult.capabilities.models}
         configOptions={capabilityResult.configOptions}
-        isCompact={isCompact}
         disableUnverifiedModels={capabilityResult.discoveryState !== "ready"}
       />
     </div>
-  );
-}
-
-function OpenCodeSavedLoginWarning({ visible }: { visible: boolean }) {
-  const { t } = useTranslation();
-  if (!visible) return null;
-
-  return (
-    <aside
-      role="status"
-      data-testid="opencode-saved-login-warning"
-      className="flex min-w-0 items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3"
-    >
-      <IconAlertTriangle
-        aria-hidden="true"
-        className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
-      />
-      <div className="min-w-0 space-y-0.5">
-        <p className="text-sm font-medium">{t("agents:opencodeSavedLoginWarningTitle")}</p>
-        <p className="break-words text-sm text-muted-foreground">
-          <Trans
-            i18nKey="agents:opencodeSavedLoginWarningDescription"
-            values={{ apiKey: OPENCODE_API_KEY_NAME, dataHome: XDG_DATA_HOME_NAME }}
-          >
-            <code className="text-xs" />
-            <code className="text-xs" />
-          </Trans>
-        </p>
-      </div>
-    </aside>
   );
 }
 
@@ -455,22 +440,18 @@ function ProfileFormFooter({
   baselineProfile,
   onChange,
   permissionSettings,
-  variant,
   hideCustomCLIFlags,
   models,
   configOptions,
-  isCompact,
   disableUnverifiedModels,
 }: {
   profile: ProfileFormData;
   baselineProfile?: ProfileFormData;
   onChange: (patch: Partial<ProfileFormData>) => void;
   permissionSettings: Record<string, PermissionSetting>;
-  variant: "default" | "compact";
   hideCustomCLIFlags: boolean;
   models: ModelEntry[];
   configOptions: SelectConfigOption[];
-  isCompact: boolean;
   disableUnverifiedModels: boolean;
 }) {
   return (
@@ -486,7 +467,7 @@ function ProfileFormFooter({
           flags={profile.cli_flags}
           onChange={(next) => onChange({ cli_flags: next })}
           permissionSettings={permissionSettings}
-          variant={variant}
+          variant="compact"
           hideCustomFlags={hideCustomCLIFlags}
         />
       </div>
@@ -498,8 +479,8 @@ function ProfileFormFooter({
           configOptions={configOptions}
           baselineProfile={baselineProfile}
           disabled={disableUnverifiedModels}
-          labelCls={isCompact ? "text-xs" : undefined}
-          gapCls={isCompact ? "space-y-1.5" : "space-y-2"}
+          labelCls="text-xs"
+          gapCls="space-y-1.5"
           onChange={onChange}
         />
 

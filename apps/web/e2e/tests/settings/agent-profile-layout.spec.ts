@@ -1,3 +1,4 @@
+import { openProfileRow } from "../../helpers/agent-profile-page";
 import { test, expect } from "../../fixtures/test-base";
 import { openAgentsPageMenu } from "../../helpers/agents-settings-menus";
 import { seededAgentProfile } from "../../helpers/seeded-agent-profile";
@@ -95,4 +96,50 @@ test("keeps the saved profile header within 32px of its form", async ({
     path: test.info().outputPath("saved-profile-spacing.png"),
     fullPage: true,
   });
+});
+
+test("orders the profile groups and keeps row drafts while closed", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const { agent } = await seededAgentProfile(apiClient, seedData.agentProfileId);
+  const profile = await apiClient.createAgentProfile(agent.id, "One page layout", {
+    model: "mock-fast",
+  });
+  try {
+    await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
+    const launchHeading = testPage.getByRole("heading", { name: "Launch options" });
+    await expect(launchHeading).toBeVisible({ timeout: 15_000 });
+    const tops = await Promise.all(
+      [
+        testPage.getByTestId("profile-name-input"),
+        testPage.getByTestId("profile-capabilities-model-row"),
+        launchHeading,
+      ].map(async (locator) => (await locator.boundingBox())!.y),
+    );
+    expect(tops).toEqual([...tops].sort((a, b) => a - b));
+    // Delete is reachable only from the heading menu.
+    await expect(testPage.getByTestId("profile-delete-trigger")).toHaveCount(0);
+
+    await openProfileRow(testPage, "profile-cli-flags-row");
+    await testPage.getByTestId("cli-flag-new-flag-input").fill("--kept-while-closed");
+    await testPage.getByTestId("cli-flag-add-button").click();
+    const row = testPage.getByTestId("profile-cli-flags-row");
+    await row.locator("button[aria-expanded]").first().click();
+    await expect(testPage.getByTestId("cli-flag-new-flag-input")).toBeHidden();
+    await expect(row).toHaveAttribute("data-settings-dirty", "true");
+
+    await testPage
+      .getByRole("button", { name: /^Save( changes)?$/i })
+      .first()
+      .click();
+    await expect
+      .poll(async () =>
+        (await apiClient.getAgentProfile(profile.id)).cliFlags.map((flag) => flag.flag),
+      )
+      .toContain("--kept-while-closed");
+  } finally {
+    await apiClient.deleteAgentProfile(profile.id, true);
+  }
 });

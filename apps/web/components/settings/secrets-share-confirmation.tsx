@@ -3,14 +3,7 @@
 import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { MobileActionConfirmation } from "@/components/confirmation/mobile-action-confirmation";
 
 type SecretsShareConfirmationProps = {
@@ -65,29 +58,27 @@ export function SecretsShareConfirmation({
         restoreFocus();
       }}
       fallback={
-        <Dialog open={open} onOpenChange={close}>
-          <DialogContent
-            data-testid="secret-share-confirmation"
-            onCloseAutoFocus={(event) => {
-              if (!triggerRef?.current) return;
-              event.preventDefault();
-              restoreFocus();
-            }}
-          >
-            <DialogHeader className="pr-8">
-              <DialogTitle>{title}</DialogTitle>
-              <DialogDescription>{description}</DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <Button variant="outline" onClick={onCancel}>
+        <SettingsDialog
+          open={open}
+          onOpenChange={close}
+          size="confirm"
+          title={title}
+          description={description}
+          contentTestId="secret-share-confirmation"
+          getReturnFocus={() => triggerRef?.current ?? null}
+          footer={
+            <>
+              <Button type="button" variant="outline" onClick={onCancel}>
                 {cancel}
               </Button>
-              <Button onClick={onConfirm} data-testid="secret-share-confirm">
+              <Button type="button" onClick={onConfirm} data-testid="secret-share-confirm">
                 {confirm}
               </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+            </>
+          }
+        >
+          <span className="sr-only" aria-hidden="true" />
+        </SettingsDialog>
       }
     />
   );

@@ -17,7 +17,6 @@ export function useRetentionSettings() {
   const lifetime = useRef<ReadLifetime | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
 
   useLayoutEffect(() => {
     const owner: ReadLifetime = { read: null };
@@ -57,31 +56,24 @@ export function useRetentionSettings() {
   const save = useCallback(
     async (settings: RetentionSettings) => {
       const owner = lifetime.current;
-      setSaveError(null);
-      try {
-        const saved = await saveRetentionSettings(settings);
-        // An admitted write remains authoritative after its view leaves.
-        currentReads.delete(storeApi);
-        storeApi.setState((state) =>
-          state.system.retention
-            ? {
-                system: {
-                  ...state.system,
-                  retention: { ...state.system.retention, settings: saved },
-                },
-              }
-            : state,
-        );
-        if (owner && lifetime.current === owner) void reload();
-        return saved;
-      } catch (e) {
-        const message = e instanceof Error ? e.message : String(e);
-        if (owner && lifetime.current === owner) setSaveError(message);
-        throw e;
-      }
+      const saved = await saveRetentionSettings(settings);
+      // An admitted write remains authoritative after its view leaves.
+      currentReads.delete(storeApi);
+      storeApi.setState((state) =>
+        state.system.retention
+          ? {
+              system: {
+                ...state.system,
+                retention: { ...state.system.retention, settings: saved },
+              },
+            }
+          : state,
+      );
+      if (owner && lifetime.current === owner) void reload();
+      return saved;
     },
     [reload, storeApi],
   );
 
-  return { status, isLoading, error, saveError, reload, save };
+  return { status, isLoading, error, reload, save };
 }

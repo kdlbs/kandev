@@ -3,17 +3,7 @@
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
 import { useRouter } from "@/lib/routing/client-router";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@kandev/ui/alert-dialog";
+import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Label } from "@kandev/ui/label";
@@ -242,46 +232,44 @@ function DeleteAllButton({ disabled, statusFilter, onConfirm }: DeleteAllButtonP
   const label = scoped
     ? t("automations:deleteAllRunsScoped", { status: statusLabel })
     : t("automations:deleteAllRuns");
+  const [open, setOpen] = useState(false);
   return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="cursor-pointer text-destructive hover:text-destructive"
-          disabled={disabled}
-          title={label}
-          aria-label={label}
-          data-testid="delete-all-runs"
-        >
-          <IconTrash className="h-3.5 w-3.5" />
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            {scoped
-              ? t("automations:deleteAllRunsScopedTitle", { status: statusLabel })
-              : t("automations:deleteAllRunsTitle")}
-          </AlertDialogTitle>
-          <AlertDialogDescription>
-            {scoped
-              ? t("automations:deleteAllRunsScopedDescription", { status: statusLabel })
-              : t("automations:deleteAllRunsDescription")}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel className="cursor-pointer">{t("common:cancel")}</AlertDialogCancel>
-          <AlertDialogAction
-            className="cursor-pointer bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            onClick={onConfirm}
-            data-testid="delete-all-runs-confirm"
-          >
-            {t("automations:deleteAll")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="cursor-pointer text-destructive hover:text-destructive"
+        disabled={disabled}
+        title={label}
+        aria-label={label}
+        data-testid="delete-all-runs"
+        onClick={() => setOpen(true)}
+      >
+        <IconTrash className="h-3.5 w-3.5" />
+      </Button>
+      <SettingsConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={
+          scoped
+            ? t("automations:deleteAllRunsScopedTitle", { status: statusLabel })
+            : t("automations:deleteAllRunsTitle")
+        }
+        description={
+          scoped
+            ? t("automations:deleteAllRunsScopedDescription", { status: statusLabel })
+            : t("automations:deleteAllRunsDescription")
+        }
+        destructive
+        contentTestId="delete-all-runs-dialog"
+        confirmTestId="delete-all-runs-confirm"
+        confirmLabel={t("automations:deleteAll")}
+        onConfirm={() => {
+          onConfirm();
+          setOpen(false);
+        }}
+      />
+    </>
   );
 }
 

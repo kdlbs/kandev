@@ -47,14 +47,14 @@ It preserves [manual saving](settings-manual-save.md), [discovery](settings-disc
 
 #### Acceptance criteria
 
-- **AC-UI-SETTINGS-COMPOSITION-002.1:** Task behavior shall provide Tasks, Conversation, and Runtime tabs. Tasks shall contain Creating and opening tasks, followed by Archiving.
-- **AC-UI-SETTINGS-COMPOSITION-002.2:** Creating and opening tasks shall contain automatic opening, generated titles, the profile for agent-created tasks, and automatic agent start on opening.
-- **AC-UI-SETTINGS-COMPOSITION-002.3:** The Conversation tab shall contain the unread divider, transcript navigation, and todo checklist. Archiving shall contain archive confirmation.
+- **AC-UI-SETTINGS-COMPOSITION-002.1:** Task behavior shall provide Tasks, Conversation, and Runtime tabs. Tasks shall contain New tasks, followed by Opening and archiving.
+- **AC-UI-SETTINGS-COMPOSITION-002.2:** New tasks shall contain automatic opening, generated titles, repository order, and the profile for agent-created tasks. Opening and archiving shall contain automatic agent start on opening and archive confirmation.
+- **AC-UI-SETTINGS-COMPOSITION-002.3:** The Conversation tab shall contain Transcript, Chat controls, and Task list and panels.
 - **AC-UI-SETTINGS-COMPOSITION-002.4:** Runtime shall contain session capacity, message queue limits and merging, and sleep prevention. All settings sections shall remain expanded within their tab.
 - **AC-UI-SETTINGS-COMPOSITION-002.5:** Runtime shall show effective limits beside their controls when these differ from drafts or saved values. Loading and unavailable values shall remain explicit.
 - **AC-UI-SETTINGS-COMPOSITION-002.6:** Runtime settings shall identify their instance scope. Sleep prevention shall identify the host computer, including when the user connects remotely.
-- **AC-UI-SETTINGS-COMPOSITION-002.7:** Task behavior shall use a bounded content width. Its heading, tabs, groups, and controls shall share that boundary on wide displays.
-- **AC-UI-SETTINGS-COMPOSITION-002.8:** Profile choices shall appear below their setting label and description. Choices shall share a row when space permits and stack on phones.
+- **AC-UI-SETTINGS-COMPOSITION-002.7:** Task behavior shall use the standard page width in AC-UI-SETTINGS-COMPOSITION-006.1. Its heading, tabs, groups, and controls shall share that boundary.
+- **AC-UI-SETTINGS-COMPOSITION-002.8:** The profile choice shall use one selector in the control column. On phones it shall stack below its label.
 
 ### REQ-UI-SETTINGS-COMPOSITION-003: Concise descriptions and optional information
 
@@ -96,6 +96,37 @@ It preserves [manual saving](settings-manual-save.md), [discovery](settings-disc
 - **AC-UI-SETTINGS-COMPOSITION-005.6:** Info dismissal shall preserve the draft and return touch focus to the opener. Details shall not change the setting or navigate away.
 - **AC-UI-SETTINGS-COMPOSITION-005.7:** Existing fragments shall select the correct tab even when the query names another tab. Browser navigation shall retain the existing guard.
 
+### REQ-UI-SETTINGS-COMPOSITION-006: Shared page frame
+
+**Intent:** Every settings page has the same width, spacing, and hierarchy, so users can scan any page in the same way.
+
+#### Acceptance criteria
+
+- **AC-UI-SETTINGS-COMPOSITION-006.1:** First-party settings pages shall center their content in one column at most 896px wide. The page heading, tabs, notices, and groups shall share its edges.
+- **AC-UI-SETTINGS-COMPOSITION-006.2:** Only Layouts shall use a wider centered column, at most 1280px. Workspace tabs shall keep their position when the user changes tab.
+- **AC-UI-SETTINGS-COMPOSITION-006.3:** Adjacent groups shall be 24px apart. A page heading shall have no divider below it. A page shall not place one bordered group inside another.
+- **AC-UI-SETTINGS-COMPOSITION-006.4:** On desktop, a row shall place its label and help on the left and its control on the right. Text fields and selectors in rows shall be 320px wide, except short numeric fields and controls with documented content needs.
+- **AC-UI-SETTINGS-COMPOSITION-006.5:** Equivalent rows in one group shall align their controls to the same right edge. A trailing icon action shall not shift the fields of the other rows.
+- **AC-UI-SETTINGS-COMPOSITION-006.6:** On phones, content shall use the full width with 16px side padding. Fields shall stack below their label; a lone switch or short action shall stay beside it.
+- **AC-UI-SETTINGS-COMPOSITION-006.7:** Plugin-owned settings content shall receive the page width without a change to its own layout or to the plugin SDK.
+
+### REQ-UI-SETTINGS-COMPOSITION-007: Compact settings pages
+
+**Intent:** Users see the choice first and open details only when they need them.
+
+#### Acceptance criteria
+
+- **AC-UI-SETTINGS-COMPOSITION-007.1:** Workspaces shall show one row per workspace with its name, Active badge, actions, and a one-line summary of its non-empty resources.
+- **AC-UI-SETTINGS-COMPOSITION-007.2:** Install agents shall show a searchable list with each agent's logo, name, and provider. Show script shall reveal the full install script before installation. Progress and failure shall appear in the agent's row.
+- **AC-UI-SETTINGS-COMPOSITION-007.3:** External MCP shall show the setup of one selected agent. Changing the agent shall replace the command and configuration. Every currently supported agent shall remain available.
+- **AC-UI-SETTINGS-COMPOSITION-007.4:** Executor policy shall name each executor type and show its switch on when the type is allowed. Existing saved restrictions shall keep their effect.
+- **AC-UI-SETTINGS-COMPOSITION-007.5:** Executor credentials shall list configured, detected, and failing credentials. Add credential shall offer every other supported tool and agent.
+- **AC-UI-SETTINGS-COMPOSITION-007.6:** GitHub, GitLab, and Jira quick actions shall use the same row: icon, label, hint, Edit prompt, and delete. Default queries on the GitHub page shall open for editing from one row that states their number.
+- **AC-UI-SETTINGS-COMPOSITION-007.7:** Feature Toggles and Installation controls shall show one row per setting. Opening a row shall show its risk, running and requested values, source, environment variable, and reset action.
+- **AC-UI-SETTINGS-COMPOSITION-007.8:** A setting that waits for a restart, is locked by the environment, or failed to save shall show that state without opening its row.
+- **AC-UI-SETTINGS-COMPOSITION-007.9:** Language servers shall use one table with automatic start, installation, and server configuration for each language. Installation method, prerequisites, and destination shall stay visible without hover.
+- **AC-UI-SETTINGS-COMPOSITION-007.10:** These layouts shall keep every existing action, permission rule, and saved value. Hidden details shall be reachable by keyboard and touch.
+
 ## Out of scope
 
 - New settings pages, sidebar categories, or a global settings search redesign. Tabs are limited to Task behavior in this refinement.
@@ -108,5 +139,7 @@ It preserves [manual saving](settings-manual-save.md), [discovery](settings-disc
 ## Implementation plan
 
 See [Settings composition](../../../plans/settings-composition/plan.md). The latest refinement is [Task 06](../../../plans/settings-composition/task-06-concise-help-and-tabs.md).
+
+The page frame is delivered by [Settings consistency](../../../plans/settings-consistency/plan.md).
 
 The spacing correction is in [Task behavior spacing](../../../plans/task-behavior-spacing/plan.md).

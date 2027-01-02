@@ -3,12 +3,12 @@
 import { IconCheck, IconCopy, IconDownload } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@kandev/ui/dialog";
-import { Textarea } from "@kandev/ui/textarea";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { useToast } from "@/components/toast-provider";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { triggerFileDownload } from "@/lib/utils/file-download";
+import { Textarea } from "@kandev/ui/textarea";
 
 type WorkflowExportDialogProps = {
   open: boolean;
@@ -40,18 +40,16 @@ export function WorkflowExportDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto]">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
-        <Textarea
-          readOnly
-          value={content}
-          className="font-mono text-xs h-full min-h-0 max-h-96 overflow-y-auto"
-        />
-        <DialogFooter>
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="wide"
+      title={title}
+      contentTestId="workflow-export-dialog"
+      footer={
+        <>
           <Button
+            type="button"
             variant="outline"
             onClick={() => onOpenChange(false)}
             className={settingsActionClassName("cursor-pointer")}
@@ -59,6 +57,7 @@ export function WorkflowExportDialog({
             {t("workflows:close")}
           </Button>
           <Button
+            type="button"
             variant="outline"
             onClick={download}
             disabled={!content.trim()}
@@ -68,6 +67,7 @@ export function WorkflowExportDialog({
             {t("task:download")}
           </Button>
           <Button
+            type="button"
             onClick={() => copy(content)}
             className={settingsActionClassName("cursor-pointer")}
           >
@@ -78,8 +78,14 @@ export function WorkflowExportDialog({
             )}
             {copied ? t("workflows:copied") : t("workflows:copy")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <Textarea
+        readOnly
+        value={content}
+        className="font-mono text-xs min-h-64 h-full max-h-96 overflow-y-auto"
+      />
+    </SettingsDialog>
   );
 }

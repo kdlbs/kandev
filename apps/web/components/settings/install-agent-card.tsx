@@ -4,8 +4,9 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { IconDownload, IconLoader2 } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import { Card, CardContent } from "@kandev/ui/card";
 import { AgentLogo } from "@/components/agent-logo";
+import { SettingsRow } from "@/components/settings/settings-group";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import type { InstallJob } from "@/lib/api";
 import type { AvailableAgent } from "@/lib/types/http";
 
@@ -57,13 +58,13 @@ function InstallButton({
       variant="outline"
       onClick={() => onInstall(agentName)}
       disabled={isInFlight}
-      className="ml-auto h-auto min-h-7 max-w-full whitespace-normal py-0.5 [@media(max-width:767px)]:min-h-11 [@media(pointer:coarse)]:min-h-11"
+      className={settingsActionClassName("cursor-pointer")}
       data-testid={`install-button-${agentName}`}
     >
       {btn.icon === "spinner" ? (
-        <IconLoader2 className="size-3.5 animate-spin" />
+        <IconLoader2 className="size-3.5 animate-spin" aria-hidden="true" />
       ) : (
-        <IconDownload className="size-3.5" />
+        <IconDownload className="size-3.5" aria-hidden="true" />
       )}
       {btn.label}
     </Button>
@@ -98,17 +99,11 @@ export function installCandidates(agents: AvailableAgent[], hint?: string) {
 }
 
 /**
- * Card shown under "Available to Install" on the Agents settings page. While a
- * job is queued/running it shows a live log streamed via the agent.install.*
- * WS events. On failure it surfaces the install script's output + error.
- */
-/**
  * The Install button, or nothing.
  *
  * Installing an agent is an org.config.manage write, so a caller without the
  * scope is offered no button; an agent with no install script or local-install
- * action has nothing to run. Its own component so the branches do not count
- * against InstallAgentCard's complexity ceiling.
+ * action has nothing to run.
  */
 function InstallAction({
   agent,
@@ -123,6 +118,30 @@ function InstallAction({
   return <InstallButton agentName={agent.name} status={status} onInstall={onInstall} />;
 }
 
+function InstallLog({ agentName, job }: { agentName: string; job: InstallJob | undefined }) {
+  const status: InstallStatus = job?.status ?? "idle";
+  const failed = status === "failed";
+  const showLog = Boolean(job?.output) && (status === "queued" || status === "running" || failed);
+  if (!showLog) return null;
+  return (
+    <pre
+      data-testid={`install-log-${agentName}`}
+      className={
+        "max-h-40 overflow-auto whitespace-pre-wrap wrap-anywhere rounded-md px-2 py-1.5 font-mono text-xs " +
+        (failed ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground")
+      }
+    >
+      {job?.output}
+    </pre>
+  );
+}
+
+function agentDescription(agent: AvailableAgent, t: (key: string) => string): string {
+  if (agent.name === "minimax-acp") return t("agents:minimaxDescription");
+  return agent.description ?? "";
+}
+
+/** One agent row in the install catalogue. */
 export function InstallAgentCard({
   agent,
   job,
@@ -131,52 +150,50 @@ export function InstallAgentCard({
 }: {
   agent: AvailableAgent;
   job: InstallJob | undefined;
-  /** The copy-and-script row, rendered below the agent name by the parent. */
+  /** The script or host-setup content, rendered below the agent name. */
   scriptSlot?: React.ReactNode;
-  /** Absent for a caller without org.config.manage. Installing an agent is a
-   *  write; the card still renders so they can see what is available. */
+  /** Absent for a caller without org.config.manage. */
   onInstall?: (name: string) => void;
 }) {
   const { t } = useTranslation();
-  const description =
-    agent.name === "minimax-acp" ? t("agents:minimaxDescription") : agent.description;
   const status: InstallStatus = job?.status ?? "idle";
   const failed = status === "failed";
-  const showLog = Boolean(job?.output) && (status === "queued" || status === "running" || failed);
-
+  const description = agentDescription(agent, t);
   return (
-    <Card className="min-w-0 border-dashed" data-testid={`install-card-${agent.name}`}>
-      <CardContent className="py-4 flex flex-1 flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex min-w-0 items-center gap-2">
+    <div data-testid={`install-card-${agent.name}`}>
+      <SettingsRow
+        controlWidth="auto"
+        className="py-3"
+        label={
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
             <AgentLogo agentName={agent.name} size={20} className="shrink-0" />
-            <h4 className="truncate font-medium">{agent.display_name}</h4>
+            <h4 className="min-w-0 break-words font-medium">{agent.display_name}</h4>
+            <span
+              className="text-[10px] text-muted-foreground"
+              data-testid={`install-provider-${agent.name}`}
+            >
+              {agent.name}
+            </span>
+          </span>
+        }
+        description={
+          <div className="min-w-0 space-y-2">
+            {description && <p className="text-xs text-muted-foreground">{description}</p>}
+            {scriptSlot}
+            <InstallLog agentName={agent.name} job={job} />
+            {failed && job?.error && (
+              <p
+                role="alert"
+                className="text-xs text-destructive wrap-anywhere"
+                data-testid={`install-error-${agent.name}`}
+              >
+                {job.error}
+              </p>
+            )}
           </div>
-          <InstallAction agent={agent} status={status} onInstall={onInstall} />
-        </div>
-        {description && <p className="text-xs text-muted-foreground line-clamp-2">{description}</p>}
-        {scriptSlot}
-        {showLog && (
-          <pre
-            data-testid={`install-log-${agent.name}`}
-            className={
-              "max-h-40 overflow-auto whitespace-pre-wrap wrap-anywhere rounded-md px-2 py-1.5 font-mono text-xs " +
-              (failed ? "bg-destructive/10 text-destructive" : "bg-muted text-muted-foreground")
-            }
-          >
-            {job?.output}
-          </pre>
-        )}
-        {failed && job?.error && (
-          <p
-            role="alert"
-            className="text-xs text-destructive wrap-anywhere"
-            data-testid={`install-error-${agent.name}`}
-          >
-            {job.error}
-          </p>
-        )}
-      </CardContent>
-    </Card>
+        }
+        control={<InstallAction agent={agent} status={status} onInstall={onInstall} />}
+      />
+    </div>
   );
 }

@@ -172,5 +172,9 @@
   "workflowStep": "Ŵōŕķƒĺōŵ Śţēƥ",
   "workflowStepHelp": "Ĩńĩţĩàĺ śţēƥ ƒōŕ ńēŵ ţàśķś.",
   "workspaceHelp": "Ţàśķś ćŕēàţēď ƀŷ ţĥĩś ŵàţćĥēŕ ĺàńď ĩń ţĥē śēĺēćţēď ŵōŕķśƥàćē.",
-  "yourSentryAuthTokenIsInvalid": "Ŷōũŕ Śēńţŕŷ àũţĥ ţōķēń ĩś ĩńvàĺĩď ōŕ ĥàś ƀēēń ŕēvōķēď. Ŕēćōńńēćţ ţō vĩēŵ ţĥĩś ĩśśũē."
+  "yourSentryAuthTokenIsInvalid": "Ŷōũŕ Śēńţŕŷ àũţĥ ţōķēń ĩś ĩńvàĺĩď ōŕ ĥàś ƀēēń ŕēvōķēď. Ŕēćōńńēćţ ţō vĩēŵ ţĥĩś ĩśśũē.",
+  "watchSelectInstance": "Śēĺēćţ à Śēńţŕŷ ĩńśţàńćē.",
+  "watchSelectOrganization": "Śēĺēćţ àń ōŕĝàńĩźàţĩōń.",
+  "watchSelectAtLeastOneProject": "Śēĺēćţ àţ ĺēàśţ ōńē ƥŕōĵēćţ.",
+  "watchSaveFailed": "Ćōũĺďń'ţ śàvē ţĥē Śēńţŕŷ ŵàţćĥēŕ. Ţŕŷ àĝàĩń."
 }

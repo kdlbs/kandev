@@ -1,23 +1,14 @@
 "use client";
 
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@kandev/ui/alert-dialog";
-import { Button } from "@kandev/ui/button";
 import { useTranslation } from "react-i18next";
+import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
 
 type AutomationDeleteConfirmDialogProps = {
   open: boolean;
   automationName: string;
   isDeleting?: boolean;
   onOpenChange: (open: boolean) => void;
-  onConfirm: () => void | Promise<void>;
+  onConfirm: () => Promise<boolean | void> | boolean | void;
 };
 
 export function AutomationDeleteConfirmDialog({
@@ -28,35 +19,18 @@ export function AutomationDeleteConfirmDialog({
   onConfirm,
 }: AutomationDeleteConfirmDialogProps) {
   const { t } = useTranslation();
-
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent
-        data-testid="automation-delete-confirm-dialog"
-        className="w-[calc(100vw-2rem)] sm:max-w-sm"
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t("automations:deleteAutomationTitle")}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {t("automations:deleteAutomationDescription", { name: automationName })}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={isDeleting} className="w-full cursor-pointer sm:w-auto">
-            {t("common:cancel")}
-          </AlertDialogCancel>
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={isDeleting}
-            data-testid="automation-delete-confirm"
-            className="w-full cursor-pointer sm:w-auto"
-            onClick={onConfirm}
-          >
-            {t("automations:delete")}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <SettingsConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("automations:deleteAutomationTitle")}
+      description={t("automations:deleteAutomationDescription", { name: automationName })}
+      destructive
+      pending={isDeleting}
+      contentTestId="automation-delete-confirm-dialog"
+      confirmTestId="automation-delete-confirm"
+      confirmLabel={t("automations:delete")}
+      onConfirm={onConfirm}
+    />
   );
 }

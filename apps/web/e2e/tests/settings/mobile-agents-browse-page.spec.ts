@@ -158,10 +158,11 @@ test.describe("Agents browse page on mobile", () => {
       return [...content.querySelectorAll("[aria-expanded], [aria-controls], [data-state]")]
         .filter(
           (el) =>
-            el.hasAttribute("aria-expanded") ||
-            el.hasAttribute("aria-controls") ||
-            el.getAttribute("data-state") === "open" ||
-            el.getAttribute("data-state") === "closed",
+            !el.closest('[data-testid="install-script-disclosure"]') &&
+            (el.hasAttribute("aria-expanded") ||
+              el.hasAttribute("aria-controls") ||
+              el.getAttribute("data-state") === "open" ||
+              el.getAttribute("data-state") === "closed"),
         )
         .map(
           (el) =>

@@ -248,6 +248,7 @@ export function GitHubConnectionSection({ workspaceId }: { workspaceId: string }
   return (
     <>
       <SettingsSection
+        framed={false}
         discoveryTargetId={INTEGRATION_SETTINGS_TARGETS.github}
         icon={<IconBrandGithub className="h-5 w-5" />}
         title={t("github:githubIntegration")}
@@ -257,6 +258,7 @@ export function GitHubConnectionSection({ workspaceId }: { workspaceId: string }
       >
         <GitHubCallbackNotice workspaceId={workspaceId} />
         <SettingsSection
+          framed={false}
           title={t("github:workspaceGithubAccess")}
           description={t("github:credentialUsedForRepositorySyncWatches")}
         >
@@ -311,6 +313,22 @@ export function GitHubIntegrationPage({ workspaceId }: GitHubIntegrationPageProp
   );
 }
 
+function ReviewWatchActions({ workspaceId, onAdd }: { workspaceId: string; onAdd: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex items-center gap-2">
+      <CleanupNowButton
+        label={t("github:cleanUpMerged")}
+        run={() => cleanupMergedReviewTasks(workspaceId)}
+      />
+      <Button size="sm" onClick={onAdd} className="cursor-pointer">
+        <IconPlus className="h-4 w-4 mr-1" />
+        {t("github:addWatch")}
+      </Button>
+    </div>
+  );
+}
+
 function ReviewWatchSection({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation();
   const { watches, create, update, previewReset, handleDelete, handleTrigger, handleReset } =
@@ -338,7 +356,6 @@ function ReviewWatchSection({ workspaceId }: { workspaceId: string }) {
     setEditingWatch(watch);
     setDialogOpen(true);
   }, []);
-
   const { setResetting: setReviewResetting } = resetCtrl;
   const onResetClick = useCallback(
     (id: string) => {
@@ -351,26 +368,17 @@ function ReviewWatchSection({ workspaceId }: { workspaceId: string }) {
   return (
     <>
       <SettingsSection
+        framed={false}
         title={t("github:reviewWatches")}
         description={t("github:automaticallyCreateTasksForPrsThat")}
         action={
-          <div className="flex items-center gap-2">
-            <CleanupNowButton
-              label={t("github:cleanUpMerged")}
-              run={() => cleanupMergedReviewTasks(workspaceId)}
-            />
-            <Button
-              size="sm"
-              onClick={() => {
-                setEditingWatch(null);
-                setDialogOpen(true);
-              }}
-              className="cursor-pointer"
-            >
-              <IconPlus className="h-4 w-4 mr-1" />
-              {t("github:addWatch")}
-            </Button>
-          </div>
+          <ReviewWatchActions
+            workspaceId={workspaceId}
+            onAdd={() => {
+              setEditingWatch(null);
+              setDialogOpen(true);
+            }}
+          />
         }
       >
         <Card>
@@ -457,6 +465,7 @@ function IssueWatchSection({ workspaceId }: { workspaceId: string }) {
   return (
     <>
       <SettingsSection
+        framed={false}
         title={t("github:issueWatches")}
         description={t("github:automaticallyCreateTasksForGithubIssues")}
         action={

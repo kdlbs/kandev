@@ -773,5 +773,11 @@
   "review": "Проверить",
   "openOnGithub": "Открыть на GitHub",
   "prActions": "Действия с пул-реквестом",
-  "showDetails": "Показать подробности"
+  "showDetails": "Показать подробности",
+  "watchSaveFailed": "Не удалось сохранить наблюдатель GitHub. Повторите попытку.",
+  "watchQueryRequired": "Введите поисковый запрос GitHub.",
+  "defaultQueriesCount_one": "{{count}} запрос",
+  "defaultQueriesCount_few": "{{count}} запроса",
+  "defaultQueriesCount_many": "{{count}} запросов",
+  "defaultQueriesCount_other": "{{count}} запроса"
 }

@@ -3,35 +3,9 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconChevronDown, IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@kandev/ui/alert-dialog";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from "@kandev/ui/drawer";
+import { SettingsConfirmDialog, SettingsDialog } from "@/components/settings/settings-dialog";
 import { useToast } from "@/components/toast-provider";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useBranches } from "@/hooks/domains/workspace/use-repository-branches";
 import { useRepositoryBranchPolicies } from "@/hooks/domains/workspace/use-repository-branch-policies";
 import type { Repository, RepositoryBranchPolicy } from "@/lib/types/http";
@@ -74,16 +48,33 @@ function PolicySurface({
   loading: boolean;
 }) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
-  const formId = `${idPrefix}-form`;
-  const body = (
-    <form
-      id={formId}
+  return (
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="wide"
+      title={title}
+      description={description}
+      contentTestId={`${idPrefix}-dialog`}
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
       }}
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4"
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            className={TOUCH_TARGET_CLASS}
+          >
+            {t(CANCEL_LABEL_KEY)}
+          </Button>
+          <Button type="submit" disabled={loading} className={TOUCH_TARGET_CLASS}>
+            {t("common:save")}
+          </Button>
+        </>
+      }
     >
       <PolicyFields
         draft={draft}
@@ -93,57 +84,7 @@ function PolicySurface({
         branchesLoading={branchesLoading}
         idPrefix={idPrefix}
       />
-    </form>
-  );
-  const footer = isMobile ? (
-    <DrawerFooter className="shrink-0 border-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <Button type="submit" form={formId} disabled={loading} className={TOUCH_TARGET_CLASS}>
-        {t("common:save")}
-      </Button>
-      <Button
-        type="button"
-        variant="outline"
-        onClick={() => onOpenChange(false)}
-        className={TOUCH_TARGET_CLASS}
-      >
-        {t(CANCEL_LABEL_KEY)}
-      </Button>
-    </DrawerFooter>
-  ) : (
-    <DialogFooter>
-      <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-        {t(CANCEL_LABEL_KEY)}
-      </Button>
-      <Button type="submit" form={formId} disabled={loading}>
-        {t("common:save")}
-      </Button>
-    </DialogFooter>
-  );
-  if (isMobile) {
-    return (
-      <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent className="flex h-[100dvh] max-h-[100dvh] flex-col overflow-hidden">
-          <DrawerHeader className="shrink-0 px-4 py-3 text-left">
-            <DrawerTitle>{title}</DrawerTitle>
-            <DrawerDescription>{description}</DrawerDescription>
-          </DrawerHeader>
-          {body}
-          {footer}
-        </DrawerContent>
-      </Drawer>
-    );
-  }
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-        <DialogHeader className="shrink-0 px-4 pb-1 pt-3 text-left">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        {body}
-        {footer}
-      </DialogContent>
-    </Dialog>
+    </SettingsDialog>
   );
 }
 
@@ -178,37 +119,6 @@ function GitflowSurface({
   loading: boolean;
 }) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
-  const fields = (
-    <div className="space-y-4 px-4 py-4">
-      <p className="text-sm text-muted-foreground">
-        {t("workspaces:branchPolicyGitflowDescription")}
-      </p>
-      <BranchPolicyBranchField
-        label={t("workspaces:branchPolicyProductionBranch")}
-        value={productionBranch}
-        onChange={setProductionBranch}
-        branches={branches}
-        onRefresh={refreshBranches}
-        loading={branchesLoading}
-        helpLabel={t("workspaces:branchPolicyProductionHelpLabel")}
-        help={t("workspaces:branchPolicyProductionHelp")}
-        testId={`${idPrefix}-gitflow-production-picker`}
-      />
-      <BranchPolicyBranchField
-        label={t("workspaces:branchPolicyDevelopmentBranch")}
-        value={developmentBranch}
-        onChange={setDevelopmentBranch}
-        branches={branches}
-        onRefresh={refreshBranches}
-        loading={branchesLoading}
-        helpLabel={t("workspaces:branchPolicyDevelopmentHelpLabel")}
-        help={t("workspaces:branchPolicyDevelopmentHelp")}
-        testId={`${idPrefix}-gitflow-development-picker`}
-      />
-      <p className="text-xs text-muted-foreground">{t("workspaces:branchPolicyGitflowPreview")}</p>
-    </div>
-  );
   const valid =
     !branchesLoading &&
     productionBranch.trim() !== "" &&
@@ -216,60 +126,66 @@ function GitflowSurface({
     productionBranch.trim() !== developmentBranch.trim() &&
     branchOptions.includes(productionBranch.trim()) &&
     branchOptions.includes(developmentBranch.trim());
-  const footer = isMobile ? (
-    <DrawerFooter className="border-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <Button
-        type="button"
-        onClick={onSubmit}
-        disabled={!valid || loading}
-        className={TOUCH_TARGET_CLASS}
-      >
-        {t("workspaces:branchPolicyGitflowCreate")}
-      </Button>
-      <Button
-        type="button"
-        variant="outline"
-        onClick={() => onOpenChange(false)}
-        className={TOUCH_TARGET_CLASS}
-      >
-        {t(CANCEL_LABEL_KEY)}
-      </Button>
-    </DrawerFooter>
-  ) : (
-    <DialogFooter>
-      <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-        {t(CANCEL_LABEL_KEY)}
-      </Button>
-      <Button type="button" onClick={onSubmit} disabled={!valid || loading}>
-        {t("workspaces:branchPolicyGitflowCreate")}
-      </Button>
-    </DialogFooter>
-  );
-  if (isMobile) {
-    return (
-      <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent className="flex h-[100dvh] max-h-[100dvh] flex-col overflow-hidden">
-          <DrawerHeader className="shrink-0 px-4 py-3 text-left">
-            <DrawerTitle>{t("workspaces:branchPolicyGitflowTitle")}</DrawerTitle>
-            <DrawerDescription>{t("workspaces:branchPolicyGitflowDescription")}</DrawerDescription>
-          </DrawerHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{fields}</div>
-          {footer}
-        </DrawerContent>
-      </Drawer>
-    );
-  }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("workspaces:branchPolicyGitflowTitle")}</DialogTitle>
-          <DialogDescription>{t("workspaces:branchPolicyGitflowDescription")}</DialogDescription>
-        </DialogHeader>
-        {fields}
-        {footer}
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="form"
+      title={t("workspaces:branchPolicyGitflowTitle")}
+      description={t("workspaces:branchPolicyGitflowDescription")}
+      contentTestId={`${idPrefix}-gitflow-dialog`}
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            className={TOUCH_TARGET_CLASS}
+          >
+            {t(CANCEL_LABEL_KEY)}
+          </Button>
+          <Button
+            type="button"
+            onClick={onSubmit}
+            disabled={!valid || loading}
+            className={TOUCH_TARGET_CLASS}
+          >
+            {t("workspaces:branchPolicyGitflowCreate")}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <p className="text-sm text-muted-foreground">
+          {t("workspaces:branchPolicyGitflowDescription")}
+        </p>
+        <BranchPolicyBranchField
+          label={t("workspaces:branchPolicyProductionBranch")}
+          value={productionBranch}
+          onChange={setProductionBranch}
+          branches={branches}
+          onRefresh={refreshBranches}
+          loading={branchesLoading}
+          helpLabel={t("workspaces:branchPolicyProductionHelpLabel")}
+          help={t("workspaces:branchPolicyProductionHelp")}
+          testId={`${idPrefix}-gitflow-production-picker`}
+        />
+        <BranchPolicyBranchField
+          label={t("workspaces:branchPolicyDevelopmentBranch")}
+          value={developmentBranch}
+          onChange={setDevelopmentBranch}
+          branches={branches}
+          onRefresh={refreshBranches}
+          loading={branchesLoading}
+          helpLabel={t("workspaces:branchPolicyDevelopmentHelpLabel")}
+          help={t("workspaces:branchPolicyDevelopmentHelp")}
+          testId={`${idPrefix}-gitflow-development-picker`}
+        />
+        <p className="text-xs text-muted-foreground">
+          {t("workspaces:branchPolicyGitflowPreview")}
+        </p>
+      </div>
+    </SettingsDialog>
   );
 }
 
@@ -358,12 +274,6 @@ export function RepositoryBranchPolicies({
       await remove(deletePolicy.id);
       setDeletePolicy(undefined);
       toast({ title: t("workspaces:branchPolicyDeleted"), variant: "success" });
-    } catch (error) {
-      toast({
-        title: t("workspaces:branchPolicyDeleteFailed"),
-        description: error instanceof Error ? error.message : t("common:requestFailed"),
-        variant: "error",
-      });
     } finally {
       setPending(false);
     }
@@ -517,33 +427,19 @@ export function RepositoryBranchPolicies({
         onSubmit={() => void submitGitflow()}
         loading={pending}
       />
-      <AlertDialog
+      <SettingsConfirmDialog
         open={Boolean(deletePolicy)}
         onOpenChange={(open) => {
           if (!open) setDeletePolicy(undefined);
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("workspaces:branchPolicyDeleteTitle", { name: deletePolicy?.name ?? "" })}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("workspaces:branchPolicyDeleteDescription")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel className="cursor-pointer">{t(CANCEL_LABEL_KEY)}</AlertDialogCancel>
-            <AlertDialogAction
-              className="cursor-pointer"
-              disabled={pending}
-              onClick={() => void confirmDelete()}
-            >
-              {t("workspaces:branchPolicyDeleteConfirm")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={t("workspaces:branchPolicyDeleteTitle", { name: deletePolicy?.name ?? "" })}
+        description={t("workspaces:branchPolicyDeleteDescription")}
+        destructive
+        pending={pending}
+        contentTestId="branch-policy-delete-dialog"
+        confirmLabel={t("workspaces:branchPolicyDeleteConfirm")}
+        onConfirm={confirmDelete}
+      />
       {isLoading ? (
         <p className="pt-2 text-xs text-muted-foreground">
           {t("workspaces:branchPoliciesLoading")}

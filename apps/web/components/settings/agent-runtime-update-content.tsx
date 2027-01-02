@@ -5,15 +5,12 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { IconAlertTriangle, IconLoader2 } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import { DialogFooter } from "@kandev/ui/dialog";
-import { DrawerFooter } from "@kandev/ui/drawer";
 import {
   canApproveAgentRuntimeUpdate,
   resolveRuntimeOperation,
   runtimeOperationLabelKey,
 } from "@/lib/agent-runtime-update";
 import type { AgentUpdateJob, AgentUpdatePreview, AgentUpdateStatus } from "@/lib/api";
-import { cn } from "@/lib/utils";
 import { RuntimeUpdatePolicySection } from "./agent-runtime-policies";
 import { RuntimeUpdateTechnicalDetails } from "./agent-runtime-update-technical-details";
 import { CopilotRuntimeCompatibilityNotice } from "./copilot-runtime-compatibility";
@@ -421,21 +418,14 @@ function RuntimeUpdateFooterAction({
 }
 
 export function AgentRuntimeUpdateFooter({
-  mobile,
   beforeActions,
   ...action
 }: AgentRuntimeUpdateFooterProps) {
-  const Footer = mobile ? DrawerFooter : DialogFooter;
   return (
-    <Footer
-      className={cn(
-        "shrink-0 border-t px-4 empty:hidden md:px-5",
-        mobile ? "pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]" : "py-3 sm:flex-col",
-      )}
-    >
+    <div className="col-span-2 flex w-full flex-col gap-2 empty:hidden">
       {beforeActions}
       <RuntimeUpdateFooterAction {...action} />
-    </Footer>
+    </div>
   );
 }
 

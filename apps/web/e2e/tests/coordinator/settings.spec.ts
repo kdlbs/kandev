@@ -136,12 +136,17 @@ test.describe("Coordinators settings tab", () => {
         .locator('[data-slot="tooltip-trigger"]')
         .filter({ has: passthroughOption });
       await passthroughTrigger.hover();
-      await expect(
-        testPage.getByText("Uses CLI passthrough, which a coordinator can't use", { exact: true }),
-      ).toBeVisible();
+      await expect(testPage.getByRole("tooltip")).toContainText(
+        "Uses CLI passthrough, which a coordinator can't use",
+      );
+      await testPage.mouse.move(0, 0);
+      await expect(testPage.getByRole("tooltip")).toHaveCount(0);
 
       // Select the enabled profile from the same, still-open dropdown.
-      await testPage.getByRole("option", { name: /Coordinator E2E Agent$/ }).click();
+      await testPage
+        .getByRole("option", { name: /Coordinator E2E Agent/ })
+        .filter({ hasNotText: "Passthrough" })
+        .click();
       await expect(passthroughOption).toHaveCount(0);
       await expect(testPage.getByTestId("coordinator-agent-profile-picker")).toBeFocused();
       await expect(submit).toBeDisabled();

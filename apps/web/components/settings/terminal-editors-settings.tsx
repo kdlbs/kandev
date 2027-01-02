@@ -1,6 +1,5 @@
 "use client";
 
-import { Separator } from "@kandev/ui/separator";
 import { useTranslation } from "react-i18next";
 import { EditorsSettings } from "@/components/settings/editors-settings";
 import { TerminalSettings } from "@/components/settings/terminal-settings";
@@ -10,14 +9,12 @@ import { SettingsPageHeader } from "@/components/settings/settings-typography";
 export function TerminalEditorsSettings() {
   const { t } = useTranslation();
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <SettingsPageHeader
         title={t("settings:terminalAndEditors")}
         description={t("settings:configureTheIncludedCodeEditorAnd")}
       />
-      <Separator />
       <TerminalSettings />
-      <Separator />
       <EditorsSettings embedded />
     </div>
   );

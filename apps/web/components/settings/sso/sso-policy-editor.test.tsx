@@ -92,7 +92,9 @@ describe("SsoPolicyEditor", () => {
     });
 
     const reopened = openDialog();
-    const close = reopened.querySelector('[data-slot="dialog-close"]') as HTMLButtonElement | null;
+    const close = reopened.querySelector(
+      '[data-settings-dialog-autofocus="true"]',
+    ) as HTMLButtonElement | null;
     expect(close).not.toBeNull();
     fireEvent.click(close!);
     await waitFor(() => {

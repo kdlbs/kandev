@@ -19,6 +19,7 @@ import { useSettingsSaveContributor } from "@/components/settings/settings-save-
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import { useRetentionSettings } from "@/hooks/domains/system/use-retention-settings";
 import { SYSTEM_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/system";
+import { emitSettingsTargetRequest } from "@/lib/settings-discovery/target";
 import type { RetentionSettings } from "@/lib/types/system";
 import { StorageSettingHelp } from "./storage/storage-setting-help";
 import { RetentionStatusCard } from "./retention-status-card";
@@ -44,6 +45,14 @@ type RetentionFieldId =
   | "retention-runs-warn-rows"
   | "retention-run-events-warn-rows";
 
+function settingsInvalidFields(invalidFields: ReadonlySet<RetentionFieldId>, t: Translate) {
+  const message = getRetentionInvalidFieldMessage(t);
+  return [...invalidFields].map((elementId) => ({
+    elementId,
+    message,
+  }));
+}
+
 function isOutsideRange(value: number, min: number, max?: number): boolean {
   return !Number.isFinite(value) || value < min || (max !== undefined && value > max);
 }
@@ -54,8 +63,6 @@ function invalidRetentionFields(settings: RetentionSettings): Set<RetentionField
     if (isOutsideRange(value, min, max)) invalid.add(field);
   };
 
-  addIfInvalid("retention-sweep-interval", settings.sweep_interval_hours, 1, 168);
-  addIfInvalid("retention-batch-limit", settings.batch_limit, 100, 100000);
   addIfInvalid("retention-routine-runs-window-days", settings.routine_runs.window_days, 1, 3650);
   addIfInvalid(
     "retention-routine-runs-floor-per-owner",
@@ -65,6 +72,8 @@ function invalidRetentionFields(settings: RetentionSettings): Set<RetentionField
   );
   addIfInvalid("retention-runs-window-days", settings.runs.window_days, 1, 3650);
   addIfInvalid("retention-runs-floor-per-owner", settings.runs.floor_per_owner, 0, 10000);
+  addIfInvalid("retention-sweep-interval", settings.sweep_interval_hours, 1, 168);
+  addIfInvalid("retention-batch-limit", settings.batch_limit, 100, 100000);
   addIfInvalid("retention-routine-runs-warn-rows", settings.routine_runs.warn_rows, 0);
   addIfInvalid("retention-runs-warn-rows", settings.runs.warn_rows, 0);
   addIfInvalid("retention-run-events-warn-rows", settings.run_events.warn_rows, 0);
@@ -160,6 +169,8 @@ function useRetentionDraft(remote: ReturnType<typeof useRetentionSettings>, isAd
     isDirty,
     canSave,
     invalidReason,
+    invalidFields: settingsInvalidFields(invalidFields, t),
+    onInvalid: () => emitSettingsTargetRequest(SYSTEM_SETTINGS_TARGETS.retention),
     save: async () => {
       if (!draft) return;
       if (invalidFields.size > 0) throw new Error(t("system:retentionInvalidFields"));
@@ -554,7 +565,6 @@ export function RetentionSettingsCard() {
   const remote = useRetentionSettings();
   const isAdmin = useIsAdmin();
   const { draft, setDraft, canEdit, invalidFields } = useRetentionDraft(remote, isAdmin);
-  const { t } = useTranslation();
 
   if (remote.isLoading && !remote.status) return <RetentionSettingsLoading />;
   if (remote.error && !remote.status) return <RetentionSettingsLoadError error={remote.error} />;
@@ -569,14 +579,6 @@ export function RetentionSettingsCard() {
           invalidFields={invalidFields}
           onChange={setDraft}
         />
-      )}
-      {remote.saveError && (
-        <Alert variant="destructive" data-testid="retention-save-error">
-          <IconAlertCircle className="size-4" />
-          <AlertDescription className="break-words">
-            {t("system:retentionSaveFailed")}: {remote.saveError}
-          </AlertDescription>
-        </Alert>
       )}
     </div>
   );

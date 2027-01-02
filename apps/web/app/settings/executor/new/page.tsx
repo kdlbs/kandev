@@ -8,7 +8,6 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@kand
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
-import { Separator } from "@kandev/ui/separator";
 import { createExecutorAction } from "@/app/actions/executors";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { useAppStoreApi } from "@/components/state-provider";
@@ -286,7 +285,6 @@ function ExecutorCreatePageContent() {
           {t("executors:chooseAnExecutorTypeToRun")}
         </p>
       </div>
-      <Separator />
       <ExecutorFormCard
         type={type}
         name={name}

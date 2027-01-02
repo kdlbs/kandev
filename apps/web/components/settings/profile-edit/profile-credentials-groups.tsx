@@ -315,6 +315,7 @@ function SignInMethodRow({
   };
   return (
     <SettingsRow
+      id="profile-credentials-auth-mode"
       label={t("executors:signInMethod")}
       description={
         <span role="status">

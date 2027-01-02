@@ -316,19 +316,19 @@ describe("PromptsSettings coordinated creation", () => {
     expect(screen.getByTestId("prompt-create-button").hasAttribute("disabled")).toBe(true);
     expect(mocks.createPrompt).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: saveChangesLabel }).hasAttribute("disabled")).toBe(
-      true,
+      false,
     );
 
     fireEvent.change(screen.getByPlaceholderText("Prompt name"), {
       target: { value: promptName },
     });
-    fireEvent.change(screen.getByTestId(promptContentInputTestId), {
+    fireEvent.change(screen.getByTestId("prompt-create-content"), {
       target: { value: promptContent },
     });
     expect(mocks.promptEditor).toHaveBeenCalledWith(
       expect.objectContaining({
         promptReferences: true,
-        testId: promptContentInputTestId,
+        testId: "prompt-create-content",
       }),
     );
     fireEvent.click(screen.getByRole("button", { name: saveChangesLabel }));

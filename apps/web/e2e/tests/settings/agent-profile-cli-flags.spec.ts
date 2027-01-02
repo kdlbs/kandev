@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { openProfileRow } from "../../helpers/agent-profile-page";
 
 /**
  * Verifies the unified CLI-flags feature on agent profiles:
@@ -28,12 +29,12 @@ test.describe("Agent profile — CLI flags", () => {
     await testPage.goto(`/settings/agents/${agent.name}/profiles/${profileId}`);
 
     // The Agent CLI flags card is always rendered on the profile editor.
-    const field = testPage.getByTestId("custom-cli-flags-card");
-    await expect(field).toBeVisible({ timeout: 15_000 });
+    await openProfileRow(testPage, "profile-cli-flags-row");
+    const row = testPage.getByTestId("profile-cli-flags-row");
 
     // Header and helper copy anchoring the section for the user.
-    await expect(field).toContainText(/Agent CLI flags/i);
-    await expect(field).toContainText(/Flags passed to the agent CLI/i);
+    await expect(row).toContainText(/Agent CLI flags/i);
+    await expect(row).toContainText(/Flags passed to the agent CLI/i);
 
     // The Add form inputs and button are always available.
     await expect(testPage.getByTestId("cli-flag-new-flag-input")).toBeVisible();
@@ -82,7 +83,7 @@ test.describe("Agent profile — CLI flags", () => {
         .getByRole("button", { name: /^Save( changes)?$/i });
       await expect(saveButton).toHaveCount(1);
       await saveButton.click();
-      await expect(testPage.getByText(/unsaved changes/i)).toBeHidden({ timeout: 15_000 });
+      await expect(testPage.getByText(/unsaved changes/i)).toHaveCount(0, { timeout: 15_000 });
       await expect
         .poll(() => apiClient.getAgentProfile(profile.id))
         .toMatchObject({
@@ -103,7 +104,7 @@ test.describe("Agent profile — CLI flags", () => {
       await expect(flagSwitch).toHaveAttribute("data-state", "unchecked");
       await expect(saveButton).toHaveCount(1);
       await saveButton.click();
-      await expect(testPage.getByText(/unsaved changes/i)).toBeHidden({ timeout: 15_000 });
+      await expect(testPage.getByText(/unsaved changes/i)).toHaveCount(0, { timeout: 15_000 });
       await testPage.reload();
       await expect(flagSwitch).toHaveAttribute("data-state", "unchecked", { timeout: 15_000 });
     } finally {
@@ -148,7 +149,7 @@ test.describe("Agent profile — CLI flags", () => {
         .getByRole("button", { name: /^Save( changes)?$/i });
       await expect(saveButton).toHaveCount(1);
       await saveButton.click();
-      await expect(testPage.getByText(/unsaved changes/i)).toBeHidden({ timeout: 15_000 });
+      await expect(testPage.getByText(/unsaved changes/i)).toHaveCount(0, { timeout: 15_000 });
       await testPage.reload();
       await expect(flagSwitch).toHaveAttribute("data-state", "unchecked", { timeout: 15_000 });
 
@@ -175,7 +176,7 @@ test.describe("Agent profile — CLI flags", () => {
 
     try {
       await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
-      await expect(testPage.getByTestId("custom-cli-flags-card")).toBeVisible({ timeout: 15_000 });
+      await openProfileRow(testPage, "profile-cli-flags-row");
 
       // Add a custom flag via the UI.
       const flagText = "--my-custom-flag=value";
@@ -196,11 +197,11 @@ test.describe("Agent profile — CLI flags", () => {
       await expect(saveButton).toBeEnabled({ timeout: 10_000 });
       await expect(saveButton).toHaveCount(1);
       await saveButton.click();
-      await expect(testPage.getByText(/unsaved changes/i)).toBeHidden({ timeout: 15_000 });
+      await expect(testPage.getByText(/unsaved changes/i)).toHaveCount(0, { timeout: 15_000 });
 
       // Reload — the row must still be there.
       await testPage.reload();
-      await expect(testPage.getByTestId("custom-cli-flags-card")).toBeVisible({ timeout: 15_000 });
+      await openProfileRow(testPage, "profile-cli-flags-row");
       await expect(testPage.locator('[data-testid^="cli-flag-flag-"]').last()).toHaveValue(
         flagText,
       );
@@ -231,7 +232,7 @@ test.describe("Agent profile — CLI flags", () => {
 
     try {
       await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
-      await expect(testPage.getByTestId("custom-cli-flags-card")).toBeVisible({ timeout: 15_000 });
+      await openProfileRow(testPage, "profile-cli-flags-row");
 
       // The first row should be enabled; toggle it off.
       const toggle = testPage.getByTestId("cli-flag-enabled-0");
@@ -245,10 +246,11 @@ test.describe("Agent profile — CLI flags", () => {
       await expect(saveButton).toBeEnabled({ timeout: 10_000 });
       await expect(saveButton).toHaveCount(1);
       await saveButton.click();
-      await expect(testPage.getByText(/unsaved changes/i)).toBeHidden({ timeout: 15_000 });
+      await expect(testPage.getByText(/unsaved changes/i)).toHaveCount(0, { timeout: 15_000 });
 
       // Reload and confirm the toggle remained off.
       await testPage.reload();
+      await openProfileRow(testPage, "profile-cli-flags-row");
       await expect(testPage.getByTestId("cli-flag-enabled-0")).toHaveAttribute(
         "data-state",
         "unchecked",
@@ -279,7 +281,7 @@ test.describe("Agent profile — CLI flags", () => {
 
     try {
       await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
-      await expect(testPage.getByTestId("custom-cli-flags-card")).toBeVisible({ timeout: 15_000 });
+      await openProfileRow(testPage, "profile-cli-flags-row");
 
       // Two rows present initially.
       await expect(testPage.getByTestId("cli-flag-row-0")).toBeVisible();
@@ -295,9 +297,10 @@ test.describe("Agent profile — CLI flags", () => {
       await expect(saveButton).toBeEnabled({ timeout: 10_000 });
       await expect(saveButton).toHaveCount(1);
       await saveButton.click();
-      await expect(testPage.getByText(/unsaved changes/i)).toBeHidden({ timeout: 15_000 });
+      await expect(testPage.getByText(/unsaved changes/i)).toHaveCount(0, { timeout: 15_000 });
 
       await testPage.reload();
+      await openProfileRow(testPage, "profile-cli-flags-row");
       await expect(testPage.getByTestId("cli-flag-row-0")).toBeVisible({ timeout: 15_000 });
       await expect(testPage.getByTestId("cli-flag-row-1")).toBeHidden();
 

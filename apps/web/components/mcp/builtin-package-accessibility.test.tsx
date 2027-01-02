@@ -78,10 +78,11 @@ it.each(["list", "detail"])("explains a blocked automation switch in the %s", (s
   expect(screen.getAllByTestId("automation-mcp-choice-diagnostics")).toHaveLength(1);
 });
 
-it("groups workspace switches by their package name", () => {
+it("offers one workspace policy selector per package", () => {
   render(<BuiltinPackageList editor={editor()} scope="workspaces" onSelect={vi.fn()} />);
   const group = screen.getByRole("group", { name: "Diagnostics" });
-  expect(within(group).getAllByRole("switch")).toHaveLength(2);
+  expect(within(group).queryAllByRole("switch")).toHaveLength(0);
+  expect(within(group).getByRole("combobox", { name: "Diagnostics" })).toBeTruthy();
 });
 
 function TaskControlsHarness({ surface, blocked }: { surface: string; blocked: boolean }) {

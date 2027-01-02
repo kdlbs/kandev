@@ -2,25 +2,11 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { IconArrowLeft, IconChevronRight, IconRefresh } from "@tabler/icons-react";
+import { IconChevronRight, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerDescription,
-} from "@kandev/ui/drawer";
 import Link from "@/components/routing/app-link";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { useMCPUsage } from "@/hooks/domains/workspace/use-mcp-usage";
 import { mcpUsageOwnerHref } from "@/lib/mcp/management-links";
 import type { MCPOwnerUsage, MCPSelectionScope } from "@/lib/types/http-mcp";
@@ -90,10 +76,7 @@ function UsageBody({
   const { t } = useTranslation();
   const unavailable = invalid || usage.unavailable;
   return (
-    <div
-      className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4"
-      data-testid="mcp-usage-body"
-    >
+    <div className="space-y-4" data-testid="mcp-usage-body">
       {unavailable ? (
         <p role="alert">{t("settings:mcpOwnerUnavailable")}</p>
       ) : (
@@ -182,43 +165,19 @@ export function MCPUsage({
       returnTarget.focus({ preventScroll: true });
     }
   };
-  const { isMobile } = useResponsiveBreakpoint();
   const usage = useMCPUsage(workspaceId, invalid ? null : definitionId);
   const title = name ? t("settings:mcpUsedInTitle", { name }) : t("settings:mcpUsedIn");
-  const body = <UsageBody workspaceId={workspaceId} usage={usage} invalid={invalid} />;
-  if (isMobile)
-    return (
-      <Drawer open onOpenChange={(open) => !open && onClose()}>
-        <DrawerContent
-          onCloseAutoFocus={restoreFocus}
-          data-testid="mcp-usage"
-          className="h-[100dvh] overflow-hidden data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:max-h-[100dvh] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
-        >
-          <DrawerHeader className="shrink-0 border-b text-left">
-            <Button variant="ghost" className={`${ACTION_CLASS} w-fit`} onClick={onClose}>
-              <IconArrowLeft className="size-4" />
-              {t("common:back")}
-            </Button>
-            <DrawerTitle>{title}</DrawerTitle>
-            <DrawerDescription>{t("settings:mcpUsageDescription")}</DrawerDescription>
-          </DrawerHeader>
-          {body}
-        </DrawerContent>
-      </Drawer>
-    );
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        onCloseAutoFocus={restoreFocus}
-        data-testid="mcp-usage"
-        className="flex max-h-[80dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
-      >
-        <DialogHeader className="shrink-0 border-b p-4 pr-12">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{t("settings:mcpUsageDescription")}</DialogDescription>
-        </DialogHeader>
-        {body}
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      size="form"
+      title={title}
+      description={t("settings:mcpUsageDescription")}
+      contentTestId="mcp-usage"
+      onCloseAutoFocus={restoreFocus}
+    >
+      <UsageBody workspaceId={workspaceId} usage={usage} invalid={invalid} />
+    </SettingsDialog>
   );
 }

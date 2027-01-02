@@ -251,6 +251,52 @@ export default {
       },
     },
     {
+      // Settings dialogs use the shared shell. Retained exceptions are listed
+      // beside the rule with their reason:
+      // - components/settings/settings-dialog.tsx is the shell itself.
+      // - components/settings/workflow-sync-dialog.tsx morphs in place through
+      //   MobileConfirmationHost for remove confirmation and owns
+      //   enter-to-confirm behavior (see dialog-inventory.md).
+      // - components/settings/agent-profile-delete-dialog.tsx keeps the
+      //   anchored confirmation popover, archive progress, and conflict dialog
+      //   used by agent profile deletion.
+      // - components/settings/sprites-destroy-confirmation.tsx is the desktop
+      //   AlertDialog fallback for the shared action confirmation host.
+      files: [
+        "components/settings/**/*.ts",
+        "components/settings/**/*.tsx",
+        "app/settings/**/*.ts",
+        "app/settings/**/*.tsx",
+      ],
+      excludeFiles: [
+        ...testFileExclusions,
+        "components/settings/settings-dialog.tsx",
+        "components/settings/workflow-sync-dialog.tsx",
+        "components/settings/agent-profile-delete-dialog.tsx",
+        "components/settings/sprites-destroy-confirmation.tsx",
+      ],
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          {
+            paths: [
+              {
+                name: "@kandev/ui/dialog",
+                importNames: ["DialogContent"],
+                message: "Use SettingsDialog from components/settings/settings-dialog.",
+              },
+              {
+                name: "@kandev/ui/alert-dialog",
+                importNames: ["AlertDialogContent"],
+                message:
+                  "Use SettingsDialog or SettingsConfirmDialog from components/settings/settings-dialog.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
       // The four migrated System Query owners.
       files: [
         "lib/state/slices/system/types.ts",

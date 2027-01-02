@@ -31,31 +31,29 @@ function ModelRowLabels({
   const { t } = useTranslation();
   const labelKey = sourceLabelKeyFor(model.source);
   return (
-    <div className="min-w-0 flex-1">
-      <div className="flex items-center gap-2">
-        <span className="truncate">{model.name}</span>
-        {labelKey && <span className="shrink-0 text-xs text-muted-foreground">{t(labelKey)}</span>}
-      </div>
-      {model.description && (
-        <div
-          id={descriptionId}
-          className="truncate text-xs text-muted-foreground"
-          title={model.description}
-        >
-          {model.description}
-        </div>
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="min-w-0 truncate">{model.name}</span>
+      {labelKey && <span className="shrink-0 text-xs text-muted-foreground">{t(labelKey)}</span>}
+      {(model.description || detail) && (
+        <span className="ml-auto flex min-w-0 max-w-[48%] items-center gap-1 truncate text-right text-xs text-muted-foreground">
+          {model.description && (
+            <span id={descriptionId} className="truncate" title={model.description}>
+              {model.description}
+            </span>
+          )}
+          {detail && (
+            <span
+              id={detailId}
+              className="truncate max-md:whitespace-normal max-md:break-words [@media(pointer:coarse)]:whitespace-normal [@media(pointer:coarse)]:break-words"
+              title={detail}
+              data-testid="model-row-context"
+            >
+              {detail}
+            </span>
+          )}
+        </span>
       )}
-      {detail && (
-        <div
-          id={detailId}
-          className="truncate text-xs text-muted-foreground max-md:whitespace-normal max-md:break-words [@media(pointer:coarse)]:whitespace-normal [@media(pointer:coarse)]:break-words"
-          title={detail}
-          data-testid="model-row-context"
-        >
-          {detail}
-        </div>
-      )}
-    </div>
+    </span>
   );
 }
 

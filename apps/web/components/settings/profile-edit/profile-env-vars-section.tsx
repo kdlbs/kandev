@@ -1,5 +1,7 @@
 "use client";
 
+import { useDisclosureSummary } from "@/components/settings/settings-disclosure-row";
+import { useTranslation } from "react-i18next";
 import { SecretOptionsStatus } from "../secret-options-status";
 
 import { useCallback, useState } from "react";
@@ -123,6 +125,9 @@ export function ProfileEnvVarsSection({
   discoveryTargetId,
 }: ProfileEnvVarsSectionProps) {
   const { items, loading, failed } = useSecrets("global", undefined, undefined, true);
+  const { t } = useTranslation();
+  const count = envVars?.length ?? 0;
+  useDisclosureSummary(count > 0 ? t("agents:launchSetCount", { count }) : t("agents:launchNone"));
   const secrets = items.filter((secret) => secret.scope !== "workspace");
   const handleChange = useCallback(
     (next: ProfileEnvVar[]) => onChange({ envVars: next }),

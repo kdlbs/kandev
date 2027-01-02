@@ -587,5 +587,9 @@
   "conversationSearch_title": "Paleta de comandos",
   "offlineTitle": "Não é possível contactar o Kandev",
   "offlineDescription": "Verifique se o Kandev está em execução e se a rede está a funcionar. Esta página tentará novamente de forma automática.",
-  "offlineRetry": "Tentar agora"
+  "offlineRetry": "Tentar agora",
+  "watchSelectWorkspace": "Selecione uma área de trabalho.",
+  "watchSelectWorkflow": "Selecione um fluxo de trabalho.",
+  "watchSelectWorkflowStep": "Selecione uma etapa do fluxo de trabalho.",
+  "watchEnterPrompt": "Introduza um pedido da tarefa."
 }

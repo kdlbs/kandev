@@ -7,6 +7,7 @@ import {
   UNIQUE_MODEL_VARIATION,
   UNADVERTISED_MODEL,
 } from "../session/model-mismatch-warning-helpers";
+import { chooseUnavailableModel } from "../../helpers/agent-profile-page";
 
 test.describe("executor-authoritative model selection", () => {
   test("saves exact mode and restores dormant fallback settings", async ({
@@ -25,26 +26,15 @@ test.describe("executor-authoritative model selection", () => {
 
     try {
       await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
-      const trigger = testPage.getByTestId("profile-fallback-settings-trigger");
-      await expect(trigger).toBeVisible({ timeout: 15_000 });
-      await trigger.click();
-
-      const exactSwitch = testPage.getByRole("switch", { name: "Require exact model" });
-      await expect(exactSwitch).toHaveAttribute("data-state", "unchecked");
-      await exactSwitch.click();
-      await expect(exactSwitch).toHaveAttribute("data-state", "checked");
-      await expect(
-        testPage.getByRole("switch", { name: "Fallback automatically to next model" }),
-      ).toBeDisabled();
-      await expect(testPage.getByRole("switch", { name: "Agent fallback" })).toBeDisabled();
-      await expect(testPage.getByTestId("profile-fallback-settings-summary")).toContainText(
-        "Exact model required",
-      );
+      const choice = testPage.getByTestId("profile-unavailable-choice");
+      await expect(choice).toContainText("Use another model", { timeout: 15_000 });
+      await chooseUnavailableModel(testPage, "Stop with an error");
+      await expect(testPage.getByTestId("profile-fallback-model-field")).toHaveCount(0);
 
       const saveButton = testPage.getByRole("button", { name: /^Save( changes)?$/i }).first();
       await expect(saveButton).toBeEnabled({ timeout: 10_000 });
       await saveButton.click();
-      await expect(testPage.getByText(/unsaved changes/i)).toBeHidden({ timeout: 15_000 });
+      await expect(testPage.getByText(/unsaved changes/i)).toHaveCount(0, { timeout: 15_000 });
       await expect
         .poll(() => apiClient.getAgentProfile(profile.id))
         .toMatchObject({
@@ -53,19 +43,16 @@ test.describe("executor-authoritative model selection", () => {
         });
 
       await testPage.reload();
-      await expect(trigger).toBeVisible({ timeout: 15_000 });
-      await expect(testPage.getByTestId("profile-fallback-settings-summary")).toContainText(
-        "Exact model required",
+      await expect(choice).toContainText("Stop with an error", { timeout: 15_000 });
+      await chooseUnavailableModel(testPage, "Use another model");
+      await expect(testPage.getByTestId("profile-fallback-model-field")).toContainText(
+        "Mock Smart",
       );
-      await trigger.click();
-      await expect(testPage.getByRole("switch", { name: "Require exact model" })).toHaveAttribute(
-        "data-state",
-        "checked",
-      );
-      await testPage.getByRole("switch", { name: "Require exact model" }).click();
-      const saveAfterDisable = testPage.getByRole("button", { name: /^Save( changes)?$/i }).first();
-      await saveAfterDisable.click();
-      await expect(testPage.getByText(/unsaved changes/i)).toBeHidden({ timeout: 15_000 });
+      await testPage
+        .getByRole("button", { name: /^Save( changes)?$/i })
+        .first()
+        .click();
+      await expect(testPage.getByText(/unsaved changes/i)).toHaveCount(0, { timeout: 15_000 });
       await expect
         .poll(() => apiClient.getAgentProfile(profile.id))
         .toMatchObject({

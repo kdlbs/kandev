@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconExternalLink, IconPlus } from "@tabler/icons-react";
@@ -8,7 +9,7 @@ import { useAppStore } from "@/components/state-provider";
 import { useSsoSettings } from "@/hooks/domains/auth/use-sso-settings";
 import { listSsoBindings, type SsoBinding } from "@/lib/api/domains/auth-api";
 import { listUnits, type OrgUnit } from "@/lib/api/domains/org-units-api";
-import { SettingsErrorText, SettingsPageHeader } from "@/components/settings/settings-typography";
+import { SettingsPageHeader } from "@/components/settings/settings-typography";
 import { SettingsGroup } from "@/components/settings/settings-group";
 import { SsoCreateDraftForm } from "./sso-create-draft-form";
 import { SsoPolicyEditor } from "./sso-policy-editor";
@@ -162,7 +163,7 @@ function SsoSettingsContent({ data }: { data: ReturnType<typeof useSsoPageData> 
   if (sso.loadError) {
     return (
       <div className="flex flex-col gap-3" data-testid="sso-settings-error">
-        <SettingsErrorText role="alert">{t("settings:ssoLoadError")}</SettingsErrorText>
+        <SettingsFieldError role="alert">{t("settings:ssoLoadError")}</SettingsFieldError>
         <Button
           variant="outline"
           className="w-fit cursor-pointer"

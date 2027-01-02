@@ -8,7 +8,6 @@ import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
 import { IconArrowLeft, IconChevronRight } from "@tabler/icons-react";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import { Separator } from "@kandev/ui/separator";
 import { PluginSlot } from "@/components/plugins/plugin-slot";
 import Link from "@/components/routing/app-link";
 import { useRouter } from "@/lib/routing/client-router";
@@ -134,6 +133,7 @@ function PluginDetailContent({ pluginId }: { pluginId: string }) {
     isDirty: canManage && form.isDirty,
     canSave: canManage && form.canSave,
     invalidReason: form.invalidReason,
+    invalidFields: form.invalidFields,
     save: form.handleSave,
     discard: form.discard,
   });
@@ -143,9 +143,8 @@ function PluginDetailContent({ pluginId }: { pluginId: string }) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6" data-testid={`plugin-detail-${plugin.id}`}>
+    <div className="min-w-0 space-y-6" data-testid={`plugin-detail-${plugin.id}`}>
       <PluginDetailHeader plugin={plugin} />
-      <Separator />
       {plugin.status === "active" && <PluginWorkspaceConnections pluginId={plugin.id} />}
 
       {/* Owner-scoped personal contribution. See plugins-authoring.md. */}

@@ -5,19 +5,14 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
 import { Badge } from "@kandev/ui/badge";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SettingsFieldError, SettingsOperationError } from "@/components/settings/settings-error";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
+  settingsActionClassName,
+  settingsControlClassName,
+} from "@/components/settings/settings-control";
 import type { SsoBinding, SsoControlLink } from "@/lib/api/domains/auth-api";
-import {
-  SettingsErrorText,
-  SettingsField,
-  SettingsFieldDescription,
-} from "@/components/settings/settings-typography";
+import { SettingsField, SettingsFieldDescription } from "@/components/settings/settings-typography";
 
 type ConfirmTarget = { kind: "revoke" | "retire" | "clear"; link?: SsoControlLink } | null;
 type ActionResult = { ok: boolean; error?: unknown };
@@ -118,7 +113,7 @@ export function SsoLinksPanel({ binding, busy, loadLinks, ...actions }: Props) {
           onClick={(trigger) => openConfirm({ kind: "retire" }, trigger)}
         />
       </div>
-      {linksError && <SettingsErrorText role="alert">{linksError}</SettingsErrorText>}
+      {linksError && <SettingsFieldError role="alert">{linksError}</SettingsFieldError>}
       {status && (
         <p role="status" className="text-sm text-muted-foreground" data-testid="sso-links-status">
           {status}
@@ -274,41 +269,51 @@ function LinkConfirmDialog({
   const { t } = useTranslation();
   const copy = confirmCopy(target, t);
   return (
-    <Dialog open={target !== null} onOpenChange={(open) => !open && onCancel()}>
-      <DialogContent data-testid="sso-confirm-dialog">
-        <DialogHeader>
-          <DialogTitle>{copy.title}</DialogTitle>
-          <DialogDescription>{copy.description}</DialogDescription>
-        </DialogHeader>
-        <div className="flex flex-col gap-3">
-          <SettingsField
-            label={t("settings:ssoConfirmPassword")}
-            labelProps={{ htmlFor: "sso-confirm-password" }}
+    <SettingsDialog
+      open={target !== null}
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+      title={copy.title}
+      description={copy.description}
+      contentTestId="sso-confirm-dialog"
+      error={error ? <SettingsOperationError title={error} /> : undefined}
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            className={settingsActionClassName("cursor-pointer")}
+            onClick={onCancel}
           >
-            <Input
-              id="sso-confirm-password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => onPassword(event.target.value)}
-              data-testid="sso-confirm-password"
-            />
-          </SettingsField>
-          {error && (
-            <SettingsErrorText role="alert" data-testid="sso-confirm-error">
-              {error}
-            </SettingsErrorText>
-          )}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="ghost" onClick={onCancel}>
-              {t("common:cancel")}
-            </Button>
-            <Button disabled={busy} onClick={onConfirm} data-testid="sso-confirm-submit">
-              {copy.action}
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+            {t("common:cancel")}
+          </Button>
+          <Button
+            type="button"
+            className={settingsActionClassName("cursor-pointer")}
+            disabled={busy}
+            onClick={onConfirm}
+            data-testid="sso-confirm-submit"
+          >
+            {copy.action}
+          </Button>
+        </>
+      }
+    >
+      <SettingsField
+        label={t("settings:ssoConfirmPassword")}
+        labelProps={{ htmlFor: "sso-confirm-password" }}
+      >
+        <Input
+          id="sso-confirm-password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => onPassword(event.target.value)}
+          className={settingsControlClassName("w-full")}
+          data-testid="sso-confirm-password"
+        />
+      </SettingsField>
+    </SettingsDialog>
   );
 }

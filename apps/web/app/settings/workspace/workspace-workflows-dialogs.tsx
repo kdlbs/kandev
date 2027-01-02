@@ -5,7 +5,7 @@ import { Button } from "@kandev/ui/button";
 import { Label } from "@kandev/ui/label";
 import { Input } from "@kandev/ui/input";
 import { RadioGroup, RadioGroupItem } from "@kandev/ui/radio-group";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { Textarea } from "@kandev/ui/textarea";
 import { cn } from "@/lib/utils";
 import { WorkflowExportDialog } from "@/components/settings/workflow-export-dialog";
@@ -17,6 +17,74 @@ import type {
 } from "@/lib/types/http";
 import { WorkflowImportProfileSelection } from "./workflow-import-profile-selection";
 import type { WorkflowImportPhase, WorkflowImportSelections } from "./use-workflow-import";
+
+function ImportWorkflowActions({
+  importLoading,
+  importYaml,
+  onOpenChange,
+}: {
+  importLoading: boolean;
+  importYaml: string;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {importLoading && (
+        <span className="sr-only" role="status" aria-live="polite">
+          {t("workflows:importing")}
+        </span>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => onOpenChange(false)}
+        className="cursor-pointer"
+      >
+        {t("common:cancel")}
+      </Button>
+      <Button
+        type="submit"
+        disabled={!importYaml.trim() || importLoading}
+        className="cursor-pointer"
+      >
+        {importLoading ? t("workflows:importing") : t("workflows:import")}
+      </Button>
+    </>
+  );
+}
+
+function CreateWorkflowActions({
+  createLoading,
+  onOpenChange,
+}: {
+  createLoading: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => onOpenChange(false)}
+        disabled={createLoading}
+        className="cursor-pointer"
+      >
+        {t("common:cancel")}
+      </Button>
+      <Button
+        type="submit"
+        disabled={createLoading}
+        className="cursor-pointer"
+        data-testid="confirm-create-workflow"
+        data-dialog-default-action
+      >
+        {createLoading ? t("workflows:adding") : t("workflows:addWorkflow")}
+      </Button>
+    </>
+  );
+}
 
 const YAML_PLACEHOLDER =
   "version: 2\ntype: kandev_workflow\nworkflows:\n  - name: My Workflow\n    steps: [...]";
@@ -91,57 +159,50 @@ export function ImportWorkflowsDialog({
     );
   }
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90dvh] flex-col overflow-hidden sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>{t("workflows:importWorkflowsTitle")}</DialogTitle>
-        </DialogHeader>
-        <div className="-m-0.5 p-0.5 min-h-0 space-y-5 overflow-y-auto">
-          <div className="space-y-2">
-            <Label htmlFor="workflow-import-file">{t("workflows:uploadYamlFile")}</Label>
-            <input
-              id="workflow-import-file"
-              ref={fileInputRef}
-              type="file"
-              accept=".yml,.yaml"
-              onChange={onFileUpload}
-              disabled={importLoading}
-              className="block w-full min-w-0 cursor-pointer text-sm text-muted-foreground file:mr-3 file:h-7 file:cursor-pointer file:rounded-md file:border file:border-input file:bg-muted file:px-3 file:py-0 file:text-xs file:font-medium file:text-foreground max-md:file:h-11 [@media(pointer:coarse)]:file:h-11"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="workflow-import-yaml">{t("workflows:orPasteYaml")}</Label>
-            <Textarea
-              id="workflow-import-yaml"
-              // The placeholder is a sample of the kandev_workflow export
-              // payload — a wire format, so its keys stay untranslated.
-              placeholder={YAML_PLACEHOLDER}
-              value={importYaml}
-              onChange={(e) => onImportYamlChange(e.target.value)}
-              disabled={importLoading}
-              className="min-h-56 max-h-[50dvh] resize-y overflow-auto font-mono text-xs leading-relaxed"
-            />
-          </div>
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="wide"
+      title={t("workflows:importWorkflowsTitle")}
+      contentTestId="import-workflows-dialog"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void onImport();
+      }}
+      footer={
+        <ImportWorkflowActions
+          importLoading={importLoading}
+          importYaml={importYaml}
+          onOpenChange={onOpenChange}
+        />
+      }
+    >
+      <div className="space-y-5">
+        <div className="space-y-2">
+          <Label htmlFor="workflow-import-file">{t("workflows:uploadYamlFile")}</Label>
+          <input
+            id="workflow-import-file"
+            ref={fileInputRef}
+            type="file"
+            accept=".yml,.yaml"
+            onChange={onFileUpload}
+            disabled={importLoading}
+            className="block w-full min-w-0 cursor-pointer text-sm text-muted-foreground file:mr-3 file:h-7 file:cursor-pointer file:rounded-md file:border file:border-input file:bg-muted file:px-3 file:py-0 file:text-xs file:font-medium file:text-foreground max-md:file:h-11 [@media(pointer:coarse)]:file:h-11"
+          />
         </div>
-        <DialogFooter className="shrink-0">
-          {importLoading && (
-            <span className="sr-only" role="status" aria-live="polite">
-              {t("workflows:importing")}
-            </span>
-          )}
-          <Button variant="outline" onClick={() => onOpenChange(false)} className="cursor-pointer">
-            {t("common:cancel")}
-          </Button>
-          <Button
-            onClick={onImport}
-            disabled={!importYaml.trim() || importLoading}
-            className="cursor-pointer"
-          >
-            {importLoading ? t("workflows:importing") : t("workflows:import")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        <div className="space-y-2">
+          <Label htmlFor="workflow-import-yaml">{t("workflows:orPasteYaml")}</Label>
+          <Textarea
+            id="workflow-import-yaml"
+            placeholder={YAML_PLACEHOLDER}
+            value={importYaml}
+            onChange={(e) => onImportYamlChange(e.target.value)}
+            disabled={importLoading}
+            className="min-h-56 max-h-[50dvh] resize-y overflow-auto font-mono text-xs leading-relaxed"
+          />
+        </div>
+      </div>
+    </SettingsDialog>
   );
 }
 
@@ -214,83 +275,67 @@ export function CreateWorkflowDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        className="sm:w-[900px] sm:max-w-none max-h-[90vh] flex flex-col"
-        data-testid="create-workflow-dialog"
-      >
-        <DialogHeader>
-          <DialogTitle>{t("workflows:addWorkflow")}</DialogTitle>
-        </DialogHeader>
-        <div className="-m-0.5 p-0.5 space-y-6 overflow-y-auto">
-          <div className="space-y-2">
-            <Label htmlFor="workflowName">{t("workflows:name")}</Label>
-            <Input
-              id="workflowName"
-              placeholder={t("workflows:workflowNamePlaceholder")}
-              value={workflowName}
-              onChange={(e) => onWorkflowNameChange(e.target.value)}
-              data-testid="workflow-name-input"
-            />
-          </div>
-          {workflowTemplates.length > 0 && (
-            <div className="space-y-2">
-              <Label>{t("workflows:template")}</Label>
-              <RadioGroup
-                value={selectedTemplateId ?? "custom"}
-                onValueChange={(v) => onSelectedTemplateChange(v === "custom" ? null : v)}
-              >
-                <div className="grid gap-3">
-                  {workflowTemplates.map((template) => (
-                    <TemplateRadioItem
-                      key={template.id}
-                      template={template}
-                      isSelected={selectedTemplateId === template.id}
-                    />
-                  ))}
-                  <label
-                    htmlFor="custom"
-                    className={cn(
-                      "flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
-                      selectedTemplateId === null
-                        ? "border-primary bg-primary/5"
-                        : "border-border hover:border-primary/50",
-                    )}
-                  >
-                    <RadioGroupItem value="custom" id="custom" className="mt-0.5" />
-                    <div className="flex flex-col gap-1.5">
-                      <span className="font-medium">{t("workflows:customTemplate")}</span>
-                      <span className="text-sm text-muted-foreground">
-                        {t("workflows:customTemplateDescription")}
-                      </span>
-                    </div>
-                  </label>
-                </div>
-              </RadioGroup>
-            </div>
-          )}
+    <SettingsDialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      size="wide"
+      title={t("workflows:addWorkflow")}
+      contentTestId="create-workflow-dialog"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void onCreate();
+      }}
+      footer={<CreateWorkflowActions createLoading={createLoading} onOpenChange={onOpenChange} />}
+    >
+      <div className="space-y-6">
+        <div className="space-y-2">
+          <Label htmlFor="workflowName">{t("workflows:name")}</Label>
+          <Input
+            id="workflowName"
+            placeholder={t("workflows:workflowNamePlaceholder")}
+            value={workflowName}
+            onChange={(e) => onWorkflowNameChange(e.target.value)}
+            data-testid="workflow-name-input"
+          />
         </div>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={createLoading}
-            className="cursor-pointer"
-          >
-            {t("common:cancel")}
-          </Button>
-          <Button
-            onClick={onCreate}
-            disabled={createLoading}
-            className="cursor-pointer"
-            data-testid="confirm-create-workflow"
-            data-dialog-default-action
-          >
-            {createLoading ? t("workflows:adding") : t("workflows:addWorkflow")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        {workflowTemplates.length > 0 && (
+          <div className="space-y-2">
+            <Label>{t("workflows:template")}</Label>
+            <RadioGroup
+              value={selectedTemplateId ?? "custom"}
+              onValueChange={(v) => onSelectedTemplateChange(v === "custom" ? null : v)}
+            >
+              <div className="grid gap-3">
+                {workflowTemplates.map((template) => (
+                  <TemplateRadioItem
+                    key={template.id}
+                    template={template}
+                    isSelected={selectedTemplateId === template.id}
+                  />
+                ))}
+                <label
+                  htmlFor="custom"
+                  className={cn(
+                    "flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
+                    selectedTemplateId === null
+                      ? "border-primary bg-primary/5"
+                      : "border-border hover:border-primary/50",
+                  )}
+                >
+                  <RadioGroupItem value="custom" id="custom" className="mt-0.5" />
+                  <div className="flex flex-col gap-1.5">
+                    <span className="font-medium">{t("workflows:customTemplate")}</span>
+                    <span className="text-sm text-muted-foreground">
+                      {t("workflows:customTemplateDescription")}
+                    </span>
+                  </div>
+                </label>
+              </div>
+            </RadioGroup>
+          </div>
+        )}
+      </div>
+    </SettingsDialog>
   );
 }
 

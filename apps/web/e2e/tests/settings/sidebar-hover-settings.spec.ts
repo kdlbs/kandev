@@ -10,8 +10,18 @@ test("saves custom dwell and disabled hover without changing explicit expansion"
   const delay = testPage.getByRole("spinbutton", { name: "Hover delay (ms)" });
   await expect(toggle).toBeChecked();
   await expect(delay).toHaveValue("500");
+  let emptyPatches = 0;
+  testPage.on("request", (request) => {
+    if (request.method() === "PATCH" && request.url().includes("/api/v1/user/settings")) {
+      emptyPatches += 1;
+    }
+  });
   await delay.fill("");
-  await expect(testPage.getByRole("button", { name: "Save changes", exact: true })).toBeDisabled();
+  const invalidSave = testPage.getByRole("button", { name: "Save changes", exact: true });
+  await expect(invalidSave).toBeEnabled();
+  await invalidSave.click();
+  await expect(delay).toBeFocused();
+  expect(emptyPatches).toBe(0);
   await delay.fill("1200");
   const saved = waitForHttp(testPage, "PATCH", /\/api\/v1\/user\/settings$/);
   await testPage.getByRole("button", { name: "Save changes", exact: true }).click();

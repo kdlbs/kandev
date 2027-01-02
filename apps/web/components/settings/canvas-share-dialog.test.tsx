@@ -1,5 +1,4 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Canvas } from "@/lib/api/domains/canvas-api";
 import type { ExportReview } from "@/lib/api/domains/canvas-distribution-api";
@@ -34,25 +33,6 @@ vi.mock("@/hooks/domains/canvas/use-canvas-share", () => ({
   useCanvasShare: () => share,
 }));
 vi.mock("./canvas-share-help", () => ({ CanvasShareHelp: () => null }));
-vi.mock("@kandev/ui/dialog", () => ({
-  Dialog: ({ children, open }: { children?: ReactNode; open?: boolean }) =>
-    open ? <>{children}</> : null,
-  DialogContent: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  DialogDescription: ({ children }: { children?: ReactNode }) => <p>{children}</p>,
-  DialogFooter: ({ children }: { children?: ReactNode }) => <footer>{children}</footer>,
-  DialogHeader: ({ children }: { children?: ReactNode }) => <header>{children}</header>,
-  DialogTitle: ({ children }: { children?: ReactNode }) => <h2>{children}</h2>,
-}));
-vi.mock("@kandev/ui/drawer", () => ({
-  Drawer: ({ children, open }: { children?: ReactNode; open?: boolean }) =>
-    open ? <>{children}</> : null,
-  DrawerContent: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  DrawerDescription: ({ children }: { children?: ReactNode }) => <p>{children}</p>,
-  DrawerFooter: ({ children }: { children?: ReactNode }) => <footer>{children}</footer>,
-  DrawerHeader: ({ children }: { children?: ReactNode }) => <header>{children}</header>,
-  DrawerTitle: ({ children }: { children?: ReactNode }) => <h2>{children}</h2>,
-}));
-
 import { CanvasShareDialog } from "./canvas-share-dialog";
 
 afterEach(() => cleanup());

@@ -58,6 +58,6 @@ describe("ModelConfigSelector inline loading state", () => {
     expect(trigger.getAttribute("aria-busy")).toBeNull();
     expect(trigger.getAttribute("data-loading")).toBeNull();
     expect(within(trigger).queryByTestId(LOADING_TEST_ID)).toBeNull();
-    expect(trigger.querySelector("svg.tabler-icon-chevron-down")).toBeTruthy();
+    expect(trigger.querySelector("svg.tabler-icon-selector")).toBeTruthy();
   });
 });

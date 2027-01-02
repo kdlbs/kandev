@@ -1,6 +1,112 @@
 import { expect, test } from "../../fixtures/test-base";
+import {
+  installFixturePlugin,
+  PLUGIN_ID,
+  uninstallFixturePlugin,
+} from "../../helpers/plugin-fixture";
 
 test.describe("Settings composition", () => {
+  test("centers standard, Layouts, workspace, and plugin settings in their page frame", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    const viewportWidth = 1800;
+    await testPage.setViewportSize({ width: viewportWidth, height: 1000 });
+
+    const expectCentered = async (
+      target: ReturnType<typeof testPage.locator>,
+      maxWidth: number,
+    ) => {
+      const bounds = await target.boundingBox();
+      const contentBounds = await testPage.getByTestId("settings-scroll-container").boundingBox();
+      expect(bounds).not.toBeNull();
+      expect(contentBounds).not.toBeNull();
+      expect(bounds!.width).toBeCloseTo(maxWidth, 0);
+      expect(bounds!.x + bounds!.width / 2).toBeCloseTo(
+        contentBounds!.x + contentBounds!.width / 2,
+        0,
+      );
+      return bounds!;
+    };
+
+    const firstGroup = testPage.locator('[data-settings-group="true"]').first();
+    const pageFrame = testPage.getByTestId("settings-page-frame");
+    await testPage.goto("/settings/preferences/terminal-editors");
+    await expect(firstGroup).toBeVisible();
+    await expectCentered(firstGroup, 896);
+    await prCapture.screenshot("settings-frame-standard", {
+      caption: "Terminal and Editors settings in the standard page frame",
+    });
+
+    await testPage.goto("/settings/preferences/appearance");
+    const themeRow = testPage.getByTestId("theme-settings-card");
+    const fileListRow = testPage.getByTestId("changes-panel-layout-card");
+    const themeControl = await themeRow.locator(":scope > div").nth(1).boundingBox();
+    const fileListControl = await fileListRow.locator(":scope > div").nth(1).boundingBox();
+    expect(themeControl).not.toBeNull();
+    expect(fileListControl).not.toBeNull();
+    expect(themeControl!.width).toBeCloseTo(320, 0);
+    expect(fileListControl!.width).toBeCloseTo(320, 0);
+    expect(themeControl!.x + themeControl!.width).toBeCloseTo(
+      fileListControl!.x + fileListControl!.width,
+      0,
+    );
+
+    await testPage.goto("/settings/preferences/layouts");
+    await expect(firstGroup).toBeVisible();
+    await expectCentered(firstGroup, 1280);
+    await expect(
+      testPage.getByTestId("layout-settings").locator(':scope > [data-slot="separator"]'),
+    ).toHaveCount(0);
+    await prCapture.screenshot("settings-frame-layouts", {
+      caption: "Layouts settings in the wider page frame",
+    });
+
+    await testPage.goto(`/settings/workspaces/${seedData.workspaceId}/repositories`);
+    await expect(testPage.getByTestId("workspace-settings-shell")).toBeVisible();
+    await expectCentered(pageFrame, 896);
+    const tabs = testPage.getByTestId("workspace-settings-tabs");
+    const firstTabs = await tabs.boundingBox();
+    expect(firstTabs).not.toBeNull();
+    await prCapture.screenshot("settings-frame-workspaces-repositories", {
+      caption: "Workspace repository settings with the shared tabs",
+    });
+
+    await testPage.goto(`/settings/workspaces/${seedData.workspaceId}/integrations/github`);
+    await expect(testPage.getByTestId("workspace-settings-shell")).toBeVisible();
+    await expectCentered(pageFrame, 896);
+    const secondTabs = await testPage.getByTestId("workspace-settings-tabs").boundingBox();
+    expect(secondTabs).not.toBeNull();
+    expect(secondTabs!.x).toBeCloseTo(firstTabs!.x, 0);
+    await prCapture.screenshot("settings-frame-workspaces-integrations", {
+      caption: "Workspace integration settings with the shared tabs",
+    });
+
+    try {
+      await installFixturePlugin(testPage);
+      await testPage.goto(`/settings/plugins/${PLUGIN_ID}`);
+      const pluginSettings = testPage.getByTestId(`plugin-detail-${PLUGIN_ID}`);
+      await expect(pluginSettings).toBeVisible();
+      await expectCentered(pageFrame, 896);
+      const pluginBounds = await pluginSettings.boundingBox();
+      const frameBounds = await pageFrame.boundingBox();
+      expect(pluginBounds).not.toBeNull();
+      expect(frameBounds).not.toBeNull();
+      expect(pluginBounds!.width).toBeLessThanOrEqual(frameBounds!.width);
+      expect(pluginBounds!.x + pluginBounds!.width / 2).toBeCloseTo(
+        frameBounds!.x + frameBounds!.width / 2,
+        0,
+      );
+      await prCapture.screenshot("settings-frame-plugin-settings", {
+        caption: "Plugin settings inside the shared page frame",
+      });
+    } finally {
+      await uninstallFixturePlugin(apiClient);
+    }
+  });
+
   test("uses one group padding layer", async ({ testPage }) => {
     for (const route of ["task-behavior", "appearance", "terminal-editors"]) {
       await testPage.goto(`/settings/preferences/${route}`);
@@ -39,6 +145,12 @@ test.describe("Settings composition", () => {
   test("task behavior groups are expanded within their tabs", async ({ testPage }) => {
     await testPage.goto("/settings/preferences/task-behavior");
     await expect(testPage.getByTestId("task-behavior-group")).toHaveCount(2);
+    const groups = await testPage.getByTestId("task-behavior-group").all();
+    const firstGroup = await groups[0].boundingBox();
+    const secondGroup = await groups[1].boundingBox();
+    expect(firstGroup).not.toBeNull();
+    expect(secondGroup).not.toBeNull();
+    expect(secondGroup!.y - firstGroup!.y - firstGroup!.height).toBeCloseTo(24, 0);
     await expect(testPage.getByTestId("task-behavior-creating-title")).toBeVisible();
     await expect(testPage.getByTestId("task-behavior-archiving-title")).toBeVisible();
     await testPage.getByRole("tab", { name: "Conversation", exact: true }).click();

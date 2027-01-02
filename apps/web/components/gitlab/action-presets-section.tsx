@@ -1,10 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { IconPlus, IconRefresh, IconTrash } from "@tabler/icons-react";
+import { IconPlus, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { CardContent } from "@kandev/ui/card";
-import { Input } from "@kandev/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@kandev/ui/tabs";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { SettingsSection } from "@/components/settings/settings-section";
@@ -15,8 +14,9 @@ import { useGitLabActionPresets } from "@/hooks/domains/gitlab/use-gitlab-action
 import type { GitLabActionPreset, GitLabActionPresets } from "@/lib/types/gitlab";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { settingsActionClassName } from "@/components/settings/settings-control";
+import { QuickActionRow, type QuickActionIconChoice } from "@/components/settings/quick-action-row";
+import { iconForIntegrationPreset } from "@/components/integrations/integration-preset-icons";
 
 function actionPromptPlaceholders(t: TFunction) {
   return [
@@ -50,64 +50,90 @@ function newPreset(): GitLabActionPreset {
   };
 }
 
+const GITLAB_ICON_CHOICES: readonly QuickActionIconChoice[] = [
+  { key: "eye", icon: iconForIntegrationPreset("eye"), labelKey: "gitlab:presetIconEye" },
+  {
+    key: "message",
+    icon: iconForIntegrationPreset("message"),
+    labelKey: "gitlab:presetIconMessage",
+  },
+  { key: "tool", icon: iconForIntegrationPreset("tool"), labelKey: "gitlab:presetIconTool" },
+  { key: "code", icon: iconForIntegrationPreset("code"), labelKey: "gitlab:presetIconCode" },
+  { key: "search", icon: iconForIntegrationPreset("search"), labelKey: "gitlab:presetIconSearch" },
+  { key: "bug", icon: iconForIntegrationPreset("bug"), labelKey: "gitlab:presetIconBug" },
+  {
+    key: "sparkle",
+    icon: iconForIntegrationPreset("sparkle"),
+    labelKey: "gitlab:presetIconSparkle",
+  },
+  { key: "check", icon: iconForIntegrationPreset("check"), labelKey: "gitlab:presetIconCheck" },
+];
+
 function PresetList({
   presets,
+  baseline,
   onChange,
   addLabel,
 }: {
   presets: GitLabActionPreset[];
+  baseline: GitLabActionPreset[];
   onChange: (next: GitLabActionPreset[]) => void;
   addLabel: string;
 }) {
   const { t } = useTranslation();
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   const placeholders = useMemo(() => actionPromptPlaceholders(t), [t]);
   const patch = (index: number, change: Partial<GitLabActionPreset>) =>
     onChange(
       presets.map((preset, current) => (current === index ? { ...preset, ...change } : preset)),
     );
+  const add = () => {
+    const created = newPreset();
+    onChange([...presets, created]);
+    setExpandedId(created.id);
+  };
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {presets.map((preset, index) => (
-        <div key={preset.id} className="space-y-2 rounded-md border p-3">
-          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-            <Input
-              aria-label={t("gitlab:actionLabel", { index: index + 1 })}
-              value={preset.label}
-              placeholder={t("gitlab:label")}
-              onChange={(event) => patch(index, { label: event.target.value })}
-            />
-            <Input
-              aria-label={t("gitlab:actionHint", { index: index + 1 })}
-              value={preset.hint}
-              placeholder={t("gitlab:shortHint")}
-              onChange={(event) => patch(index, { hint: event.target.value })}
-            />
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className={controlSizingClassName("icon", "cursor-pointer text-destructive")}
-              aria-label={t("gitlab:remove", { label: preset.label })}
-              onClick={() => onChange(presets.filter((_, current) => current !== index))}
-            >
-              <IconTrash className="h-4 w-4" />
-            </Button>
-          </div>
-          <SettingsPromptEditor
-            ariaLabel={t("gitlab:actionPrompt", { index: index + 1 })}
-            value={preset.prompt_template}
-            onChange={(value) => patch(index, { prompt_template: value })}
-            placeholders={placeholders}
-            promptReferences
-            testId={`gitlab-action-prompt-editor-${preset.id}`}
-          />
-        </div>
+        <QuickActionRow
+          key={preset.id}
+          preset={preset}
+          baseline={baseline.find((candidate) => candidate.id === preset.id)}
+          expanded={expandedId === preset.id}
+          onToggle={() => setExpandedId((id) => (id === preset.id ? null : preset.id))}
+          onPatch={(change) => patch(index, change)}
+          onRemove={() => onChange(presets.filter((_, current) => current !== index))}
+          iconChoices={GITLAB_ICON_CHOICES}
+          labels={{
+            icon: t("gitlab:icon"),
+            label: t("gitlab:label"),
+            labelAria: t("gitlab:actionLabel", { index: index + 1 }),
+            hint: t("gitlab:hint"),
+            hintAria: t("gitlab:actionHint", { index: index + 1 }),
+            hintPlaceholder: t("gitlab:shortHint"),
+            editPrompt: t("gitlab:editPrompt"),
+            hidePrompt: t("gitlab:hidePrompt"),
+            remove: t("gitlab:remove", { label: preset.label }),
+          }}
+          prompt={
+            <div className="px-2 pb-2">
+              <SettingsPromptEditor
+                ariaLabel={t("gitlab:actionPrompt", { index: index + 1 })}
+                value={preset.prompt_template}
+                onChange={(value) => patch(index, { prompt_template: value })}
+                placeholders={placeholders}
+                promptReferences
+                testId={`gitlab-action-prompt-editor-${preset.id}`}
+              />
+            </div>
+          }
+        />
       ))}
       <Button
         type="button"
         variant="outline"
         className={settingsActionClassName("w-full cursor-pointer sm:w-auto")}
-        onClick={() => onChange([...presets, newPreset()])}
+        onClick={add}
       >
         <IconPlus className="h-4 w-4" />
         {addLabel}
@@ -133,9 +159,48 @@ function usePresetDrafts(presets: GitLabActionPresets | null | undefined) {
   return { mr, issue, setMR, setIssue, baseline, setBaseline, dirty };
 }
 
+function quickActionInvalidFields(
+  presets: GitLabActionPreset[],
+  kind: "mr" | "issue",
+  t: TFunction,
+) {
+  return presets.flatMap((preset) => {
+    const fields: Array<{ elementId: string; message: string }> = [];
+    if (!preset.label.trim()) {
+      fields.push({
+        elementId: `quick-action-label-${preset.id}`,
+        message: t("gitlab:everyQuickActionNeedsALabel"),
+      });
+    }
+    if (!preset.prompt_template.trim()) {
+      fields.push({
+        elementId: `${kind}-action-prompt-editor-${preset.id}`,
+        message: t("gitlab:everyQuickActionNeedsALabel"),
+      });
+    }
+    return fields;
+  });
+}
+
 export function validActionPresets(presets: GitLabActionPreset[]): boolean {
   return presets.every(
     (preset) => Boolean(preset.label.trim()) && Boolean(preset.prompt_template.trim()),
+  );
+}
+
+function ResetQuickActionsButton({ loading, onClick }: { loading: boolean; onClick: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      className={settingsActionClassName("cursor-pointer")}
+      disabled={loading}
+      aria-label={t("gitlab:resetQuickActionsToDefaults")}
+      onClick={onClick}
+    >
+      <IconRefresh className="h-4 w-4" /> {t("common:reset")}
+    </Button>
   );
 }
 
@@ -162,12 +227,19 @@ export function GitLabActionPresetsSection({ workspaceId }: { workspaceId: strin
     drafts.setIssue(drafts.baseline.issue);
   }, [drafts]);
   const valid = validActionPresets(drafts.mr) && validActionPresets(drafts.issue);
+  const invalidFields = [
+    ...(!validActionPresets(drafts.mr) ? quickActionInvalidFields(drafts.mr, "mr", t) : []),
+    ...(!validActionPresets(drafts.issue)
+      ? quickActionInvalidFields(drafts.issue, "issue", t)
+      : []),
+  ];
   useSettingsSaveContributor({
     id: `gitlab-action-presets:${workspaceId}`,
     revision: JSON.stringify([drafts.mr, drafts.issue]),
     isDirty: drafts.dirty,
     canSave: !loading && valid,
     invalidReason: valid ? undefined : t("gitlab:everyQuickActionNeedsALabel"),
+    invalidFields,
     save,
     discard,
   });
@@ -189,20 +261,10 @@ export function GitLabActionPresetsSection({ workspaceId }: { workspaceId: strin
   };
   return (
     <SettingsSection
+      framed={false}
       title={t("gitlab:quickActions")}
       description={t("gitlab:taskPromptsShownOnTheGitlab")}
-      action={
-        <Button
-          type="button"
-          variant="outline"
-          className={settingsActionClassName("cursor-pointer")}
-          disabled={loading}
-          aria-label={t("gitlab:resetQuickActionsToDefaults")}
-          onClick={() => void resetDefaults()}
-        >
-          <IconRefresh className="h-4 w-4" /> {t("common:reset")}
-        </Button>
-      }
+      action={<ResetQuickActionsButton loading={loading} onClick={() => void resetDefaults()} />}
     >
       <SettingsCard isDirty={drafts.dirty}>
         <CardContent className="pt-4">
@@ -218,6 +280,7 @@ export function GitLabActionPresetsSection({ workspaceId }: { workspaceId: strin
             <TabsContent value="mr">
               <PresetList
                 presets={drafts.mr}
+                baseline={drafts.baseline.mr}
                 onChange={drafts.setMR}
                 addLabel={t("gitlab:addMrAction")}
               />
@@ -225,6 +288,7 @@ export function GitLabActionPresetsSection({ workspaceId }: { workspaceId: strin
             <TabsContent value="issue">
               <PresetList
                 presets={drafts.issue}
+                baseline={drafts.baseline.issue}
                 onChange={drafts.setIssue}
                 addLabel={t("gitlab:addIssueAction")}
               />

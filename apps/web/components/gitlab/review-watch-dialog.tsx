@@ -14,6 +14,7 @@ type Props = {
   workspaceId: string;
   onCreate: (request: CreateReviewWatchRequest) => Promise<unknown>;
   onUpdate: (id: string, request: UpdateReviewWatchRequest) => Promise<unknown>;
+  onStaleError?: (error: unknown) => void;
 };
 
 export function ReviewWatchDialog(props: Props) {

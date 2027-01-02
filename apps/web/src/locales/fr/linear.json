@@ -185,5 +185,7 @@
   "workflowStep": "Étape du flux de travail",
   "workflowStepHelp": "Étape initiale pour les nouvelles tâches.",
   "workspaceHelp": "Les tâches créées par cet observateur arrivent dans l'espace de travail sélectionné.",
-  "yourLinearApiKeyIsInvalid": "Votre clé d'API Linear est invalide ou a été révoquée. Reconnectez-vous pour consulter ce ticket."
+  "yourLinearApiKeyIsInvalid": "Votre clé d'API Linear est invalide ou a été révoquée. Reconnectez-vous pour consulter ce ticket.",
+  "watchFilterRequired": "Saisissez une requête de recherche ou choisissez au moins un filtre.",
+  "watchSaveFailed": "Impossible d'enregistrer le veilleur Linear. Réessayez."
 }

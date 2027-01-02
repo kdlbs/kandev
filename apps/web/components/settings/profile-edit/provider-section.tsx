@@ -1,5 +1,6 @@
 "use client";
 
+import { useDisclosureSummary } from "@/components/settings/settings-disclosure-row";
 import { useTranslation } from "react-i18next";
 import { IconRouter } from "@tabler/icons-react";
 import { CardContent } from "@kandev/ui/card";
@@ -37,9 +38,10 @@ type ProviderSectionProps = {
  */
 export function ProviderSection({ draft, savedProfile, secrets, onChange }: ProviderSectionProps) {
   const { t } = useTranslation();
-  if (!draft.providerSupported) return null;
-
   const isCustom = isOpenAICompatibleProvider(draft.providerKind);
+  const kindKey = isCustom ? "agents:providerKindOpenAICompatible" : "agents:providerKindNative";
+  useDisclosureSummary(draft.providerSupported ? t(kindKey) : "");
+  if (!draft.providerSupported) return null;
 
   const handleKindChange = (next: string) => {
     if (isOpenAICompatibleProvider(next)) {

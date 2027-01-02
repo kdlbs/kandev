@@ -44,13 +44,31 @@ function normalizeModelConfig(raw: AvailableAgent["model_config"] | undefined): 
   };
 }
 
+/** What the installed agent offers: its models and permission settings. */
+export function useAgentModelConfig(agentName: string | undefined) {
+  const availableAgents = useAvailableAgents().items;
+  const availableAgent = useMemo(
+    () => availableAgents.find((item: AvailableAgent) => item.name === agentName) ?? null,
+    [availableAgents, agentName],
+  );
+  // The backend may marshal nil slices as null; consumers call .some()/.map().
+  const modelConfig = useMemo(
+    () => normalizeModelConfig(availableAgent?.model_config),
+    [availableAgent],
+  );
+  const permissionSettings = useMemo(
+    () => availableAgent?.permission_settings ?? {},
+    [availableAgent],
+  );
+  return { availableAgent, modelConfig, permissionSettings };
+}
+
 export function useAgentProfileSettings(
   agentKey: string,
   profileId: string,
 ): AgentProfileSettingsResult {
   const settingsAgents = useAppStore((state) => state.settingsAgents.items);
   const storeApi = useAppStoreApi();
-  const availableAgents = useAvailableAgents().items;
   const refreshKeyRef = useRef<string | null>(null);
 
   const agent = useMemo(() => {
@@ -91,19 +109,7 @@ export function useAgentProfileSettings(
     };
   }, [agentKey, profile, profileId, storeApi]);
 
-  const availableAgent = useMemo(() => {
-    return availableAgents.find((item: AvailableAgent) => item.name === agent?.name) ?? null;
-  }, [availableAgents, agent?.name]);
-
-  const modelConfig = useMemo(() => {
-    // Defensive normalization: the backend may marshal nil slices as null.
-    // Ensure arrays are always arrays so consumers can call .some()/.map().
-    return normalizeModelConfig(availableAgent?.model_config);
-  }, [availableAgent]);
-
-  const permissionSettings = useMemo(() => {
-    return availableAgent?.permission_settings ?? {};
-  }, [availableAgent]);
+  const { availableAgent, modelConfig, permissionSettings } = useAgentModelConfig(agent?.name);
 
   const passthroughConfig = useMemo(() => {
     return availableAgent?.passthrough_config ?? null;

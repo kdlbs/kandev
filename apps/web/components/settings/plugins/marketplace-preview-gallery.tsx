@@ -3,12 +3,19 @@
 import { useState } from "react";
 import { IconChevronLeft, IconChevronRight, IconMaximize, IconPhoto } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { useTranslation } from "react-i18next";
 import type { MarketplacePreview } from "@/lib/types/plugins";
 
 // eslint-disable-next-line max-lines-per-function -- The gallery keeps image, navigation, and enlargement state together.
-export function MarketplacePreviewGallery({ previews }: { previews?: MarketplacePreview[] }) {
+export function MarketplacePreviewGallery({
+  previews,
+  nested,
+}: {
+  previews?: MarketplacePreview[];
+  /** Set inside a drawer, so the enlarged view stacks on it. */
+  nested?: boolean;
+}) {
   const { t } = useTranslation();
   const [index, setIndex] = useState(0);
   const [failed, setFailed] = useState<Record<number, boolean>>({});
@@ -100,17 +107,20 @@ export function MarketplacePreviewGallery({ previews }: { previews?: Marketplace
           ))}
         </div>
       )}
-      <Dialog open={expanded} onOpenChange={setExpanded}>
-        <DialogContent className="max-w-5xl">
-          <DialogTitle>{t("plugins:previewImages")}</DialogTitle>
-          <img
-            src={selected.url}
-            alt={selected.alt}
-            className="max-h-[75vh] w-full object-contain"
-            referrerPolicy="no-referrer"
-          />
-        </DialogContent>
-      </Dialog>
+      <SettingsDialog
+        nested={nested}
+        open={expanded}
+        onOpenChange={setExpanded}
+        title={t("plugins:previewImages")}
+        size="wide"
+      >
+        <img
+          src={selected.url}
+          alt={selected.alt}
+          className="max-h-[75vh] w-full object-contain"
+          referrerPolicy="no-referrer"
+        />
+      </SettingsDialog>
     </div>
   );
 }

@@ -198,7 +198,7 @@ describe("ProfileFormFields model options after selection", () => {
     const model = screen.getByRole("button", { name: PROFILE_START_MODEL_LABEL });
     expect(model.getAttribute("aria-busy")).toBe("true");
     expect(model.textContent).toContain(MODEL_A);
-    expect(screen.getByRole("combobox").textContent).toContain("edit");
+    expect(screen.getByRole("combobox", { name: "Start mode" }).textContent).toContain("edit");
     expect(screen.getAllByText("Checking…")).toHaveLength(2);
     await act(async () =>
       finish({ ...capabilityResponse(), status: "failed", error: "unavailable" }),

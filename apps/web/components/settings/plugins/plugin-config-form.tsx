@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@kandev/ui/switch";
 import { useAppStore } from "@/components/state-provider";
 import { utilityProfileEligibility } from "@/components/settings/utility-agent-profile-picker";
+import { AgentProfilePicker } from "@/components/settings/agent-profile-picker";
 import { useSettingsData } from "@/hooks/domains/settings/use-settings-data";
 import { useUtilityAgents } from "@/hooks/domains/settings/use-utility-agents";
 import type { PluginConfigField } from "@/lib/plugins/config-schema";
@@ -92,7 +93,11 @@ function ConfigFieldRow({ field, value, isDirty, disabled, onChange }: ConfigFie
   // third-party data, not our copy.
   const inputId = `plugin-config-${field.name}`;
   return (
-    <div className="space-y-1.5" data-testid={`plugin-config-field-${field.name}`}>
+    <div
+      className="space-y-1.5"
+      data-testid={`plugin-config-field-${field.name}`}
+      data-settings-dirty={isDirty}
+    >
       <Label htmlFor={inputId} className="text-sm">
         {field.label}
         {field.required && <span className="text-destructive"> *</span>}
@@ -269,7 +274,6 @@ function AgentProfileSelect({
   field,
   inputId,
   value,
-  isDirty,
   disabled,
   onChange,
 }: ConfigFieldControlProps) {
@@ -280,47 +284,34 @@ function AgentProfileSelect({
   const profiles = useAppStore((state) => state.agentProfiles.items);
   const selectedID = typeof value === "string" ? value : "";
   const selectedProfile = profiles.find((profile) => profile.id === selectedID);
-  const eligibleProfiles = profiles.filter((profile) => utilityProfileEligibility(profile));
   const isStale =
-    selectedID !== "" && !eligibleProfiles.some((profile) => profile.id === selectedID);
+    selectedID !== "" && (!selectedProfile || !utilityProfileEligibility(selectedProfile));
   const selectedProfileLabel =
     selectedProfile?.label || selectedProfile?.agent_name || selectedProfile?.id || selectedID;
-  const selectedLabel = isStale
-    ? t("settings:utilityUnavailableProfile", { name: selectedProfileLabel })
-    : selectedProfileLabel || undefined;
 
   return (
-    <Select
+    <AgentProfilePicker
+      profiles={profiles}
       value={selectedID}
-      disabled={disabled}
-      onValueChange={(next) =>
-        onChange(field.name, next === AGENT_PROFILE_UNSET_SENTINEL ? "" : next)
+      onValueChange={(next) => onChange(field.name, next)}
+      profileFilter={utilityProfileEligibility}
+      fallback={
+        !field.required
+          ? { value: AGENT_PROFILE_UNSET_SENTINEL, label: t("plugins:notSet") }
+          : undefined
       }
-    >
-      <SelectTrigger id={inputId} className="max-w-md cursor-pointer" data-settings-dirty={isDirty}>
-        <SelectValue placeholder={t("plugins:selectPlaceholder")}>{selectedLabel}</SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {!field.required && (
-          <SelectItem
-            value={AGENT_PROFILE_UNSET_SENTINEL}
-            className="cursor-pointer text-muted-foreground"
-          >
-            {t("plugins:notSet")}
-          </SelectItem>
-        )}
-        {isStale && (
-          <SelectItem value={selectedID} className="cursor-pointer" disabled>
-            {selectedLabel}
-          </SelectItem>
-        )}
-        {eligibleProfiles.map((profile) => (
-          <SelectItem key={profile.id} value={profile.id} className="cursor-pointer">
-            {profile.label || profile.agent_name || profile.id}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      unavailableValue={isStale ? selectedID : undefined}
+      unavailableLabel={
+        isStale
+          ? t("settings:utilityUnavailableProfile", { name: selectedProfileLabel })
+          : undefined
+      }
+      placeholder={t("plugins:selectPlaceholder")}
+      testId={`plugin-agent-profile-${field.name}`}
+      triggerId={inputId}
+      disabled={disabled}
+      triggerClassName="max-w-md cursor-pointer"
+    />
   );
 }
 

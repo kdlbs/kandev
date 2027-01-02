@@ -331,5 +331,6 @@
   "profileSlotUnavailable": "Identifiant indisponible",
   "profileSlotUnbound": "Non configuré",
   "profileSlotChangeLimit": "Enregistrez au maximum 200 modifications d'identifiants à la fois. Annulez certaines modifications avant d'enregistrer.",
-  "profileSlotRefreshFailed": "Identifiants enregistrés, mais la dernière vue n'a pas pu être chargée. Rechargez pour l'actualiser."
+  "profileSlotRefreshFailed": "Identifiants enregistrés, mais la dernière vue n'a pas pu être chargée. Rechargez pour l'actualiser.",
+  "resourceSummary": "{{label}} : {{value}}"
 }

@@ -122,6 +122,7 @@ export function createSettingsTargetRegistry(
 
 export function revealSettingsTarget(element: HTMLElement, options: RevealOptions = {}): void {
   openEnclosingDetails(element);
+  element.dispatchEvent(new Event(SETTINGS_TARGET_DISCLOSURE_OPEN_EVENT));
   const reducedMotion = options.reducedMotion ?? prefersReducedMotion();
   scrollSettingsTarget(element, reducedMotion ? "auto" : "smooth");
 

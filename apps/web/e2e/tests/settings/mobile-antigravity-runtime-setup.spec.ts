@@ -102,7 +102,9 @@ test.describe("Antigravity runtime setup on phone", () => {
     await expect(sheet).toBeVisible();
     await expect(sheet).toContainText("standalone Antigravity ACP server");
     await expect(testPage.getByTestId("agent-login-dialog")).toHaveCount(0);
-    const close = sheet.getByRole("button", { name: "Close", exact: true });
+    const close = sheet
+      .getByTestId("settings-dialog-footer")
+      .getByRole("button", { name: "Close", exact: true });
     const viewport = testPage.viewportSize()!;
     await expectInViewport(close, viewport);
     const closeBox = await close.boundingBox();

@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { openProfileRow } from "../../helpers/agent-profile-page";
 
 /**
  * OpenAI-compatible provider section of the agent profile editor.
@@ -27,6 +28,7 @@ test.describe("Agent profile — OpenAI-compatible provider", () => {
     try {
       await testPage.goto(`/settings/agents/${agent.name}/profiles/${profile.id}`);
 
+      await openProfileRow(testPage, "profile-provider-row");
       const kindSelect = testPage.getByTestId("provider-kind-select");
       await expect(kindSelect).toBeVisible({ timeout: 15_000 });
 
@@ -45,16 +47,27 @@ test.describe("Agent profile — OpenAI-compatible provider", () => {
       // Relative URL blocks save with an inline error.
       await baseUrl.fill("/v1");
       await expect(testPage.getByTestId("provider-base-url-error")).toBeVisible();
-      await expect(saveButton).toBeDisabled();
+      // A blocked save opens the closed row that owns the field.
+      const rowTrigger = testPage
+        .getByTestId("profile-provider-row")
+        .locator("button[aria-expanded]")
+        .first();
+      await rowTrigger.click();
+      await expect(baseUrl).toBeHidden();
+      await saveButton.click();
+      await expect(rowTrigger).toHaveAttribute("aria-expanded", "true");
+      await expect(baseUrl).toBeFocused();
+      expect((await apiClient.getAgentProfile(profile.id)).providerKind ?? "").toBe("");
 
       // Valid absolute URL clears the block.
       await baseUrl.fill("http://localhost:20128/v1");
       await expect(testPage.getByTestId("provider-base-url-error")).toBeHidden();
       await expect(saveButton).toBeEnabled({ timeout: 10_000 });
       await saveButton.click();
-      await expect(testPage.getByText(/unsaved changes/i)).toBeHidden({ timeout: 15_000 });
+      await expect(testPage.getByText(/unsaved changes/i)).toHaveCount(0, { timeout: 15_000 });
 
       await testPage.reload();
+      await openProfileRow(testPage, "profile-provider-row");
       await expect(testPage.getByTestId("provider-base-url-input")).toHaveValue(
         "http://localhost:20128/v1",
         { timeout: 15_000 },
@@ -71,7 +84,7 @@ test.describe("Agent profile — OpenAI-compatible provider", () => {
 
       await expect(saveButton).toBeEnabled({ timeout: 10_000 });
       await saveButton.click();
-      await expect(testPage.getByText(/unsaved changes/i)).toBeHidden({ timeout: 15_000 });
+      await expect(testPage.getByText(/unsaved changes/i)).toHaveCount(0, { timeout: 15_000 });
 
       stored = await apiClient.getAgentProfile(profile.id);
       expect(stored.providerKind ?? "").toBe("");

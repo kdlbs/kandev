@@ -1013,7 +1013,6 @@
   "executorPolicyLoading": "Ĺōàďĩńĝ ēxēćũţōŕ ƥōĺĩćŷ…",
   "executorPolicyAdminOnly": "Śĩĝń ĩń àś àń ĩńśţàńćē àďḿĩńĩśţŕàţōŕ ţō ēďĩţ ţĥĩś ƥōĺĩćŷ.",
   "executorPolicyLoadFailed": "Ćōũĺď ńōţ ĺōàď ēxēćũţōŕ ƥōĺĩćŷ.",
-  "executorPolicyDisableType": "Ďĩśàƀĺē {{type}}",
   "executorPolicyDeployment": "Ďĩśàƀĺēď ƀŷ ďēƥĺōŷḿēńţ",
   "executorPolicyProviderDependency": "Ďĩśàƀĺēď ƀēćàũśē àĺĺ ƥĺũĝĩń ēxēćũţōŕś àŕē ďĩśàƀĺēď",
   "executorPolicyDependency": "Ďĩśàƀĺēď ƀēćàũśē Ĺōćàĺ ĩś ďĩśàƀĺēď",
@@ -1532,5 +1531,8 @@
   "installationAuthDisableTitle": "Ďĩśàƀĺē Àũţĥēńţĩćàţĩōń & ũśēŕś?",
   "installationAuthDisableDescription": "Àƒţēŕ ŕēśţàŕţ, àńŷōńē ŵĥō ćàń ŕēàćĥ ţĥĩś ĩńśţàĺĺàţĩōń ćàń àććēśś ĩţ ŵĩţĥōũţ śĩĝńĩńĝ ĩń. Àććōũńţ ōŵńēŕśĥĩƥ ĩś ŕēţàĩńēď.",
   "installationAuthEnableAction": "Ēńàƀĺē",
-  "installationAuthDisableAction": "Ďĩśàƀĺē"
+  "installationAuthDisableAction": "Ďĩśàƀĺē",
+  "executorPolicyAllowType": "Àĺĺōŵ {{type}}",
+  "executorPolicyTypes": "Ēxēćũţōŕ ţŷƥēś",
+  "featureToggleRestartNeeded": "Ŕēśţàŕţ ńēēďēď"
 }

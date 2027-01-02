@@ -2,6 +2,7 @@ import { expect, test } from "../../fixtures/test-base";
 import {
   createMockRemoteProfile,
   openEnvironmentSetupProfile,
+  chooseSetupBranch,
   pickSetupRepository,
 } from "../../helpers/environment-setup";
 import { openRecoveryTechnicalDetails } from "../../helpers/recovery-notice";
@@ -27,9 +28,7 @@ test.describe("Mobile environment setup launch", () => {
       await openEnvironmentSetupProfile(testPage, profile.profileId);
       await testPage.getByTestId("environment-setup-start-with-agent").tap();
       await pickSetupRepository(testPage, seedData.repositoryId);
-      await testPage
-        .getByTestId(`environment-setup-branch-${seedData.repositoryId}`)
-        .fill("missing-branch");
+      await chooseSetupBranch(testPage, seedData.repositoryId, "missing-branch");
       const select = testPage.getByTestId("environment-setup-repository-select");
       expect((await select.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
       await expectNoOverflow();

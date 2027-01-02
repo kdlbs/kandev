@@ -1,3 +1,5 @@
+import { openProfileRow } from "../../helpers/agent-profile-page";
+import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { test, expect } from "../../fixtures/test-base";
 import { openAgentsPageMenu } from "../../helpers/agents-settings-menus";
 import { seededAgentProfile } from "../../helpers/seeded-agent-profile";
@@ -185,4 +187,27 @@ test("keeps the saved profile header within 32px of its form", async ({
     path: test.info().outputPath("saved-profile-spacing.png"),
     fullPage: true,
   });
+});
+
+test("opens a launch row and the heading menu on a phone", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const { agent, profile } = await seededAgentProfile(apiClient, seedData.agentProfileId);
+  await testPage.goto(`/settings/agents/${encodeURIComponent(agent.name)}/profiles/${profile.id}`);
+  await openProfileRow(testPage, "profile-env-vars-row", { touch: true });
+  await assertNoDocumentHorizontalOverflow(testPage, "open profile row");
+
+  const menu = testPage.getByTestId("profile-actions-menu");
+  const box = await menu.boundingBox();
+  expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
+  await menu.tap();
+  await expect(testPage.getByTestId("duplicate-profile-header")).toBeVisible();
+  await expect(testPage.getByTestId("profile-delete-trigger")).toBeVisible();
+
+  await testPage.getByTestId("duplicate-profile-header").tap();
+  const dialog = testPage.getByTestId("profile-duplicate-dialog");
+  await expect(dialog.getByTestId("profile-duplicate-confirm")).toBeVisible();
+  await assertNoDocumentHorizontalOverflow(testPage, "duplicate dialog");
 });

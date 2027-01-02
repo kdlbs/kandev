@@ -3,11 +3,11 @@
 import { memo, useRef, useState, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { IconChevronDown } from "@tabler/icons-react";
+import { IconChevronDown, IconSelector } from "@tabler/icons-react";
 
 import { cn } from "@/lib/utils";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
-import { settingsControlClassName } from "@/components/settings/settings-control";
+import { settingsSelectTriggerClassName } from "@/components/settings/settings-control";
 import { ModelConfigSelectorContent } from "@/components/model-config-selector-content";
 import type { ModelCatalog } from "@kandev/types/model-catalog";
 import { composedPairingLabel } from "@/lib/model-catalog-selection";
@@ -329,7 +329,7 @@ function triggerBaseClassName(compact: boolean): string {
   if (compact) {
     return "h-7 max-w-[min(18rem,70vw)] cursor-pointer gap-1 px-2 text-xs hover:bg-muted/40 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11";
   }
-  return settingsControlClassName("w-full justify-between font-normal cursor-pointer");
+  return cn(settingsSelectTriggerClassName, "w-full justify-between cursor-pointer");
 }
 
 function triggerButtonAppearance(compact: boolean) {
@@ -338,13 +338,17 @@ function triggerButtonAppearance(compact: boolean) {
 }
 
 function triggerIndicator(compact: boolean, loading: boolean) {
-  const chevron = <IconChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />;
-  if (!loading) return chevron;
+  const icon = compact ? (
+    <IconChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
+  ) : (
+    <IconSelector className="size-3.5 shrink-0 text-muted-foreground" />
+  );
+  if (!loading) return icon;
   if (compact) return <ModelConfigTriggerLoading compact />;
   return (
     <>
       <ModelConfigTriggerLoading compact={false} />
-      {chevron}
+      {icon}
     </>
   );
 }

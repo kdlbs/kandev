@@ -454,7 +454,7 @@ automatic-fallback profile continues with the provider default and ignores its
 saved explicit fallback. Kandev writes one warning to task chat when it uses a
 different model.
 
-Enable **Require exact model** on a profile when a substitution is not allowed.
+Set **If the model is unavailable** to **Stop with an error** on a profile when a substitution is not allowed.
 The executor must advertise and accept the saved model before the first prompt.
 An unavailable model, empty or unsupported catalog, or failed apply stops the
 session before inference. The session error reports the requested model, the

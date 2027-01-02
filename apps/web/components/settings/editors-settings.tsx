@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { IconEdit, IconTrash, IconChevronDown, IconExternalLink } from "@tabler/icons-react";
+import { IconEdit, IconTrash } from "@tabler/icons-react";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@kandev/ui/select";
 import { settingsControlClassName } from "./settings-control";
 import { Switch } from "@kandev/ui/switch";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Separator } from "@kandev/ui/separator";
-import { Textarea } from "@kandev/ui/textarea";
 import { SettingsPageTemplate } from "@/components/settings/settings-page-template";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-group";
 import { GENERAL_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/preferences";
@@ -22,7 +21,6 @@ import {
   formStateFromEditor,
   getCustomEditorSummary,
 } from "@/components/settings/editor-form";
-import { LSP_DEFAULT_CONFIGS } from "@/lib/lsp/lsp-client-config";
 import type { EditorOption } from "@/lib/types/http";
 import type { RequestStatus } from "@/lib/http/use-request";
 import {
@@ -38,10 +36,9 @@ import {
   isCustomEditor,
   type EditorsSettingsState,
 } from "@/components/settings/editors-settings-state";
-import { isDraftEntryDirty, isEditorsSettingsDirty } from "./settings-dirty";
+import { isEditorsSettingsDirty } from "./settings-dirty";
 import { LspLanguageCards } from "./lsp-language-cards";
-import { LSP_LANGUAGE_OPTIONS } from "./lsp-language-options";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { SETTINGS_TYPOGRAPHY } from "@/components/settings/settings-typography";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
@@ -52,108 +49,7 @@ import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
  * is part of the message a translator edits, and translating a command name or
  * an LSP method breaks the thing it names.
  */
-const LSP_CONFIG_METHOD = "workspace/configuration";
 const EDITORS_TITLE_KEY = "settings:editors";
-
-type LspServerConfigSectionProps = {
-  lspConfigStrings: Record<string, string>;
-  baselineLspConfigStrings: Record<string, string>;
-  lspConfigErrors: Record<string, string>;
-  expandedConfigLang: string | null;
-  setExpandedConfigLang: (lang: string | null) => void;
-  updateLspConfigString: (langId: string, value: string) => void;
-};
-
-function LspServerConfigSection({
-  lspConfigStrings,
-  baselineLspConfigStrings,
-  lspConfigErrors,
-  expandedConfigLang,
-  setExpandedConfigLang,
-  updateLspConfigString,
-}: LspServerConfigSectionProps) {
-  const { t } = useTranslation();
-  return (
-    <div className="space-y-3">
-      <div>
-        <div className="text-sm font-medium text-foreground">
-          {t("settings:serverConfiguration")}
-        </div>
-        <div className="text-xs text-muted-foreground">
-          <Trans
-            i18nKey="settings:overrideSettingsSentToEachLanguage"
-            values={{ method: LSP_CONFIG_METHOD }}
-          >
-            Override settings sent to each language server via{" "}
-            <code className="text-[11px] bg-muted px-1 rounded">{LSP_CONFIG_METHOD}</code>. JSON
-            format.
-          </Trans>
-        </div>
-      </div>
-      {LSP_LANGUAGE_OPTIONS.map((lang) => {
-        const isExpanded = expandedConfigLang === lang.id;
-        const configStr = lspConfigStrings[lang.id] ?? "";
-        const defaultConfig = LSP_DEFAULT_CONFIGS[lang.id];
-        const hasDefaults = defaultConfig && Object.keys(defaultConfig).length > 0;
-        const error = lspConfigErrors[lang.id];
-        const isDirty = isDraftEntryDirty(lspConfigStrings, baselineLspConfigStrings, lang.id);
-        return (
-          <div
-            key={lang.id}
-            className="rounded-lg border border-border/60 bg-background overflow-hidden"
-            data-settings-dirty={isDirty}
-          >
-            <button
-              type="button"
-              className="flex w-full items-center justify-between px-4 py-2.5 text-left hover:bg-muted/50 transition-colors"
-              onClick={() => setExpandedConfigLang(isExpanded ? null : lang.id)}
-            >
-              <div className="flex items-center gap-2">
-                <span className="text-sm text-foreground">{lang.label}</span>
-                {configStr.trim() && (
-                  <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-                    {t("settings:lspConfigCustomBadge")}
-                  </Badge>
-                )}
-              </div>
-              <IconChevronDown
-                className={`h-4 w-4 text-muted-foreground transition-transform ${isExpanded ? "rotate-180" : ""}`}
-              />
-            </button>
-            {isExpanded && (
-              <div className="border-t border-border/60 px-4 py-3 space-y-2">
-                {hasDefaults && (
-                  <div className="text-[11px] text-muted-foreground">
-                    {t("settings:defaults")}{" "}
-                    <code className="bg-muted px-1 rounded">{JSON.stringify(defaultConfig)}</code>
-                  </div>
-                )}
-                <a
-                  href={lang.docsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  {t("settings:viewAvailableSettings")}
-                  <IconExternalLink className="h-3 w-3" />
-                </a>
-                <Textarea
-                  value={configStr}
-                  onChange={(e) => updateLspConfigString(lang.id, e.target.value)}
-                  placeholder={hasDefaults ? JSON.stringify(defaultConfig, null, 2) : "{\n  \n}"}
-                  className="font-mono text-xs min-h-[80px] resize-y"
-                  rows={4}
-                  data-settings-dirty={isDirty}
-                />
-                {error && <div className="text-xs text-destructive">{error}</div>}
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
 
 type EditorRequestProps = { isLoading: boolean; status: RequestStatus };
 type CreateReq = EditorRequestProps & { run: (state: EditorFormState) => Promise<void> };
@@ -569,19 +465,17 @@ export function EditorsSettings({ embedded = false }: { embedded?: boolean }) {
             baselineLspAutoInstall={state.baselineLspAutoInstall}
             toggleAutoStart={toggleAutoStart}
             toggleAutoInstall={toggleAutoInstall}
-          />
-          <LspStatusLocationSetting
-            value={state.lspStatusLocation}
-            baseline={state.baselineLspStatusLocation}
-            onChange={state.setLspStatusLocation}
-          />
-          <LspServerConfigSection
             lspConfigStrings={state.lspConfigStrings}
             baselineLspConfigStrings={state.baselineLspConfigStrings}
             lspConfigErrors={state.lspConfigErrors}
             expandedConfigLang={state.expandedConfigLang}
             setExpandedConfigLang={state.setExpandedConfigLang}
             updateLspConfigString={updateLspConfigString}
+          />
+          <LspStatusLocationSetting
+            value={state.lspStatusLocation}
+            baseline={state.baselineLspStatusLocation}
+            onChange={state.setLspStatusLocation}
           />
         </SettingsGroup>
         <Separator />

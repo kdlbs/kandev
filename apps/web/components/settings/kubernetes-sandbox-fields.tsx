@@ -1,10 +1,11 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useTranslation } from "react-i18next";
 import { Input } from "@kandev/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { Textarea } from "@kandev/ui/textarea";
-import { SettingsErrorText, SettingsField } from "./settings-field";
+import { SettingsField } from "./settings-field";
 import { settingsControlClassName, settingsCredentialClassName } from "./settings-control";
 import {
   getKubernetesWorkloadValidationError,
@@ -132,9 +133,9 @@ export function KubernetesSandboxSourceValue({ form, onChange, readOnly }: Workl
         />
       )}
       {error && (
-        <SettingsErrorText id="kubernetes-sandbox-source-error">
+        <SettingsFieldError id="kubernetes-sandbox-source-error">
           {t(PROFILE_ERROR_KEYS[error])}
-        </SettingsErrorText>
+        </SettingsFieldError>
       )}
     </SettingsField>
   );

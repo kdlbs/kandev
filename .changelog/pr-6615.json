@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Settings pages now share one cleaner layout with consistent dialogs and selectors, and duplicating an agent profile lets you rename it and pick its model before the copy is created."
+}

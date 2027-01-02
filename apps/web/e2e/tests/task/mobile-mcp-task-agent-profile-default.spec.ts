@@ -23,18 +23,13 @@ test.describe("MCP-created task agent profile default on mobile", () => {
       "skips the creating session and source or parent task profiles",
     );
     await info.getByRole("button", { name: "Close", exact: true }).tap();
-    const currentTask = testPage.getByRole("radio", { name: "Creating session profile" });
-    const workspaceDefault = testPage.getByRole("radio", {
-      name: "Workspace default profile",
-    });
-    await expect(currentTask).toBeChecked();
-
-    const choice = testPage.locator('label[for="mcp-task-profile-workspace_default"]');
+    const profileSelect = testPage.locator("#mcp-task-profile-default");
+    await expect(profileSelect).toContainText("Creating session profile");
     const card = testPage
       .locator('[data-settings-group-card="true"]')
       .filter({ hasText: "Profile for Tasks Created by Agents" });
     const [choiceBox, cardBox, viewport] = await Promise.all([
-      choice.boundingBox(),
+      profileSelect.boundingBox(),
       card.boundingBox(),
       testPage.evaluate(() => ({ width: window.innerWidth, height: window.innerHeight })),
     ]);
@@ -51,8 +46,9 @@ test.describe("MCP-created task agent profile default on mobile", () => {
       ),
     ).toBe(true);
 
-    await choice.tap();
-    await expect(workspaceDefault).toBeChecked();
+    await profileSelect.tap();
+    await testPage.getByRole("option", { name: "Workspace default profile", exact: true }).tap();
+    await expect(profileSelect).toContainText("Workspace default profile");
     await expect
       .poll(async () => (await apiClient.getUserSettings()).settings.mcp_task_agent_profile_default)
       .toBe("current_task");
@@ -65,7 +61,9 @@ test.describe("MCP-created task agent profile default on mobile", () => {
       .toBe("workspace_default");
 
     await testPage.reload();
-    await expect(workspaceDefault).toBeChecked();
+    await expect(testPage.locator("#mcp-task-profile-default")).toContainText(
+      "Workspace default profile",
+    );
     expect(
       await testPage.evaluate(
         () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,

@@ -5,27 +5,11 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@kandev/ui/button";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@kandev/ui/alert-dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-} from "@kandev/ui/drawer";
+import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import { MAINTENANCE_PROGRESS_QUERY_KEY_PREFIX } from "@/hooks/domains/system/system-info-query";
 import { useSystemJob } from "@/hooks/domains/system/use-system-jobs";
 import { useActionFeedback } from "@/hooks/use-action-feedback";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { vacuumDatabase } from "@/lib/api/domains/system-api";
 import { shrinkLimitsMet } from "@/lib/system/maintenance-shrink";
 import type { CleanupStorageStatus } from "@/lib/types/database-cleanup";
@@ -133,7 +117,7 @@ export function useDatabaseShrink({ storage, onRefreshed, finished }: DatabaseSh
     hasStatus: startFailed || jobId !== null,
     pending,
     running,
-    confirm: () => void confirm(),
+    confirm,
   };
 }
 
@@ -198,68 +182,19 @@ export function ShrinkStatus({ view }: { view: DatabaseShrinkView }) {
   );
 }
 
-const SHEET_CLASS =
-  "data-[vaul-drawer-direction=bottom]:h-auto data-[vaul-drawer-direction=bottom]:max-h-[calc(100dvh-1rem)] data-[vaul-drawer-direction=bottom]:mt-0 overflow-hidden";
-
-/**
- * The confirmation for a two-line question: a 440px dialog on desktop and a
- * content-sized sheet with two equal buttons on phone.
- */
+/** The confirmation for a two-line question in the shared shell. */
 export function ShrinkDialog({ view }: { view: DatabaseShrinkView }) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
-  const title = t("system:maintenance.shrink.dialogTitle");
-  const description = t("system:maintenance.shrink.dialogDescription");
-  const cancelLabel = t("system:maintenance.shrink.cancel");
-  const confirm = (
-    <Button
-      type="button"
-      className="max-md:h-11 max-md:flex-1"
-      disabled={view.pending || view.running}
-      onClick={view.confirm}
-    >
-      {t("system:maintenance.shrink.action")}
-    </Button>
-  );
-  if (isMobile) {
-    return (
-      <Drawer open={view.open} onOpenChange={view.setOpen}>
-        <DrawerContent data-testid="database-shrink-dialog-drawer" className={SHEET_CLASS}>
-          <DrawerHeader className="px-5 pt-5 group-data-[vaul-drawer-direction=bottom]/drawer-content:text-left">
-            <DrawerTitle className="text-base font-semibold">{title}</DrawerTitle>
-            <DrawerDescription className="text-sm text-muted-foreground">
-              {description}
-            </DrawerDescription>
-          </DrawerHeader>
-          <div className="flex gap-2 px-5 pb-5 pt-4">
-            <Button
-              type="button"
-              variant="outline"
-              className="max-md:h-11 max-md:flex-1"
-              onClick={() => view.setOpen(false)}
-            >
-              {cancelLabel}
-            </Button>
-            {confirm}
-          </div>
-        </DrawerContent>
-      </Drawer>
-    );
-  }
-  // Radix focuses the registered AlertDialogCancel when the dialog opens, so the
-  // desktop cancel must be that control rather than a plain button.
   return (
-    <AlertDialog open={view.open} onOpenChange={view.setOpen}>
-      <AlertDialogContent data-testid="database-shrink-dialog" className="sm:max-w-[440px]">
-        <AlertDialogHeader className="text-left sm:text-left">
-          <AlertDialogTitle className="text-base">{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel className="max-md:h-11 max-md:flex-1">{cancelLabel}</AlertDialogCancel>
-          {confirm}
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <SettingsConfirmDialog
+      open={view.open}
+      onOpenChange={view.setOpen}
+      title={t("system:maintenance.shrink.dialogTitle")}
+      description={t("system:maintenance.shrink.dialogDescription")}
+      confirmLabel={t("system:maintenance.shrink.action")}
+      pending={view.pending || view.running}
+      onConfirm={view.confirm}
+      contentTestId="database-shrink-dialog"
+    />
   );
 }

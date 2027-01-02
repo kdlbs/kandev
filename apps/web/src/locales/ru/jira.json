@@ -241,5 +241,7 @@
   "clearViewAsDefault": "Больше не использовать «{{name}}» по умолчанию",
   "defaultViewDeleteFailed": "Не удалось удалить сохранённый вид Jira. Повторите попытку.",
   "defaultViewSaveFailed": "Не удалось сохранить вид Jira по умолчанию. Повторите попытку.",
-  "setViewAsDefault": "Сделать «{{name}}» видом по умолчанию"
+  "setViewAsDefault": "Сделать «{{name}}» видом по умолчанию",
+  "watchJqlRequired": "Введите запрос JQL.",
+  "watchSaveFailed": "Не удалось сохранить наблюдатель Jira. Повторите попытку."
 }

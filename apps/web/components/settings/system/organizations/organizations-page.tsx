@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import { IconBuilding, IconPlayerPause, IconPlayerPlay, IconTrash } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Badge } from "@kandev/ui/badge";
-import { Card, CardContent } from "@kandev/ui/card";
 import { useOrganizations } from "@/hooks/domains/org/use-organizations";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { Org } from "@/lib/types/org";
@@ -128,30 +127,26 @@ function OrgRow(props: OrgRowProps) {
 
   if (isMobile) {
     return (
-      <Card data-testid="organization-row">
-        <CardContent className="space-y-4 py-4">
-          <div className="flex min-w-0 items-start gap-3">
-            <OrgIdentity org={org} mobile />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <OrgBadges org={org} />
-          </div>
-          <div className="grid gap-2">
-            <OrgActions {...props} mobile />
-          </div>
-        </CardContent>
-      </Card>
+      <div data-testid="organization-row" className="space-y-4 py-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <OrgIdentity org={org} mobile />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <OrgBadges org={org} />
+        </div>
+        <div className="grid gap-2">
+          <OrgActions {...props} mobile />
+        </div>
+      </div>
     );
   }
 
   return (
-    <Card data-testid="organization-row">
-      <CardContent className="flex flex-wrap items-center gap-3 py-4">
-        <OrgIdentity org={org} />
-        <OrgBadges org={org} />
-        <OrgActions {...props} />
-      </CardContent>
-    </Card>
+    <div data-testid="organization-row" className="flex flex-wrap items-center gap-3 py-3">
+      <OrgIdentity org={org} />
+      <OrgBadges org={org} />
+      <OrgActions {...props} />
+    </div>
   );
 }
 
@@ -170,11 +165,9 @@ export function OrganizationsPage() {
   if (orgs.isOperator === null) return null;
   if (!orgs.isOperator) {
     return (
-      <Card>
-        <CardContent className="text-muted-foreground py-10 text-center text-sm">
-          {t("orgs:operatorOnly")}
-        </CardContent>
-      </Card>
+      <SettingsGroup title={t("orgs:boundaryTitle")} contentClassName="py-8">
+        <p className="text-center text-sm text-muted-foreground">{t("orgs:operatorOnly")}</p>
+      </SettingsGroup>
     );
   }
 

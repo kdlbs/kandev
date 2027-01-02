@@ -1,10 +1,8 @@
 "use client";
 
-import { createElement, useCallback, useMemo, useState } from "react";
-import { IconPlus, IconRefresh, IconTrash } from "@tabler/icons-react";
+import { useCallback, useMemo, useState } from "react";
+import { IconPlus, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import { Input } from "@kandev/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { useToast } from "@/components/toast-provider";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { SettingsCard } from "@/components/settings/settings-card";
@@ -13,18 +11,14 @@ import { useJiraTaskPresets } from "@/components/jira/my-jira/use-task-presets";
 import {
   DEFAULT_JIRA_PRESETS,
   PRESET_ICON_CHOICES,
-  iconForPresetKey,
   type JiraStoredPreset,
 } from "@/components/jira/my-jira/presets";
 import { SettingsPromptEditor } from "@/components/settings/settings-prompt-editor";
 import type { ScriptPlaceholder } from "@/components/settings/profile-edit/script-editor-completions";
 import { Trans, useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { controlSizingClassName } from "@kandev/ui/control-sizing";
-import {
-  settingsActionClassName,
-  settingsControlClassName,
-} from "@/components/settings/settings-control";
+import { settingsActionClassName } from "@/components/settings/settings-control";
+import { QuickActionRow } from "@/components/settings/quick-action-row";
 
 // A function rather than a const because `description` is copy — it is shown in
 // the editor's completion list — and a module-scope `t()` would freeze it at the
@@ -77,35 +71,6 @@ function newPreset(): JiraStoredPreset {
   };
 }
 
-function IconSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const { t } = useTranslation();
-  return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger
-        className={settingsControlClassName("py-0.5 text-sm cursor-pointer")}
-        aria-label={t("jira:icon")}
-      >
-        <SelectValue>
-          {createElement(iconForPresetKey(value), { className: "h-4 w-4" })}
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {PRESET_ICON_CHOICES.map((choice) => {
-          const ChoiceIcon = choice.icon;
-          return (
-            <SelectItem key={choice.key} value={choice.key} className="cursor-pointer">
-              <span className="flex items-center gap-2">
-                <ChoiceIcon className="h-3.5 w-3.5" />
-                {t(choice.labelKey)}
-              </span>
-            </SelectItem>
-          );
-        })}
-      </SelectContent>
-    </Select>
-  );
-}
-
 function PresetRow({
   preset,
   savedPreset,
@@ -122,71 +87,33 @@ function PresetRow({
   onRemove: () => void;
 }) {
   const { t } = useTranslation();
-  const fieldIsDirty = <K extends keyof JiraStoredPreset>(field: K) =>
-    !savedPreset || preset[field] !== savedPreset[field];
-  const isDirty = !savedPreset || JSON.stringify(preset) !== JSON.stringify(savedPreset);
-
   return (
-    <div
-      className="rounded-md border"
-      data-settings-dirty={isDirty}
-      data-testid={`jira-task-preset-${preset.id}`}
-    >
-      <div className="flex items-end gap-2 p-2">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-[10px] text-muted-foreground">{t("jira:icon")}</span>
-          <div
-            data-settings-dirty={fieldIsDirty("icon")}
-            className="rounded-md border border-transparent"
-          >
-            <IconSelect value={preset.icon} onChange={(v) => onPatch({ icon: v })} />
-          </div>
-        </div>
-        <div className="flex flex-col gap-0.5">
-          <span className="text-[10px] text-muted-foreground">{t("jira:label")}</span>
-          <Input
-            className={settingsControlClassName("w-40")}
-            value={preset.label}
-            data-settings-dirty={fieldIsDirty("label")}
-            placeholder={t("jira:label")}
-            onChange={(e) => onPatch({ label: e.target.value })}
-          />
-        </div>
-        <div className="flex flex-col gap-0.5 flex-1">
-          <span className="text-[10px] text-muted-foreground">{t("jira:hint")}</span>
-          <Input
-            className={settingsControlClassName()}
-            value={preset.hint}
-            data-settings-dirty={fieldIsDirty("hint")}
-            placeholder={t("jira:hintOptional")}
-            onChange={(e) => onPatch({ hint: e.target.value })}
-          />
-        </div>
-        <Button
-          variant="outline"
-          className={settingsActionClassName("cursor-pointer")}
-          onClick={onToggle}
-        >
-          {expanded ? t("jira:hidePrompt") : t("jira:editPrompt")}
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className={controlSizingClassName("icon", "cursor-pointer text-destructive")}
-          onClick={onRemove}
-          aria-label={t("jira:remove")}
-        >
-          <IconTrash className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-      {expanded && (
+    <QuickActionRow
+      preset={preset}
+      baseline={savedPreset}
+      expanded={expanded}
+      onToggle={onToggle}
+      onPatch={onPatch}
+      onRemove={onRemove}
+      iconChoices={PRESET_ICON_CHOICES}
+      testId={`jira-task-preset-${preset.id}`}
+      labels={{
+        icon: t("jira:icon"),
+        label: t("jira:label"),
+        hint: t("jira:hint"),
+        hintPlaceholder: t("jira:hintOptional"),
+        editPrompt: t("jira:editPrompt"),
+        hidePrompt: t("jira:hidePrompt"),
+        remove: t("jira:remove"),
+      }}
+      prompt={
         <PresetPromptEditor
           preset={preset}
-          isDirty={fieldIsDirty("prompt_template")}
+          isDirty={!savedPreset || preset.prompt_template !== savedPreset.prompt_template}
           onPatch={onPatch}
         />
-      )}
-    </div>
+      }
+    />
   );
 }
 
@@ -320,6 +247,7 @@ export function TaskPresetsSection() {
 
   return (
     <SettingsSection
+      framed={false}
       title={t("jira:taskPresets")}
       // `/jira` is an in-app route, so it is interpolated rather than written
       // into the catalog where a locale could turn it into a dead link.

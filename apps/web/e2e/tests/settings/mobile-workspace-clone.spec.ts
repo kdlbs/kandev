@@ -18,13 +18,13 @@ test("phone clone uses an inset sheet and persists the complete setup", async ({
   expect(triggerBounds!.height).toBeGreaterThanOrEqual(44);
   expect(triggerBounds!.width).toBeGreaterThanOrEqual(44);
   expect(triggerBounds!.width).toBeLessThanOrEqual(48);
-  const headingBounds = await testPage
-    .getByRole("heading", { name: source.name, exact: true })
+  const rowBounds = await testPage
+    .getByTestId("workspace-list-item")
+    .filter({ has: testPage.getByRole("heading", { name: source.name, exact: true }) })
     .boundingBox();
+  expect(rowBounds).not.toBeNull();
   expect(
-    Math.abs(
-      triggerBounds!.y + triggerBounds!.height / 2 - headingBounds!.y - headingBounds!.height / 2,
-    ),
+    Math.abs(triggerBounds!.y + triggerBounds!.height / 2 - rowBounds!.y - rowBounds!.height / 2),
   ).toBeLessThan(2);
   await trigger.tap();
   const cloneItem = testPage.getByRole("menuitem", { name: "Clone workspace", exact: true });

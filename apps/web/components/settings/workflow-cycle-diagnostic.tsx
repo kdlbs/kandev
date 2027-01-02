@@ -4,16 +4,8 @@ import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { IconAlertTriangle, IconArrowRight, IconUser } from "@tabler/icons-react";
 import { Alert, AlertDescription, AlertTitle } from "@kandev/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@kandev/ui/alert-dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { Button } from "@kandev/ui/button";
 import type {
   WorkflowReplayCycleDiagnostic,
   WorkflowReplayCycleHop,
@@ -154,50 +146,50 @@ export function WorkflowCycleGuardDialog({
   };
 
   return (
-    <AlertDialog
+    <SettingsDialog
       open={proposal !== null}
       onOpenChange={(open) => !open && !confirming.current && onCancel()}
-    >
-      <AlertDialogContent
-        className="max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-2xl"
-        enterConfirms={!isBlocking}
-        data-testid="workflow-cycle-guard-dialog"
-      >
-        <AlertDialogHeader className="place-items-start p-4 pb-3 text-left sm:p-6 sm:pb-4">
-          <AlertDialogTitle className="text-lg">
-            {isBlocking ? t("workflows:workflowCycleBlocked") : t("workflows:confirmWorkflowCycle")}
-          </AlertDialogTitle>
-          <AlertDialogDescription className="text-left text-sm">
-            {isBlocking
-              ? t("workflows:workflowCycleBlockedDescription")
-              : t("workflows:confirmWorkflowCycleDescription")}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <div
-          className="min-h-0 overflow-x-hidden overflow-y-auto px-4 pb-4 sm:px-6"
-          data-testid="workflow-cycle-guard-scroll"
-        >
-          <div className="grid min-w-0 gap-3">
-            {proposal?.diagnostics.map((diagnostic) => (
-              <WorkflowCycleDiagnostic key={diagnostic.identity} diagnostic={diagnostic} />
-            ))}
-          </div>
-        </div>
-        <AlertDialogFooter className="border-t bg-background p-4 sm:px-6">
-          <AlertDialogCancel className="w-full cursor-pointer sm:w-auto">
+      size="wide"
+      title={isBlocking ? t("workflows:workflowCycleBlocked") : t("workflows:confirmWorkflowCycle")}
+      description={
+        isBlocking
+          ? t("workflows:workflowCycleBlockedDescription")
+          : t("workflows:confirmWorkflowCycleDescription")
+      }
+      contentTestId="workflow-cycle-guard-dialog"
+      onSurfaceKeyDown={(event) => {
+        if (event.repeat || event.key !== "Enter" || isBlocking) return;
+        event.preventDefault();
+        void handleConfirm();
+      }}
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onCancel}
+            className="w-full cursor-pointer sm:w-auto"
+          >
             {isBlocking ? t("workflows:returnToWorkflow") : t("common:cancel")}
-          </AlertDialogCancel>
+          </Button>
           {!isBlocking && (
-            <AlertDialogAction
+            <Button
+              type="button"
               data-dialog-default-action
               className="w-full cursor-pointer sm:w-auto"
-              onClick={handleConfirm}
+              onClick={() => void handleConfirm()}
             >
               {actionLabel}
-            </AlertDialogAction>
+            </Button>
           )}
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+        </>
+      }
+    >
+      <div data-testid="workflow-cycle-guard-scroll" className="grid min-w-0 gap-3">
+        {proposal?.diagnostics.map((diagnostic) => (
+          <WorkflowCycleDiagnostic key={diagnostic.identity} diagnostic={diagnostic} />
+        ))}
+      </div>
+    </SettingsDialog>
   );
 }

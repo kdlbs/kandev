@@ -6,7 +6,6 @@ import { Alert, AlertDescription, AlertTitle } from "@kandev/ui/alert";
 import { Button } from "@kandev/ui/button";
 import { Badge } from "@kandev/ui/badge";
 import { Input } from "@kandev/ui/input";
-import { Separator } from "@kandev/ui/separator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useSettingsSaveContributor } from "@/components/settings/settings-save-provider";
 import { SettingsPageHeader } from "@/components/settings/settings-typography";
@@ -56,7 +55,6 @@ function LayoutSettingsHeader({ tabs }: { tabs: ReactNode }) {
         description={t("settings:configureTheInitialDesktopTaskWorkbench")}
         tabs={tabs}
       />
-      <Separator />
     </>
   );
 }
@@ -94,6 +92,7 @@ function SelectedLayoutHeader({
       <div className="min-w-0 flex-1">
         {controller.selectedCustom ? (
           <Input
+            id="layout-profile-name"
             aria-label={t("settings:layoutProfileName")}
             value={controller.selectedCustom.name}
             onChange={(event) => controller.updateSelected({ name: event.target.value })}
@@ -266,7 +265,19 @@ export function LayoutSettings() {
     revision: controller.profilesKey,
     isDirty: controller.isDirty,
     canSave: !invalidName,
-    invalidReason: invalidName ? t("settings:layoutProfileNamesMustNotBe") : undefined,
+    invalidFields: invalidName
+      ? [
+          {
+            elementId: "layout-profile-name",
+            message: t("settings:layoutProfileNamesMustNotBe"),
+          },
+        ]
+      : undefined,
+    onInvalid: () => {
+      // The name field only exists for the selected profile.
+      const unnamed = controller.profiles.find((profile) => !profile.name.trim());
+      if (unnamed) controller.setSelection({ kind: "custom", id: unnamed.id });
+    },
     save: controller.save,
     discard: controller.cancel,
   });

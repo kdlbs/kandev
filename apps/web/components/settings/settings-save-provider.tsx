@@ -11,16 +11,34 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useTranslation } from "react-i18next";
 
 import { setNavigationBlocker, type NavigationIntent } from "@/lib/routing/navigation-guard";
 import {
-  SettingsFloatingSave,
   type SettingsSaveErrorKind,
   type SettingsSavePlacement,
   type SettingsSaveStatus,
 } from "./settings-floating-save";
+import { SettingsSaveProviderBody } from "./settings-save-provider-view";
+import {
+  errorMessageFromUnknown,
+  saveCompletionStatus,
+  settlePendingNavigation,
+  useSettingsBeforeUnloadGuard,
+} from "./settings-save-provider-helpers";
+import {
+  isInvalidContributor,
+  revealInvalidContributor,
+  sameInvalidFields,
+  summarizeDirtyContributors,
+} from "./settings-invalid-fields";
 
 export type SettingsSaveRevision = string | number;
+
+export type SettingsInvalidField = {
+  elementId: string;
+  message: string;
+};
 
 // i18n-exempt: control-flow signal. The save coordinator matches this error by
 // type to abandon a save silently; the message is never rendered.
@@ -43,9 +61,12 @@ export type SettingsSaveContributor = {
   autoSaved?: boolean;
   canSave?: boolean;
   invalidReason?: string;
+  invalidFields?: SettingsInvalidField[];
   /** Replaces the generic text in the save bar while saving or after a failed save. */
   statusMessage?: string;
   onInvalid?: () => void;
+  /** The page shows this contributor's save error itself, so the save bar omits the cause. */
+  ownsSaveError?: boolean;
   save: (revision: SettingsSaveRevision) => Promise<void> | void;
   discard: (revision?: SettingsSaveRevision) => Promise<void> | void;
 };
@@ -55,7 +76,7 @@ type RegisteredContributor = {
   registrationOrder: number;
 };
 
-type Registry = {
+export type Registry = {
   upsert: (contributor: SettingsSaveContributor) => void;
   unregister: (id: string) => void;
 };
@@ -109,10 +130,12 @@ export function SettingsSaveProvider({
   children: ReactNode;
   placement?: SettingsSavePlacement;
 }) {
+  const { t } = useTranslation();
   const { contributors, registry, dirtyContributors, refreshRegistry } = useContributorRegistry();
   const {
     status,
     errorKind,
+    errorMessage,
     saveAll,
     clearSavedStatus,
     markError,
@@ -122,14 +145,11 @@ export function SettingsSaveProvider({
   } = useSaveCoordinator(contributors, refreshRegistry);
   const hasDirty = dirtyContributors.length > 0;
   const hasNavigationRisk = dirtyContributors.some(({ contributor }) => !contributor.autoSaved);
-  const hasInvalid = dirtyContributors.some(({ contributor }) => contributor.canSave === false);
-  const canRevealInvalid = dirtyContributors.some(
-    ({ contributor }) => contributor.canSave === false && contributor.onInvalid,
-  );
-  const invalidReason = dirtyContributors.find(({ contributor }) => contributor.canSave === false)
-    ?.contributor.invalidReason;
-  const statusMessage = dirtyContributors.find(({ contributor }) => contributor.statusMessage)
-    ?.contributor.statusMessage;
+  const { invalidReason, hasInvalid, canRevealInvalid, revealInvalid, statusMessage } =
+    summarizeDirtyContributors(
+      dirtyContributors.map(({ contributor }) => contributor),
+      (count) => t("settings:invalidFieldsNeedAttention", { count }),
+    );
   const displayStatus = status === "saved" && hasDirty ? "dirty" : status;
 
   useEffect(() => {
@@ -158,31 +178,31 @@ export function SettingsSaveProvider({
 
   return (
     <SettingsSaveProviderBody
+      registryContext={SettingsSaveRegistryContext}
+      coordinatorContext={SettingsSaveCoordinatorContext}
       registry={registry}
-      coordinator={{
-        contributorStates: [...contributors.values()].map(({ contributor }) => ({
-          id: contributor.id,
-          isDirty: contributor.isDirty,
-          invalid: contributor.isDirty && contributor.canSave === false,
-          saveFailed: contributor.isDirty && failedContributorIds.has(contributor.id),
-        })),
+      coordinator={createCoordinatorSnapshot({
+        contributors,
+        failedContributorIds,
         saveAll,
         status,
-        errorKind,
         hasDirty,
+        errorKind,
         invalidReason,
-        cancelPendingNavigation: continueEditing,
+        continueEditing,
         clearSavedStatus,
         exclusiveBusy,
         runExclusive,
-      }}
+      })}
       placement={placement}
       hasInvalid={hasInvalid}
       canRevealInvalid={canRevealInvalid}
       displayStatus={displayStatus}
       errorKind={errorKind}
+      errorMessage={errorMessage}
       dirtyContributorIds={dirtyContributors.map(({ contributor }) => contributor.id).join(",")}
       invalidReason={invalidReason}
+      onRevealInvalid={revealInvalid}
       statusMessage={statusMessage}
       pendingNavigation={pendingNavigation}
       isDiscarding={isDiscarding}
@@ -196,76 +216,48 @@ export function SettingsSaveProvider({
   );
 }
 
-type SettingsSaveProviderBodyProps = {
-  registry: Registry;
-  coordinator: SettingsSaveCoordinator;
-  placement: SettingsSavePlacement;
-  hasInvalid: boolean;
-  canRevealInvalid: boolean;
-  displayStatus: SettingsSaveStatus;
-  errorKind: SettingsSaveErrorKind | null;
-  dirtyContributorIds: string;
-  invalidReason: string | undefined;
-  statusMessage: string | undefined;
-  pendingNavigation: NavigationIntent | null;
-  isDiscarding: boolean;
-  onSave: () => Promise<boolean>;
-  onReset: () => Promise<boolean>;
-  onDiscardAndLeave: () => Promise<void>;
-  onContinueEditing: () => void;
-  children: ReactNode;
-};
-
-/**
- * Renders the provider's context stack (registry + coordinator) around the
- * page content and the floating save bar/dialog. Extracted to keep
- * SettingsSaveProvider under the line limit.
- */
-function SettingsSaveProviderBody({
-  registry,
-  coordinator,
-  placement,
-  hasInvalid,
-  canRevealInvalid,
-  displayStatus,
+function createCoordinatorSnapshot({
+  contributors,
+  failedContributorIds,
+  saveAll,
+  status,
+  hasDirty,
   errorKind,
-  dirtyContributorIds,
   invalidReason,
-  statusMessage,
-  pendingNavigation,
-  isDiscarding,
-  onSave,
-  onReset,
-  onDiscardAndLeave,
-  onContinueEditing,
-  children,
-}: SettingsSaveProviderBodyProps) {
-  const hasDirty = coordinator.hasDirty;
-  return (
-    <SettingsSaveRegistryContext.Provider value={registry}>
-      <SettingsSaveCoordinatorContext.Provider value={coordinator}>
-        {children}
-        {(hasDirty || displayStatus === "saved") && (
-          <SettingsFloatingSave
-            status={displayStatus}
-            placement={placement}
-            canSave={!hasInvalid && !coordinator.exclusiveBusy}
-            canRevealInvalid={canRevealInvalid && !coordinator.exclusiveBusy}
-            errorKind={errorKind}
-            dirtyContributorIds={dirtyContributorIds}
-            invalidReason={invalidReason}
-            statusMessage={statusMessage}
-            navigationIntent={pendingNavigation}
-            isDiscarding={isDiscarding}
-            onSave={onSave}
-            onReset={onReset}
-            onDiscardAndLeave={onDiscardAndLeave}
-            onContinueEditing={onContinueEditing}
-          />
-        )}
-      </SettingsSaveCoordinatorContext.Provider>
-    </SettingsSaveRegistryContext.Provider>
-  );
+  continueEditing,
+  clearSavedStatus,
+  exclusiveBusy,
+  runExclusive,
+}: {
+  contributors: Map<string, RegisteredContributor>;
+  failedContributorIds: ReadonlySet<string>;
+  saveAll: () => Promise<SaveResult>;
+  status: SettingsSaveStatus;
+  hasDirty: boolean;
+  errorKind: SettingsSaveErrorKind | null;
+  invalidReason: string | undefined;
+  continueEditing: () => void;
+  clearSavedStatus: () => void;
+  exclusiveBusy: boolean;
+  runExclusive: SettingsSaveCoordinator["runExclusive"];
+}): SettingsSaveCoordinator {
+  return {
+    contributorStates: [...contributors.values()].map(({ contributor }) => ({
+      id: contributor.id,
+      isDirty: contributor.isDirty,
+      invalid: contributor.isDirty && isInvalidContributor(contributor),
+      saveFailed: contributor.isDirty && failedContributorIds.has(contributor.id),
+    })),
+    saveAll,
+    status,
+    errorKind,
+    hasDirty,
+    invalidReason,
+    cancelPendingNavigation: continueEditing,
+    clearSavedStatus,
+    exclusiveBusy,
+    runExclusive,
+  };
 }
 
 /**
@@ -296,7 +288,7 @@ function useSaveNavigationFlow({
   clearSavedStatus: () => void;
   saveAll: () => Promise<SaveResult>;
   contributors: Map<string, RegisteredContributor>;
-  markError: (kind: SettingsSaveErrorKind) => void;
+  markError: (kind: SettingsSaveErrorKind, message?: string) => void;
   refreshRegistry: () => void;
   hasDirty: boolean;
 }) {
@@ -341,8 +333,8 @@ function useSaveNavigationFlow({
       clearSavedStatus();
       settlePendingNavigation(pendingNavigationRef, setPendingNavigation);
       return true;
-    } catch {
-      markError("reset");
+    } catch (error) {
+      markError("reset", errorMessageFromUnknown(error));
       return false;
     } finally {
       discardingRef.current = false;
@@ -369,28 +361,6 @@ function useSaveNavigationFlow({
     discardAndLeave,
     continueEditing,
   };
-}
-
-function useSettingsBeforeUnloadGuard(enabled: boolean) {
-  useEffect(() => {
-    if (!enabled) return;
-    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", handleBeforeUnload);
-    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
-  }, [enabled]);
-}
-
-function settlePendingNavigation(
-  pendingNavigationRef: { current: NavigationIntent | null },
-  setPendingNavigation: (intent: NavigationIntent | null) => void,
-) {
-  const intent = pendingNavigationRef.current;
-  pendingNavigationRef.current = null;
-  setPendingNavigation(null);
-  intent?.proceed();
 }
 
 export function SettingsSaveDirtyScope({
@@ -470,13 +440,16 @@ function useSaveCoordinator(
   const [failedContributorIds, setFailedContributorIds] = useState<ReadonlySet<string>>(new Set());
   const [status, setStatus] = useState<SettingsSaveStatus>("dirty");
   const [errorKind, setErrorKind] = useState<SettingsSaveErrorKind | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string>();
   const clearSavedStatus = useCallback(() => {
     setErrorKind(null);
+    setErrorMessage(undefined);
     setStatus("dirty");
     setFailedContributorIds(new Set());
   }, []);
-  const markError = useCallback((kind: SettingsSaveErrorKind) => {
+  const markError = useCallback((kind: SettingsSaveErrorKind, message?: string) => {
     setErrorKind(kind);
+    setErrorMessage(message);
     setStatus("error");
   }, []);
   const saveAll = useCallback(async (): Promise<SaveResult> => {
@@ -484,37 +457,21 @@ function useSaveCoordinator(
       return { canLeave: false, failedIds: new Set() };
     }
     const submitted = snapshotDirtyContributors(contributors);
-    const invalid = submitted.filter(({ contributor }) => contributor.canSave === false);
+    const invalid = submitted.filter(({ contributor }) => isInvalidContributor(contributor));
     if (invalid.length > 0) {
-      invalid.forEach(({ contributor }) => contributor.onInvalid?.());
+      revealInvalidContributor(invalid[0].contributor);
       return { canLeave: false, failedIds: new Set() };
     }
 
     savingRef.current = true;
     setErrorKind(null);
+    setErrorMessage(undefined);
     setStatus("saving");
     setFailedContributorIds(new Set());
-    const failedIds = new Set<string>();
-    let hasNewerChanges = false;
-    for (const { contributor } of submitted) {
-      // Authority can be revoked after the snapshot. Keep the draft dirty and
-      // never run a save whose contributor no longer accepts saves.
-      if (contributors.get(contributor.id)?.contributor.canSave === false) {
-        hasNewerChanges = true;
-        continue;
-      }
-      try {
-        await contributor.save(contributor.revision);
-        hasNewerChanges ||= hasNewerRevision(contributors, contributor);
-      } catch (error) {
-        if (error instanceof SettingsSaveCancelledError) {
-          hasNewerChanges = true;
-          if (error instanceof SettingsSaveDeferredError) continue;
-          break;
-        }
-        failedIds.add(contributor.id);
-      }
-    }
+    const { failedIds, firstErrorMessage, hasNewerChanges } = await saveSubmittedContributors(
+      submitted,
+      contributors,
+    );
 
     savingRef.current = false;
     // Revalidate the whole registry before reporting canLeave: a contributor
@@ -530,6 +487,7 @@ function useSaveCoordinator(
     );
     const completionStatus = saveCompletionStatus(failedIds, hasNewerChanges);
     setErrorKind(completionStatus === "error" ? "save" : null);
+    setErrorMessage(completionStatus === "error" ? firstErrorMessage : undefined);
     setStatus(completionStatus);
     setFailedContributorIds(failedIds);
     refreshRegistry();
@@ -554,6 +512,7 @@ function useSaveCoordinator(
   return {
     status,
     errorKind,
+    errorMessage,
     saveAll,
     clearSavedStatus,
     markError,
@@ -563,12 +522,34 @@ function useSaveCoordinator(
   };
 }
 
-function saveCompletionStatus(
-  failedIds: Set<string>,
-  hasNewerChanges: boolean,
-): SettingsSaveStatus {
-  if (failedIds.size > 0) return "error";
-  return hasNewerChanges ? "dirty" : "saved";
+async function saveSubmittedContributors(
+  submitted: RegisteredContributor[],
+  contributors: Map<string, RegisteredContributor>,
+) {
+  const failedIds = new Set<string>();
+  let firstErrorMessage: string | undefined;
+  let hasNewerChanges = false;
+  for (const { contributor } of submitted) {
+    const currentContributor = contributors.get(contributor.id)?.contributor;
+    if (currentContributor && isInvalidContributor(currentContributor)) {
+      hasNewerChanges = true;
+      revealInvalidContributor(currentContributor);
+      continue;
+    }
+    try {
+      await contributor.save(contributor.revision);
+      hasNewerChanges ||= hasNewerRevision(contributors, contributor);
+    } catch (error) {
+      if (error instanceof SettingsSaveCancelledError) {
+        hasNewerChanges = true;
+        if (error instanceof SettingsSaveDeferredError) continue;
+        break;
+      }
+      failedIds.add(contributor.id);
+      if (!contributor.ownsSaveError) firstErrorMessage ??= errorMessageFromUnknown(error);
+    }
+  }
+  return { failedIds, firstErrorMessage, hasNewerChanges };
 }
 
 export function useSettingsSaveContributor(contributor: SettingsSaveContributor): void {
@@ -635,6 +616,7 @@ function hasObservableChange(
     previous.autoSaved !== current.autoSaved ||
     previous.canSave !== current.canSave ||
     previous.invalidReason !== current.invalidReason ||
+    !sameInvalidFields(previous.invalidFields, current.invalidFields) ||
     previous.statusMessage !== current.statusMessage ||
     previous.order !== current.order ||
     !Object.is(previous.revision, current.revision)

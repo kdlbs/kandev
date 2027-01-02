@@ -1,5 +1,39 @@
 import { test, expect } from "../../fixtures/test-base";
 
+const PAGE_HEADERS_WITHOUT_DIVIDERS = [
+  {
+    route: "/settings/preferences/terminal-editors",
+    title: "Terminal & Editors",
+    capture: "terminal-editors-heading",
+  },
+  {
+    route: "/settings/preferences/notifications",
+    title: "Notifications",
+    capture: "notifications-heading",
+  },
+  { route: "/settings/system/status", title: "Status", capture: "system-status-heading" },
+];
+
+for (const { route, title, capture } of PAGE_HEADERS_WITHOUT_DIVIDERS) {
+  test(`does not render a divider after the ${title} page heading`, async ({
+    testPage,
+    prCapture,
+  }) => {
+    await testPage.setViewportSize({ width: 1280, height: 900 });
+    await testPage.goto(route);
+
+    const heading = testPage.getByRole("heading", { level: 2, name: title, exact: true });
+    await expect(heading).toBeVisible();
+    const headingContainer = heading.locator("xpath=../..");
+    await expect(
+      headingContainer.locator('xpath=following-sibling::*[1][@data-slot="separator"]'),
+    ).toHaveCount(0);
+    await prCapture.screenshot(capture, {
+      caption: `${title} page heading without a divider`,
+    });
+  });
+}
+
 test.describe("Settings typography contract on desktop", () => {
   test("keeps page, section, and preference row roles distinct", async ({
     testPage,
@@ -26,7 +60,7 @@ test.describe("Settings typography contract on desktop", () => {
       parseFloat(getComputedStyle(element).fontSize),
     );
     expect(pageSize).toBeCloseTo(24, 1);
-    expect(sectionSize).toBeCloseTo(18, 1);
+    expect(sectionSize).toBeCloseTo(14, 1);
     await expect(testPage.getByTestId("theme-settings-card").locator("button")).toHaveCount(1);
     const controlBox = await testPage
       .getByTestId("theme-settings-card")

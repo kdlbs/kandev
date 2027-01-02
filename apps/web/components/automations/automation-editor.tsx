@@ -238,22 +238,18 @@ function useAutomationSaveContributor(options: {
   revision: string;
   savedRevision: string;
   canSave: boolean;
+  invalidFields: Array<{ elementId: string; message: string }>;
   save: () => Promise<void>;
   discard: () => void;
 }) {
-  const { isNew, currentId, revision, savedRevision, canSave, save, discard } = options;
-  // `invalidReason` is resolved during RENDER, so it needs the hook rather than
-  // the module-level `t` the toasts below use: nothing else in AutomationEditor
-  // calls useTranslation(), so without this subscription the tooltip would keep
-  // the previous locale's text until some unrelated re-render. (The toasts are
-  // fine on the module-level `t` — they resolve at call time inside a callback.)
-  const { t: translate } = useTranslation();
+  const { isNew, currentId, revision, savedRevision, canSave, invalidFields, save, discard } =
+    options;
   useSettingsSaveContributor({
     id: `automation:${currentId ?? "new"}`,
     revision,
     isDirty: isNew || revision !== savedRevision,
     canSave,
-    invalidReason: canSave ? undefined : translate("automations:completeRequiredFields"),
+    invalidFields,
     save,
     discard,
   });
@@ -286,6 +282,47 @@ type AutomationPersistenceOptions = SaveHandlerOpts & {
   remove: (id: string) => Promise<unknown>;
 };
 
+function automationCanSave(form: FormState) {
+  return (
+    form.name.trim().length > 0 &&
+    (form.taskMode !== "normal_task" || form.workflowId.trim().length > 0) &&
+    (form.taskMode !== "managed_conversation" ||
+      Boolean(form.managedDestination?.plugin_id && form.managedDestination?.instance_key)) &&
+    (form.taskMode === "managed_conversation" ||
+      form.repositorySelections.every(
+        (selection) => selection.kind !== "none" && Boolean(selection.branch?.trim()),
+      ))
+  );
+}
+
+function automationInvalidFields(
+  form: FormState,
+  translate: (key: string) => string,
+): Array<{ elementId: string; message: string }> {
+  const message = translate("automations:completeRequiredFields");
+  const fields: Array<{ elementId: string; message: string }> = [];
+  if (!form.name.trim()) fields.push({ elementId: "automation-name", message });
+  if (form.taskMode === "normal_task" && !form.workflowId.trim()) {
+    fields.push({ elementId: "automation-workflow", message });
+  }
+  if (
+    form.taskMode === "managed_conversation" &&
+    !(form.managedDestination?.plugin_id && form.managedDestination?.instance_key)
+  ) {
+    fields.push({ elementId: "managed-conversation-destination", message });
+  }
+  if (
+    form.taskMode !== "managed_conversation" &&
+    form.repositorySelections.length > 0 &&
+    !form.repositorySelections.every(
+      (selection) => selection.kind !== "none" && Boolean(selection.branch?.trim()),
+    )
+  ) {
+    fields.push({ elementId: "automation-repositories", message });
+  }
+  return fields;
+}
+
 function useAutomationPersistence(options: AutomationPersistenceOptions) {
   const handleSave = useSaveHandler(options);
   const handleRemove = useRemoveAutomation(
@@ -300,25 +337,16 @@ function useAutomationPersistence(options: AutomationPersistenceOptions) {
         description: error instanceof Error ? error.message : t("common:requestFailed"),
       }),
   );
-  // The name is the only required field for hidden runs. A visible normal
-  // task also needs a workflow so the task has a Kanban/sidebar destination.
-  const canSave =
-    options.form.name.trim().length > 0 &&
-    (options.form.taskMode !== "normal_task" || options.form.workflowId.trim().length > 0) &&
-    (options.form.taskMode !== "managed_conversation" ||
-      Boolean(
-        options.form.managedDestination?.plugin_id && options.form.managedDestination?.instance_key,
-      )) &&
-    (options.form.taskMode === "managed_conversation" ||
-      options.form.repositorySelections.every(
-        (selection) => selection.kind !== "none" && Boolean(selection.branch?.trim()),
-      ));
+  const { t: translate } = useTranslation();
+  const invalidFields = automationInvalidFields(options.form, translate);
+  const canSave = invalidFields.length === 0 && automationCanSave(options.form);
   useAutomationSaveContributor({
     isNew: options.isNew,
     currentId: options.currentId,
     revision: automationRevision(options.form, options.triggerActions.allTriggers),
     savedRevision: options.savedRevision,
     canSave,
+    invalidFields,
     save: handleSave,
     discard: options.discard,
   });
@@ -358,6 +386,7 @@ function AutomationDeleteControls({
       await onDelete();
     } catch {
       // onDelete already reports the deletion error to the user.
+      return false;
     } finally {
       setDeleting(false);
     }

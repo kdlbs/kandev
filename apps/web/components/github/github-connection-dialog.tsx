@@ -3,27 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { IconPlug } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@kandev/ui/drawer";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { TaskGitCredentialsState } from "@/hooks/domains/github/use-task-git-credentials";
 import type { GitHubStatus } from "@/lib/types/github";
 import type { GitHubAutomationMethod } from "./github-auth-method-list";
 import {
+  GitHubConnectionFooter,
   GitHubConnectionSettingsForm,
   useConnectionSettingsDraft,
 } from "./github-connection-settings-form";
@@ -67,8 +53,11 @@ export function GitHubConnectionDialog({
   );
   const trigger = (
     <Button
+      type="button"
       variant={connected ? "outline" : "default"}
       className={controlSizingClassName("standard", "cursor-pointer")}
+      aria-expanded={open}
+      onClick={() => openChange(true)}
     >
       <IconPlug className="mr-2 h-4 w-4" />
       {connected ? t("github:changeConnection") : t("github:connectGithub")}
@@ -93,41 +82,21 @@ export function GitHubConnectionDialog({
     </GitHubConnectionDraftContext.Provider>
   );
 
-  if (isMobile) {
-    return (
-      <Drawer open={open} onOpenChange={openChange}>
-        <DrawerTrigger asChild>{trigger}</DrawerTrigger>
-        <DrawerContent
-          data-testid="github-connection-mobile"
-          className="h-[calc(100dvh-16px-env(safe-area-inset-bottom,0px))] max-h-[calc(100dvh-16px-env(safe-area-inset-bottom,0px))] overflow-hidden"
-        >
-          <DrawerHeader className="shrink-0 border-b text-left">
-            <DrawerTitle>
-              {connected ? t("github:changeGithubConnection") : t("github:connectGithub")}
-            </DrawerTitle>
-            <DrawerDescription>{t("github:thisWorkspaceUsesOneCredentialFor")}</DrawerDescription>
-          </DrawerHeader>
-          {body}
-        </DrawerContent>
-      </Drawer>
-    );
-  }
-
   return (
-    <Dialog open={open} onOpenChange={openChange}>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
-      <DialogContent
-        data-testid="github-connection-desktop"
-        className="flex max-h-[85dvh] flex-col overflow-hidden sm:max-w-4xl"
+    <>
+      {trigger}
+      <SettingsDialog
+        open={open}
+        onOpenChange={openChange}
+        size="wide"
+        title={connected ? t("github:changeGithubConnection") : t("github:connectGithub")}
+        description={t("github:thisWorkspaceUsesOneCredentialFor")}
+        contentTestId={isMobile ? "github-connection-mobile" : "github-connection-desktop"}
+        bodyClassName="flex min-h-0 flex-col overflow-hidden p-0"
+        footer={<GitHubConnectionFooter draft={draft} />}
       >
-        <DialogHeader className="shrink-0">
-          <DialogTitle>
-            {connected ? t("github:changeGithubConnection") : t("github:connectGithub")}
-          </DialogTitle>
-          <DialogDescription>{t("github:thisWorkspaceUsesOneCredentialFor")}</DialogDescription>
-        </DialogHeader>
         {body}
-      </DialogContent>
-    </Dialog>
+      </SettingsDialog>
+    </>
   );
 }

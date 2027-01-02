@@ -68,6 +68,7 @@ function PromptCreateForm({ formState, onFormChange, onCancel, isBusy }: PromptC
     >
       <div className="text-sm font-medium text-foreground">{t("settings:promptAdd")}</div>
       <Input
+        id="prompt-create-name"
         value={formState.name}
         onChange={(event) => onFormChange({ name: event.target.value })}
         placeholder={t("settings:promptNamePlaceholder")}
@@ -80,7 +81,7 @@ function PromptCreateForm({ formState, onFormChange, onCancel, isBusy }: PromptC
         onChange={(value) => onFormChange({ content: value })}
         promptReferences
         readOnly={isBusy}
-        testId="prompt-content-input"
+        testId="prompt-create-content"
         isDirty={contentIsDirty}
         dirtyLevel="field"
       />
@@ -287,6 +288,24 @@ function PromptTransferDialogs({ transfer }: { transfer: ReturnType<typeof usePr
   );
 }
 
+function promptInvalidFields(state: PromptsState, t: (key: string) => string) {
+  const fields: Array<{ elementId: string; message: string }> = [];
+  if (!state.showCreate) return fields;
+  if (!state.createForm.name.trim()) {
+    fields.push({
+      elementId: "prompt-create-name",
+      message: t("settings:promptsInvalidReason"),
+    });
+  }
+  if (!state.createForm.content.trim()) {
+    fields.push({
+      elementId: "prompt-create-content",
+      message: t("settings:promptsInvalidReason"),
+    });
+  }
+  return fields;
+}
+
 export function PromptsSettings() {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
@@ -314,6 +333,7 @@ export function PromptsSettings() {
       saveRevision={draft.revision}
       canSave={!draft.isDirty || isValid}
       invalidReason={draft.isDirty && !isValid ? t("settings:promptsInvalidReason") : undefined}
+      invalidFields={promptInvalidFields(state, t)}
       onSave={showCreate ? actions.handleCreate : actions.handleUpdate}
       onDiscard={actions.discard}
     >
@@ -333,10 +353,7 @@ export function PromptsSettings() {
           }
         />
         <PromptMentionHelp />
-        <div
-          className="space-y-6 border-t border-border/70 pt-4"
-          data-testid="prompts-custom-section"
-        >
+        <div className="space-y-6" data-testid="prompts-custom-section">
           <PromptConflictNotice />
           <PromptOrphanedDraftsNotice drafts={orphanedDrafts(prompts, state.drafts)} />
           <PromptSyncSection entry={syncEntry} />

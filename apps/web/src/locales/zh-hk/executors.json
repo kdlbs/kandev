@@ -981,7 +981,6 @@
   "deleteProfileRowDescription": "任務將無法再使用此設定檔啟動",
   "environmentSetupLastRunFailed": "上次設定無法啟動",
   "environmentSetupLastRunFailedDescription": "任務仍使用已儲存的腳本。代理可以找出缺少的內容。",
-  "environmentSetupMoreOptionsWithWorkspace": "更多選項：工作區、附加說明",
   "environmentSetupReviewPrepareTitle": "更新準備腳本？",
   "prepareScriptRowDefault": "預設腳本。在代理啟動前執行。",
   "cleanupScriptRowDefault": "預設腳本。在工作階段結束後執行。",
@@ -994,5 +993,6 @@
   "spritesTestStepCreate": "建立臨時沙箱",
   "spritesTestStepCommand": "執行命令",
   "spritesTestStepDelete": "刪除臨時沙箱",
-  "spritesTestStepUnknown": "未知測試步驟"
+  "spritesTestStepUnknown": "未知測試步驟",
+  "environmentSetupUseBranch": "使用「{{branch}}」"
 }

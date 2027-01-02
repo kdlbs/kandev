@@ -443,6 +443,7 @@ export function LinearConnectionSection({ workspaceId }: { workspaceId: string }
   const dirty = !s.loading && revision !== JSON.stringify(configToForm(s.baselineConfig));
 
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: `linear-config:${workspaceId}`,
     revision,
     isDirty: dirty,
@@ -454,6 +455,7 @@ export function LinearConnectionSection({ workspaceId }: { workspaceId: string }
 
   return (
     <SettingsSection
+      framed={false}
       discoveryTargetId={INTEGRATION_SETTINGS_TARGETS.linear}
       icon={<IconHexagon className="h-5 w-5" />}
       title={t("linear:linearIntegration")}

@@ -7,16 +7,7 @@ import { Button } from "@kandev/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@kandev/ui/card";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
-import { Separator } from "@kandev/ui/separator";
 import { Textarea } from "@kandev/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
 import { updateExecutorAction, deleteExecutorAction } from "@/app/actions/executors";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
@@ -26,7 +17,13 @@ import { useSettingsSaveContributor } from "@/components/settings/settings-save-
 import type { Executor, ExecutorType } from "@/lib/types/http";
 import { EXECUTOR_ICON_MAP } from "@/lib/executor-icons";
 import { useTranslation } from "react-i18next";
-import { settingsActionClassName } from "@/components/settings/settings-control";
+import {
+  settingsActionClassName,
+  settingsControlClassName,
+} from "@/components/settings/settings-control";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SettingsField } from "@/components/settings/settings-field";
+import { SettingsPageHeader } from "@/components/settings/settings-typography";
 
 const EXECUTORS_ROUTE = "/settings/executors";
 // The word the user must type to arm the delete button. It is compared with
@@ -255,42 +252,47 @@ function DeleteExecutorSection({ executor }: { executor: Executor }) {
           </Button>
         </CardContent>
       </Card>
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("executors:deleteExecutor")}</DialogTitle>
-            <DialogDescription>
-              {t("executors:typeTokenToConfirmDeletion", { token: DELETE_CONFIRM_TOKEN })}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2">
-            <Label htmlFor="confirm-delete">{t("executors:confirmDelete")}</Label>
-            <Input
-              id="confirm-delete"
-              value={deleteConfirmText}
-              onChange={(event) => setDeleteConfirmText(event.target.value)}
-              placeholder={DELETE_CONFIRM_TOKEN}
-            />
-          </div>
-          <DialogFooter>
+      <SettingsDialog
+        open={deleteDialogOpen}
+        onOpenChange={setDeleteDialogOpen}
+        title={t("executors:deleteExecutor")}
+        description={t("executors:typeTokenToConfirmDeletion", { token: DELETE_CONFIRM_TOKEN })}
+        contentTestId="delete-executor-dialog"
+        footer={
+          <>
             <Button
+              type="button"
               variant="outline"
               onClick={() => setDeleteDialogOpen(false)}
-              className="cursor-pointer"
+              className={settingsActionClassName("cursor-pointer")}
             >
               {t("common:cancel")}
             </Button>
             <Button
+              type="button"
               variant="destructive"
-              onClick={handleDelete}
+              onClick={() => void handleDelete()}
               disabled={deleteConfirmText !== DELETE_CONFIRM_TOKEN || isDeleting}
-              className="cursor-pointer"
+              className={settingsActionClassName("cursor-pointer")}
             >
               {isDeleting ? t("executors:deleting") : t("executors:delete")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </>
+        }
+      >
+        <SettingsField
+          label={t("executors:confirmDelete")}
+          labelProps={{ htmlFor: "confirm-delete" }}
+        >
+          <Input
+            id="confirm-delete"
+            value={deleteConfirmText}
+            onChange={(event) => setDeleteConfirmText(event.target.value)}
+            placeholder={DELETE_CONFIRM_TOKEN}
+            className={settingsControlClassName("w-full")}
+          />
+        </SettingsField>
+      </SettingsDialog>
     </>
   );
 }
@@ -329,32 +331,33 @@ function ExecutorEditForm({ executor }: { executor: Executor }) {
     revision: mcpPolicy,
     isDirty,
     canSave: !mcpPolicyErrorKey,
-    invalidReason: mcpPolicyErrorKey ? t(mcpPolicyErrorKey) : undefined,
+    invalidFields: mcpPolicyErrorKey
+      ? [{ elementId: "mcp-policy", message: t(mcpPolicyErrorKey) }]
+      : undefined,
     save: handleSave,
     discard: () => setMcpPolicy(savedMcpPolicy),
   });
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-        <div className="min-w-0">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
+    <div className="space-y-6">
+      <SettingsPageHeader
+        title={
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
             <ExecutorIcon className="h-5 w-5 text-muted-foreground" />
-            <h2 className="min-w-0 break-words text-2xl font-bold">{executor.name}</h2>
-          </div>
-          <p className="text-sm text-muted-foreground mt-1">
-            {t(executorDescriptionKey(executor.type))}
-          </p>
-        </div>
-        <Button
-          variant="outline"
-          onClick={() => router.push(EXECUTORS_ROUTE)}
-          className={settingsActionClassName("w-full cursor-pointer text-sm md:w-auto md:text-xs")}
-        >
-          {t("executors:backToExecutors")}
-        </Button>
-      </div>
-      <Separator />
+            <span className="min-w-0 break-words">{executor.name}</span>
+          </span>
+        }
+        description={t(executorDescriptionKey(executor.type))}
+        actions={
+          <Button
+            variant="outline"
+            onClick={() => router.push(EXECUTORS_ROUTE)}
+            className={settingsActionClassName("w-full cursor-pointer md:w-auto")}
+          >
+            {t("executors:backToExecutors")}
+          </Button>
+        }
+      />
 
       <ExecutorProfilesCard executorId={executor.id} profiles={executor.profiles ?? []} />
 

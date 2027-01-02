@@ -4,20 +4,6 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { IconChevronRight, IconLoader2, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-} from "@kandev/ui/drawer";
 import type {
   RuntimeUpdateGroup,
   RuntimeUpdateManagerModel,
@@ -26,6 +12,7 @@ import type { RuntimeRowListProps, RuntimeUpdateBulkProps } from "./agent-runtim
 import { RuntimeRowList } from "./agent-runtime-update-rows";
 import { RuntimeUpdateBatchResults } from "./agent-runtime-update-batch-results";
 import { RuntimeReviewHeader, RuntimeReviewNotices } from "./agent-runtime-update-review";
+import { SettingsDialog } from "./settings-dialog";
 
 export type RuntimeUpdateOverviewProps = {
   model: RuntimeUpdateManagerModel;
@@ -404,7 +391,7 @@ export function RuntimeUpdateOverviewSurface(props: RuntimeUpdateOverviewProps) 
   const footer = (
     <>
       {footerBefore}
-      <div className="flex w-full flex-wrap items-center justify-end gap-2">
+      <div className="col-span-2 flex w-full flex-wrap items-center justify-end gap-2">
         <Button
           type="button"
           variant="outline"
@@ -428,38 +415,20 @@ export function RuntimeUpdateOverviewSurface(props: RuntimeUpdateOverviewProps) 
       </div>
     </>
   );
-  if (isMobile) {
-    return (
-      <Drawer open onOpenChange={(open) => !open && onClose()}>
-        <DrawerContent
-          className="flex max-h-[92dvh] flex-col overflow-hidden data-[vaul-drawer-direction=bottom]:max-h-[92dvh]"
-          data-testid="runtime-manager-drawer"
-        >
-          <DrawerHeader className="shrink-0 px-4 py-3 text-left">
-            <DrawerTitle>{t("agents:runtimeManagerTitle")}</DrawerTitle>
-            <DrawerDescription>{t("agents:runtimeManagerDescription")}</DrawerDescription>
-          </DrawerHeader>
-          {body}
-          <div className="shrink-0 space-y-2 border-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            {footer}
-          </div>
-        </DrawerContent>
-      </Drawer>
-    );
-  }
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:min-w-[44rem] sm:max-w-3xl"
-        data-testid="runtime-manager-dialog"
-      >
-        <DialogHeader className="shrink-0 px-4 pb-2 pt-3">
-          <DialogTitle>{t("agents:runtimeManagerTitle")}</DialogTitle>
-          <DialogDescription>{t("agents:runtimeManagerDescription")}</DialogDescription>
-        </DialogHeader>
-        {body}
-        <div className="shrink-0 space-y-2 border-t px-4 py-3">{footer}</div>
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t("agents:runtimeManagerTitle")}
+      description={t("agents:runtimeManagerDescription")}
+      size="wide"
+      contentTestId={isMobile ? "runtime-manager-drawer" : "runtime-manager-dialog"}
+      footer={footer}
+      bodyClassName="flex min-h-0 flex-col overflow-hidden p-0"
+    >
+      {body}
+    </SettingsDialog>
   );
 }

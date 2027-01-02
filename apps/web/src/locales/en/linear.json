@@ -182,5 +182,7 @@
   "workflowStep": "Workflow Step",
   "workflowStepHelp": "Initial step for new tasks.",
   "workspaceHelp": "Tasks created by this watcher land in the selected workspace.",
-  "yourLinearApiKeyIsInvalid": "Your Linear API key is invalid or has been revoked. Reconnect to view this issue."
+  "yourLinearApiKeyIsInvalid": "Your Linear API key is invalid or has been revoked. Reconnect to view this issue.",
+  "watchFilterRequired": "Enter a search query or choose at least one filter.",
+  "watchSaveFailed": "Couldn't save the Linear watcher. Try again."
 }

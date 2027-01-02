@@ -259,7 +259,7 @@ covers its separate project, task, review, routine, and operations flows.
 From anywhere, press `Cmd/Ctrl+E` to open it with the keyboard: focus lands inside the menu,
 so arrow keys move between workspaces and **Enter** switches to the highlighted one. If the sidebar
 is collapsed, the shortcut expands it first. Rebind it under
-**Settings > General > Keyboard Shortcuts** (**Open Workspace Picker**) if it clashes with a
+**Settings > Preferences > Keyboard Shortcuts** (**Open Workspace Picker**) if it clashes with a
 browser or window-manager binding.
 
 The shortcut does nothing on narrow windows and phones, where the sidebar is hidden. Switch

@@ -85,10 +85,8 @@ test.describe("Settings sidebar takeover", () => {
       "href",
       /\/settings\/workspaces\/[^/]+$/,
     );
-    await expect(workspaceRow.getByRole("link", { name: /Repositories/ })).toBeVisible();
-    await expect(workspaceRow.getByRole("link", { name: /Integrations/ })).toHaveAttribute(
-      "href",
-      /\/settings\/workspaces\/[^/]+\/integrations$/,
+    await expect(workspaceRow.getByTestId("workspace-resource-summary")).toContainText(
+      /Repositories/,
     );
 
     // Enter a section: navigates to a settings sub-page; takeover stays open.

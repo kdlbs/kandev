@@ -2,26 +2,9 @@
 
 import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { IconArrowLeft } from "@tabler/icons-react";
-import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-} from "@kandev/ui/drawer";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import TaskLink from "@/components/routing/task-link";
 import { useSecretUsage } from "@/hooks/domains/settings/use-secret-usage";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { SecretListItem, SecretUsage } from "@/lib/types/http-secrets";
 import { formatRelativeTime } from "@/lib/utils";
 
@@ -96,57 +79,23 @@ export function SecretsUsageDialog({
   onClose,
 }: SecretsUsageDialogProps) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
   const { uses, failed } = useSecretUsage(secret?.id, workspaceId, open);
   const title = t("settings:secretUsageTitle", { name: secret?.name ?? "" });
   const description = t("settings:secretUsageDescription");
   const close = (next: boolean) => {
     if (!next) onClose();
   };
-  const restoreFocus = (event: Event) => {
-    const trigger = triggerRef?.current;
-    if (trigger?.isConnected) {
-      event.preventDefault();
-      trigger.focus({ preventScroll: true });
-    }
-  };
-  const list = <SecretUsageList uses={uses} failed={failed} />;
-
-  if (isMobile) {
-    return (
-      <Drawer open={open} onOpenChange={close} autoFocus>
-        <DrawerContent
-          className="h-dvh overflow-hidden data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:max-h-dvh pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
-          data-testid="secret-usage-dialog"
-          onCloseAutoFocus={restoreFocus}
-        >
-          <DrawerHeader className="flex-row items-center gap-2 border-b border-border/70 px-4 py-2 text-left">
-            <DrawerClose asChild>
-              <Button variant="ghost" size="icon" aria-label={t("common:back")}>
-                <IconArrowLeft />
-              </Button>
-            </DrawerClose>
-            <DrawerTitle>{title}</DrawerTitle>
-            <DrawerDescription className="sr-only">{description}</DrawerDescription>
-          </DrawerHeader>
-          {list}
-        </DrawerContent>
-      </Drawer>
-    );
-  }
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent
-        className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0"
-        data-testid="secret-usage-dialog"
-        onCloseAutoFocus={restoreFocus}
-      >
-        <DialogHeader className="shrink-0 border-b border-border/70 p-4 pr-12">
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="sr-only">{description}</DialogDescription>
-        </DialogHeader>
-        {list}
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open={open}
+      onOpenChange={close}
+      size="form"
+      title={title}
+      description={description}
+      contentTestId="secret-usage-dialog"
+      getReturnFocus={() => triggerRef?.current ?? null}
+    >
+      <SecretUsageList uses={uses} failed={failed} />
+    </SettingsDialog>
   );
 }

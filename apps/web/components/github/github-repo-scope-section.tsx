@@ -300,6 +300,7 @@ export function GitHubRepoScopeSection({ workspaceId }: { workspaceId: string })
 
   return (
     <SettingsSection
+      framed={false}
       title={t("github:repositoryScope")}
       titleAccessory={<RepositoryScopeHelp />}
       description={t("github:limitsGithubPullRequestsAndIssues")}

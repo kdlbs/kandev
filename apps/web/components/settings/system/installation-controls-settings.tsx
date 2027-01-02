@@ -2,15 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@kandev/ui/alert-dialog";
 import { Button } from "@kandev/ui/button";
 import { useToast } from "@/components/toast-provider";
 import Link from "@/components/routing/app-link";
@@ -19,6 +10,8 @@ import { fetchRuntimeFlags, updateRuntimeFlag } from "@/lib/api/domains/runtime-
 import type { RuntimeFlagState } from "@/lib/types/runtime-flags";
 import type { RestartCapability } from "@/lib/types/system";
 import { RestartProgressDialog } from "./restart-progress-dialog";
+import { SettingsConfirmDialog } from "@/components/settings/settings-dialog";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import {
   FeatureTogglesEmptyState,
   RestartRequiredAlert,
@@ -314,32 +307,35 @@ export function InstallationControlsSettings({ initialFlags, restartCapability }
       {flags.length === 0 && (
         <FeatureTogglesEmptyState isLoading={isLoading} onRetry={() => void reload()} />
       )}
-      <AlertDialog
+      <SettingsConfirmDialog
         open={pendingAuth !== null}
         onOpenChange={(open) => {
           if (!open && pendingAuth) cancelAuthConfirmation();
         }}
-      >
-        <AlertDialogContent data-testid="auth-change-confirmation">
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {pendingAuth?.to
-                ? t("system:installationAuthEnableTitle")
-                : t("system:installationAuthDisableTitle")}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {pendingAuth?.to
-                ? t("system:installationAuthEnableDescription")
-                : t("system:installationAuthDisableDescription")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={cancelAuthConfirmation}>
-              {t("common:cancel")}
-            </AlertDialogCancel>
+        title={
+          pendingAuth?.to
+            ? t("system:installationAuthEnableTitle")
+            : t("system:installationAuthDisableTitle")
+        }
+        description={
+          pendingAuth?.to
+            ? t("system:installationAuthEnableDescription")
+            : t("system:installationAuthDisableDescription")
+        }
+        contentTestId="auth-change-confirmation"
+        footer={
+          <>
             <Button
               type="button"
-              className="cursor-pointer"
+              variant="outline"
+              className={settingsActionClassName("cursor-pointer")}
+              onClick={cancelAuthConfirmation}
+            >
+              {t("common:cancel")}
+            </Button>
+            <Button
+              type="button"
+              className={settingsActionClassName("cursor-pointer")}
               disabled={confirmingAuth || restart.isRestarting}
               onClick={() => void confirmAuthChange()}
             >
@@ -347,9 +343,9 @@ export function InstallationControlsSettings({ initialFlags, restartCapability }
                 ? t("system:installationAuthEnableAction")
                 : t("system:installationAuthDisableAction")}
             </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+          </>
+        }
+      />
       <RestartProgressDialog
         phase={restart.phase}
         errorMessage={restart.errorMessage}

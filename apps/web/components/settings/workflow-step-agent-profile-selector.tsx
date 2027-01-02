@@ -10,7 +10,7 @@ import {
   type RefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { IconAlertTriangle, IconChevronDown } from "@tabler/icons-react";
+import { IconAlertTriangle, IconSelector } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import type { WorkflowSessionTarget, WorkflowStep } from "@/lib/types/http";
@@ -20,6 +20,9 @@ import {
 } from "@/lib/types/http";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useHealthyAgentProfiles } from "@/hooks/domains/settings/use-healthy-agent-profiles";
+import { AgentProfileTriggerLabel } from "@/components/settings/agent-profile-picker";
+import { settingsSelectTriggerClassName } from "@/components/settings/settings-control";
+import { cn } from "@/lib/utils";
 import {
   HelpTip,
   hasOnEnterAction,
@@ -130,7 +133,8 @@ function SessionTargetRepair({
 }
 
 type SelectorTriggerProps = {
-  selectionLabel: string;
+  selectionLabel: ReactNode;
+  profileSelected: boolean;
   open: boolean;
   disabled: boolean;
   dirty: boolean;
@@ -139,7 +143,7 @@ type SelectorTriggerProps = {
 
 const SelectorTrigger = forwardRef<HTMLButtonElement, SelectorTriggerProps>(
   function SelectorTrigger(
-    { selectionLabel, open, disabled, dirty, onOpen, onClick, ...triggerProps },
+    { selectionLabel, profileSelected, open, disabled, dirty, onOpen, onClick, ...triggerProps },
     ref,
   ) {
     const { t } = useTranslation();
@@ -159,14 +163,22 @@ const SelectorTrigger = forwardRef<HTMLButtonElement, SelectorTriggerProps>(
           onOpen?.();
         }}
         {...triggerProps}
-        className={workflowPhraseControlClassName(
-          false,
-          "min-w-0 cursor-pointer justify-between gap-1.5 text-left font-medium max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 sm:min-h-7 sm:w-auto sm:py-1",
+        className={cn(
+          profileSelected
+            ? settingsSelectTriggerClassName
+            : workflowPhraseControlClassName(
+                false,
+                "max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 sm:min-h-7 sm:w-auto sm:py-1",
+              ),
+          "min-w-0 cursor-pointer justify-between gap-1.5 text-left font-medium",
+          profileSelected && "max-w-full",
         )}
       >
-        <span className="min-w-0 whitespace-normal">{selectionLabel}</span>
+        <span className={cn("min-w-0", profileSelected ? "flex-1" : "whitespace-normal")}>
+          {selectionLabel}
+        </span>
         <span className="flex shrink-0 items-center" aria-hidden="true">
-          <IconChevronDown className="size-3.5" />
+          <IconSelector className="size-3.5" />
         </span>
       </Button>
     );
@@ -274,9 +286,21 @@ function SelectorChoicePopup({
   handleOpenChange,
   triggerRef,
 }: SelectorChoicePopupProps) {
+  const selectedProfile = profiles.find((profile) => profile.id === step.agent_profile_id);
   const trigger = (
     <SelectorTrigger
-      selectionLabel={selectionLabel}
+      selectionLabel={
+        selectedProfile ? (
+          <AgentProfileTriggerLabel
+            profile={selectedProfile}
+            label={selectedProfile.label || selectedProfile.id}
+            iconTestId="step-agent-profile-trigger-icon"
+          />
+        ) : (
+          selectionLabel
+        )
+      }
+      profileSelected={Boolean(selectedProfile)}
       open={open}
       disabled={false}
       dirty={dirty}

@@ -1,7 +1,15 @@
-import type { ComponentProps, ReactNode } from "react";
+import {
+  cloneElement,
+  isValidElement,
+  useId,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { Label } from "@kandev/ui/label";
 
 import { cn } from "@/lib/utils";
+import { SettingsFieldError } from "./settings-error";
 
 /**
  * The settings role scale. Keep domain-specific code, status, and badge styles
@@ -10,9 +18,10 @@ import { cn } from "@/lib/utils";
 export const SETTINGS_TYPOGRAPHY = {
   pageTitle: "text-2xl font-bold leading-tight",
   pageDescription: "mt-1 text-sm text-muted-foreground",
-  sectionTitle: "flex items-center gap-2 text-lg font-semibold leading-tight",
+  sectionTitle: "text-sm font-semibold leading-5",
   sectionDescription: "mt-1 text-sm text-muted-foreground",
-  cardTitle: "text-base font-semibold leading-5",
+  cardTitle: "text-sm font-semibold leading-5",
+  rowLabel: "text-sm font-medium text-foreground",
   cardDescription: "text-sm/relaxed text-muted-foreground",
   fieldLabel: "text-xs/relaxed font-medium text-foreground",
   fieldDescription: "text-xs/relaxed text-muted-foreground",
@@ -30,10 +39,6 @@ export function SettingsFieldLabel({ className, ...props }: ComponentProps<typeo
 
 export function SettingsFieldDescription({ className, ...props }: SettingsFieldDescriptionProps) {
   return <p className={cn(SETTINGS_TYPOGRAPHY.fieldDescription, className)} {...props} />;
-}
-
-export function SettingsErrorText({ className, ...props }: ComponentProps<"p">) {
-  return <p role="alert" className={cn(SETTINGS_TYPOGRAPHY.error, className)} {...props} />;
 }
 
 export type SettingsFieldProps = {
@@ -54,12 +59,28 @@ export function SettingsField({
   className,
   children,
 }: SettingsFieldProps) {
+  const errorId = useId();
+  const describedControl =
+    error && isValidElement(children)
+      ? cloneElement(
+          children as ReactElement<{ "aria-describedby"?: string; "aria-invalid"?: boolean }>,
+          {
+            "aria-invalid": true,
+            "aria-describedby": [
+              (children as ReactElement<{ "aria-describedby"?: string }>).props["aria-describedby"],
+              errorId,
+            ]
+              .filter(Boolean)
+              .join(" "),
+          },
+        )
+      : children;
   return (
     <div className={cn("space-y-2", className)}>
       <SettingsFieldLabel {...labelProps}>{label}</SettingsFieldLabel>
-      {children}
+      {describedControl}
       {helper && <SettingsFieldDescription>{helper}</SettingsFieldDescription>}
-      {error && <SettingsErrorText>{error}</SettingsErrorText>}
+      {error && <SettingsFieldError id={errorId}>{error}</SettingsFieldError>}
     </div>
   );
 }

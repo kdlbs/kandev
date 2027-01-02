@@ -50,6 +50,7 @@ var (
 	ErrAgentAlreadyExists                   = errors.New("agent already exists")
 	ErrAgentProfileNotFound                 = errors.New("agent profile not found")
 	ErrAgentMcpUnsupported                  = errors.New("mcp not supported by agent")
+	ErrInvalidCLIFlags                      = errors.New("invalid CLI flags")
 	ErrModelRequired                        = errors.New("model is required for agent profiles")
 	ErrProfileOrderStale                    = errors.New("profile order is stale")
 	ErrProfileOrderUnsupported              = errors.New("profile order unsupported")
@@ -72,6 +73,7 @@ var (
 	ErrDynamicProfileCandidate              = errors.New("invalid dynamic profile candidate")
 	ErrDynamicProfileVersionConflict        = store.ErrDynamicProfileVersionConflict
 	ErrDynamicProfileDuplicationUnsupported = errors.New("dynamic profile duplication is not supported")
+	ErrDuplicateProfileChangesDynamic       = errors.New("changes.dynamic is not supported on profile duplication")
 )
 
 type Controller struct {

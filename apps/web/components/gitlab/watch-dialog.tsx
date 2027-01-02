@@ -1,20 +1,13 @@
 "use client";
 
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Alert, AlertDescription } from "@kandev/ui/alert";
-import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { WatchDialogActions } from "@/components/settings/watch-dialog-actions";
+import { SettingsFieldError, SettingsOperationError } from "@/components/settings/settings-error";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
+import { AgentProfilePickerField } from "@/components/settings/agent-profile-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
-import { IconAlertTriangle } from "@tabler/icons-react";
 import { useAppStore } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { WatcherRepositoryFields } from "@/components/watcher-repository-fields";
@@ -55,6 +48,7 @@ export type GitLabWatchDialogProps = {
   workspaceId: string;
   onCreate: (request: CreateRequest) => Promise<unknown>;
   onUpdate: (id: string, request: UpdateRequest) => Promise<unknown>;
+  onStaleError?: (error: unknown) => void;
 };
 
 type SelectItemShape = { id: string; label: string };
@@ -67,8 +61,10 @@ function SelectField(props: {
   placeholder: string;
   items: SelectItemShape[];
   disabled?: boolean;
+  error?: string;
 }) {
   const id = useId();
+  const errorId = `${id}-error`;
   return (
     <div className="min-w-0 space-y-1.5">
       <Label htmlFor={id}>{props.label}</Label>
@@ -78,7 +74,12 @@ function SelectField(props: {
         onValueChange={props.onChange}
         disabled={props.disabled}
       >
-        <SelectTrigger id={id} className="w-full cursor-pointer">
+        <SelectTrigger
+          id={id}
+          className="w-full cursor-pointer"
+          aria-invalid={Boolean(props.error)}
+          aria-describedby={props.error ? errorId : undefined}
+        >
           <SelectValue placeholder={props.placeholder} />
         </SelectTrigger>
         <SelectContent>
@@ -89,6 +90,7 @@ function SelectField(props: {
           ))}
         </SelectContent>
       </Select>
+      {props.error && <SettingsFieldError id={errorId}>{props.error}</SettingsFieldError>}
     </div>
   );
 }
@@ -103,11 +105,6 @@ function useDialogData(workspaceId: string, workflowId: string) {
   const workflows = useAppStore((state) => state.workflows.items).filter((item) => !item.hidden);
   const agentProfiles = useAppStore((state) => state.agentProfiles.items);
   const dynamicRoutingEnabled = useFeature("dynamicAgentRouting");
-  const selectableAgentProfiles = useMemo(
-    () =>
-      agentProfiles.filter((profile) => isSelectableAgentProfile(profile, dynamicRoutingEnabled)),
-    [agentProfiles, dynamicRoutingEnabled],
-  );
   const executors = useAppStore((state) => state.executors.items);
   const executorProfiles = useMemo(
     () =>
@@ -119,14 +116,15 @@ function useDialogData(workspaceId: string, workflowId: string) {
   const { steps, loading } = useWorkflowSteps(workflowId);
   return {
     workflows,
-    agentProfiles: selectableAgentProfiles,
+    agentProfiles,
+    dynamicRoutingEnabled,
     executorProfiles,
     steps,
     stepsLoading: loading,
   };
 }
 
-function FilterFields({ kind, form, setForm }: FormFieldsProps) {
+function FilterFields({ kind, form, setForm }: Omit<FormFieldsProps, "errors">) {
   const { t } = useTranslation();
   return (
     <div className="space-y-4">
@@ -213,13 +211,22 @@ function FilterFields({ kind, form, setForm }: FormFieldsProps) {
   );
 }
 
+type WatchErrors = {
+  workflow?: string;
+  workflowStep?: string;
+  prompt?: string;
+  pollInterval?: string;
+  maxInflight?: string;
+};
+
 type FormFieldsProps = {
   kind: GitLabWatchKind;
   form: GitLabWatchForm;
   setForm: React.Dispatch<React.SetStateAction<GitLabWatchForm>>;
+  errors: WatchErrors;
 };
 
-function AutomationFields({ kind, form, setForm }: FormFieldsProps) {
+function AutomationFields({ kind, form, setForm, errors }: FormFieldsProps) {
   const { t } = useTranslation();
   const stepDefaultLabel = t("common:useStepDefaultOption");
   const data = useDialogData(form.workspaceId, form.workflowId);
@@ -240,6 +247,7 @@ function AutomationFields({ kind, form, setForm }: FormFieldsProps) {
           }
           placeholder={t("gitlab:selectWorkflow")}
           items={data.workflows.map((item) => ({ id: item.id, label: item.name }))}
+          error={errors.workflow}
         />
         <SelectField
           label={t("gitlab:workflowStep")}
@@ -249,6 +257,7 @@ function AutomationFields({ kind, form, setForm }: FormFieldsProps) {
           placeholder={stepPlaceholder(form.workflowId, data.stepsLoading, data.steps.length)}
           items={data.steps.map((item) => ({ id: item.id, label: item.name }))}
           disabled={!form.workflowId || data.stepsLoading || data.steps.length === 0}
+          error={errors.workflowStep}
         />
       </div>
       <WatcherRepositoryFields
@@ -261,18 +270,18 @@ function AutomationFields({ kind, form, setForm }: FormFieldsProps) {
         onBaseBranchChange={(baseBranch) => setForm((current) => ({ ...current, baseBranch }))}
       />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <SelectField
+        <AgentProfilePickerField
           label={t("gitlab:agentProfile")}
           description={t("gitlab:optionalOtherwiseUsesTheWorkflowStep")}
+          profiles={data.agentProfiles}
           value={form.agentProfileId || STEP_DEFAULT}
-          onChange={(value) =>
+          onValueChange={(value) =>
             setForm((current) => ({ ...current, agentProfileId: resolveProfileId(value) }))
           }
+          profileFilter={(profile) => isSelectableAgentProfile(profile, data.dynamicRoutingEnabled)}
+          fallback={{ value: STEP_DEFAULT, label: stepDefaultLabel }}
           placeholder={stepDefaultLabel}
-          items={[
-            { id: STEP_DEFAULT, label: stepDefaultLabel },
-            ...data.agentProfiles.map((item) => ({ id: item.id, label: item.label })),
-          ]}
+          testId="gitlab-watch-agent-profile"
         />
         <SelectField
           label={t("gitlab:executorProfile")}
@@ -304,12 +313,13 @@ function AutomationFields({ kind, form, setForm }: FormFieldsProps) {
             </p>
           }
         />
+        {errors.prompt && <SettingsFieldError>{errors.prompt}</SettingsFieldError>}
       </div>
     </div>
   );
 }
 
-function ScheduleFields({ kind, form, setForm }: FormFieldsProps) {
+function ScheduleFields({ kind, form, setForm, errors }: FormFieldsProps) {
   const { t } = useTranslation();
   return (
     <div className="space-y-4">
@@ -324,10 +334,12 @@ function ScheduleFields({ kind, form, setForm }: FormFieldsProps) {
             min={60}
             max={3600}
             value={form.pollIntervalSeconds}
+            aria-invalid={Boolean(errors.pollInterval)}
             onChange={(event) =>
               setForm((current) => ({ ...current, pollIntervalSeconds: event.target.value }))
             }
           />
+          {errors.pollInterval && <SettingsFieldError>{errors.pollInterval}</SettingsFieldError>}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor={`${kind}-watch-inflight`}>{t("gitlab:maximumInFlightTasks")}</Label>
@@ -339,11 +351,13 @@ function ScheduleFields({ kind, form, setForm }: FormFieldsProps) {
             type="number"
             min={1}
             value={form.maxInflightTasks}
+            aria-invalid={Boolean(errors.maxInflight)}
             onChange={(event) =>
               setForm((current) => ({ ...current, maxInflightTasks: event.target.value }))
             }
             placeholder={t("gitlab:noLimit")}
           />
+          {errors.maxInflight && <SettingsFieldError>{errors.maxInflight}</SettingsFieldError>}
         </div>
       </div>
       <SelectField
@@ -375,7 +389,7 @@ function dialogTitle(t: TFunction, kind: GitLabWatchKind, editing: boolean): str
 }
 
 function useWatchSave(props: GitLabWatchDialogProps, payload: CreateRequest | null) {
-  const { watch, onCreate, onUpdate, onOpenChange } = props;
+  const { watch, onCreate, onUpdate, onOpenChange, onStaleError } = props;
   const { t } = useTranslation();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -408,12 +422,14 @@ function useWatchSave(props: GitLabWatchDialogProps, payload: CreateRequest | nu
     } catch (cause) {
       if (live.current) {
         setError(cause instanceof Error ? cause.message : t("gitlab:gitlabWatchCouldNotBeSaved"));
+      } else {
+        onStaleError?.(cause);
       }
     } finally {
       if (live.current) setSaving(false);
     }
-  }, [changeOpen, onCreate, onUpdate, payload, t, watch]);
-  return { saving, error, save, changeOpen };
+  }, [changeOpen, onCreate, onStaleError, onUpdate, payload, t, watch]);
+  return { saving, error, setError, save, changeOpen };
 }
 
 export function GitLabWatchDialog(props: GitLabWatchDialogProps) {
@@ -426,6 +442,44 @@ export function GitLabWatchDialog(props: GitLabWatchDialogProps) {
   );
 }
 
+function gitlabWatchErrors(
+  form: GitLabWatchForm,
+  attempted: boolean,
+  pollIntervalInvalid: boolean,
+  inflightInvalid: boolean,
+  t: (key: string) => string,
+): WatchErrors {
+  return {
+    workflow: attempted && !form.workflowId ? t("common:watchSelectWorkflow") : undefined,
+    workflowStep:
+      attempted && !form.workflowStepId ? t("common:watchSelectWorkflowStep") : undefined,
+    prompt: attempted && !form.prompt.trim() ? t("common:watchEnterPrompt") : undefined,
+    pollInterval:
+      attempted && pollIntervalInvalid ? t("gitlab:watchPollIntervalInvalid") : undefined,
+    maxInflight: attempted && inflightInvalid ? t("gitlab:watchMaxInflightInvalid") : undefined,
+  };
+}
+
+function gitlabPollIntervalInvalid(form: GitLabWatchForm) {
+  const pollInterval = Number(form.pollIntervalSeconds);
+  return !Number.isInteger(pollInterval) || pollInterval < 60 || pollInterval > 3600;
+}
+
+function gitlabWatchInvalid(
+  form: GitLabWatchForm,
+  pollIntervalInvalid: boolean,
+  inflightInvalid: boolean,
+) {
+  return (
+    !form.workspaceId ||
+    !form.workflowId ||
+    !form.workflowStepId ||
+    !form.prompt.trim() ||
+    pollIntervalInvalid ||
+    inflightInvalid
+  );
+}
+
 function WatchDialogOpening(props: GitLabWatchDialogProps) {
   const { kind, watch, workspaceId } = props;
   const { t } = useTranslation();
@@ -433,49 +487,54 @@ function WatchDialogOpening(props: GitLabWatchDialogProps) {
     watch ? watchFormFromWatch(kind, watch) : makeWatchForm(kind, workspaceId),
   );
   const payload = buildWatchPayload(kind as "review", form, Boolean(watch)) as CreateRequest | null;
-  const { saving, error, save, changeOpen } = useWatchSave(props, payload);
-  let saveLabel = t("gitlab:createWatch");
-  if (watch) saveLabel = t("gitlab:updateWatch");
-  if (saving) saveLabel = t("gitlab:saving");
+  const { saving, error, setError, save, changeOpen } = useWatchSave(props, payload);
+  const [attempted, setAttempted] = useState(false);
+  const updateForm = useCallback<React.Dispatch<React.SetStateAction<GitLabWatchForm>>>(
+    (action) => {
+      setError("");
+      setForm(action);
+    },
+    [setError],
+  );
+  const inflight = Number(form.maxInflightTasks);
+  const pollIntervalInvalid = gitlabPollIntervalInvalid(form);
+  const inflightInvalid =
+    form.maxInflightTasks.trim() !== "" && (!Number.isInteger(inflight) || inflight < 1);
+  const errors = gitlabWatchErrors(form, attempted, pollIntervalInvalid, inflightInvalid, t);
+  const submit = () => {
+    setAttempted(true);
+    setError("");
+    if (gitlabWatchInvalid(form, pollIntervalInvalid, inflightInvalid)) return;
+    void save();
+  };
   return (
-    <Dialog open onOpenChange={changeOpen}>
-      <DialogContent className="max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-none overflow-y-auto sm:max-h-[90vh] sm:w-[min(900px,calc(100vw-2rem))]">
-        <DialogHeader>
-          {/* Four whole sentences rather than "Edit"/"Create" + a `kind` noun:
-              `kind` is the wire discriminant and must never be translated, and
-              splicing a translated noun into a translated stem fixes English
-              word order. */}
-          <DialogTitle>{dialogTitle(t, kind, Boolean(watch))}</DialogTitle>
-          <DialogDescription>
-            {kind === "review"
-              ? t("gitlab:reviewWatchDialogDescription")
-              : t("gitlab:issueWatchDialogDescription")}
-          </DialogDescription>
-        </DialogHeader>
-        {error && (
-          <Alert variant="destructive">
-            <IconAlertTriangle className="h-4 w-4" />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-        <div className="space-y-6">
-          <FilterFields kind={kind} form={form} setForm={setForm} />
-          <AutomationFields kind={kind} form={form} setForm={setForm} />
-          <ScheduleFields kind={kind} form={form} setForm={setForm} />
-        </div>
-        <DialogFooter className="gap-2 sm:gap-0">
-          <Button variant="outline" onClick={() => changeOpen(false)} className="cursor-pointer">
-            {t("common:cancel")}
-          </Button>
-          <Button
-            onClick={() => void save()}
-            disabled={!payload || saving}
-            className="cursor-pointer"
-          >
-            {saveLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open
+      onOpenChange={changeOpen}
+      size="wide"
+      title={dialogTitle(t, kind, Boolean(watch))}
+      description={
+        kind === "review"
+          ? t("gitlab:reviewWatchDialogDescription")
+          : t("gitlab:issueWatchDialogDescription")
+      }
+      contentTestId="gitlab-watch-dialog"
+      error={error ? <SettingsOperationError title={error} /> : undefined}
+      footer={
+        <WatchDialogActions
+          onCancel={() => changeOpen(false)}
+          onSubmit={submit}
+          saving={saving}
+          submitLabel={watch ? t("gitlab:updateWatch") : t("gitlab:createWatch")}
+          savingLabel={t("gitlab:saving")}
+        />
+      }
+    >
+      <div className="space-y-6">
+        <FilterFields kind={kind} form={form} setForm={updateForm} />
+        <AutomationFields kind={kind} form={form} setForm={updateForm} errors={errors} />
+        <ScheduleFields kind={kind} form={form} setForm={updateForm} errors={errors} />
+      </div>
+    </SettingsDialog>
   );
 }

@@ -17,6 +17,7 @@ vi.mock("@kandev/ui/dialog", () => {
     DialogTitle: Content,
     DialogDescription: Content,
     DialogFooter: Content,
+    DialogClose: ({ children }: { children: ReactNode }) => <>{children}</>,
   };
 });
 

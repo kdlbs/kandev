@@ -31,6 +31,11 @@ export function testExecutorPolicySettings(phone = false) {
         .getByTestId("settings-floating-save")
         .getByRole("button", { name: "Save changes" });
       await expect(page.getByTestId("executor-policy-ssh")).toBeDisabled();
+      await expect(page.getByTestId("executor-policy-ssh")).toHaveAttribute(
+        "aria-checked",
+        "false",
+      );
+      await expect(worktree).toHaveAttribute("aria-checked", "true");
       await worktree.click();
       const response = page.waitForResponse(
         (res) =>
@@ -41,10 +46,10 @@ export function testExecutorPolicySettings(phone = false) {
       await expect((await response).ok()).toBe(true);
       await expect(save).toBeHidden();
       await page.reload();
-      await expect(worktree).toHaveAttribute("aria-checked", "true");
+      await expect(worktree).toHaveAttribute("aria-checked", "false");
       await expect(page.getByTestId("executor-policy-local")).toHaveAttribute(
         "aria-checked",
-        "false",
+        "true",
       );
       await worktree.click();
       const reversal = page.waitForResponse(
@@ -56,7 +61,7 @@ export function testExecutorPolicySettings(phone = false) {
       await expect((await reversal).ok()).toBe(true);
       await expect(save).toBeHidden();
       await page.reload();
-      await expect(worktree).toHaveAttribute("aria-checked", "false");
+      await expect(worktree).toHaveAttribute("aria-checked", "true");
       const shellPath = `${backend.baseUrl}/api/v1/host-shell/start`;
       const shell = await context.request.post(shellPath, { data: {} });
       expect(shell.ok()).toBe(true);
@@ -69,6 +74,7 @@ export function testExecutorPolicySettings(phone = false) {
       );
       await page.getByTestId("executor-policy-local").click();
       await expect(worktree).toBeDisabled();
+      await expect(worktree).toHaveAttribute("aria-checked", "false");
       await save.click();
       expect((await (await activation).json()).status).toBe("active");
       const stopped = await context.request.get(
@@ -80,7 +86,7 @@ export function testExecutorPolicySettings(phone = false) {
       await page.reload();
       await expect(page.getByTestId("executor-policy-local")).toHaveAttribute(
         "aria-checked",
-        "true",
+        "false",
       );
       await expect(worktree).toBeDisabled();
       const denied = await context.request.post(shellPath, { data: {} });
@@ -122,19 +128,23 @@ export function testExecutorPolicySettings(phone = false) {
       await expect(page.getByTestId("executor-policy-ssh")).toBeDisabled();
       await expect(page.getByText("Disabled by deployment")).toBeVisible();
       const providerSwitch = page.getByTestId(`executor-policy-${provider.id}`);
-      await expect(providerSwitch).toHaveAccessibleName(`Disable ${provider.name}`);
+      await expect(providerSwitch).toHaveAccessibleName(`Allow ${provider.name}`);
       const row = page.locator("[data-settings-row]").filter({ has: providerSwitch });
       const content = page.getByTestId("executor-policy-page");
       const rowBox = await row.boundingBox();
       const contentBox = await content.boundingBox();
-      expect(Math.abs(rowBox!.width - contentBox!.width)).toBeLessThanOrEqual(2);
+      const card = row.locator('xpath=ancestor::*[@data-settings-group-card="true"]');
+      const cardBox = await card.boundingBox();
+      expect(rowBox!.x).toBeGreaterThanOrEqual(contentBox!.x);
+      expect(rowBox!.x + rowBox!.width).toBeLessThanOrEqual(contentBox!.x + contentBox!.width + 1);
+      expect(rowBox!.x).toBeGreaterThanOrEqual(cardBox!.x + 15);
+      expect(rowBox!.x + rowBox!.width).toBeLessThanOrEqual(cardBox!.x + cardBox!.width - 15);
       const switchBox = await providerSwitch.boundingBox();
-      expect(rowBox!.x + rowBox!.width - switchBox!.x - switchBox!.width).toBeGreaterThanOrEqual(
-        12,
-      );
+      expect(switchBox!.x).toBeGreaterThanOrEqual(rowBox!.x);
+      expect(switchBox!.x + switchBox!.width).toBeLessThanOrEqual(rowBox!.x + rowBox!.width + 1);
       await expect(page.getByTestId("executor-policy-plugin_remote")).toHaveAttribute(
         "aria-checked",
-        "false",
+        "true",
       );
       const allProviders = page.getByTestId("executor-policy-plugin_remote");
       await allProviders.click();
@@ -164,11 +174,11 @@ export function testExecutorPolicySettings(phone = false) {
         expect((await saved).ok()).toBe(true);
         await expect(save).toBeHidden();
         await page.reload();
-        await expect(worktree).toHaveAttribute("aria-checked", String(checked));
-        await expect(providerSwitch).toHaveAttribute("aria-checked", String(checked));
+        await expect(worktree).toHaveAttribute("aria-checked", String(!checked));
+        await expect(providerSwitch).toHaveAttribute("aria-checked", String(!checked));
         await expect(page.getByTestId("executor-policy-plugin_remote")).toHaveAttribute(
           "aria-checked",
-          "false",
+          "true",
         );
         await expect(page.getByTestId("executor-policy-ssh")).toBeDisabled();
       }

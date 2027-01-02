@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { IconChevronRight } from "@tabler/icons-react";
 import { listAutomations } from "@/lib/api/domains/automation-api";
 import { listWorkflows } from "@/lib/api/domains/kanban-api";
 import { listRepositories } from "@/lib/api/domains/workspace-api";
@@ -14,14 +12,12 @@ import { getJiraConfig } from "@/lib/api/domains/jira-api";
 import { getLinearConfig } from "@/lib/api/domains/linear-api";
 import { listSentryInstances } from "@/lib/api/domains/sentry-api";
 import { useFeature } from "@/hooks/domains/features/use-feature";
-import Link from "@/components/routing/app-link";
+import type { TFunction } from "i18next";
 import {
   getWorkspaceSettingsTabs,
-  workspaceSettingsHref,
-  type WorkspaceSettingsTab,
   workspaceSettingsTabSpec,
+  type WorkspaceSettingsTab,
 } from "@/lib/settings/workspace-settings-tabs";
-import { cn } from "@kandev/ui/lib/utils";
 
 export type SectionCounts = {
   repositories?: number;
@@ -130,66 +126,23 @@ function workspaceSectionStats(
 }
 
 /**
- * A workspace's sections as count tiles: big count, chevron, label. Rendered
- * above the row's whole-card overlay link (z-10), so both stay clickable
- * without nesting anchors. Zero counts dim; unknown counts show an em dash.
+ * One-line summary of a workspace's non-empty resources. Loading and failed
+ * probes stay undefined and are omitted rather than shown as zeroes.
  */
-export function WorkspaceSectionStats({
-  workspaceId,
-  counts,
-  className,
-}: {
-  workspaceId: string;
-  counts: SectionCounts;
-  className?: string;
-}) {
-  const { t } = useTranslation();
-  const canvasesEnabled = useFeature("canvases");
-  const coordinatorEnabled = useFeature("coordinator");
-  const stats = workspaceSectionStats(canvasesEnabled, coordinatorEnabled);
-
-  return (
-    <div
-      className={cn(
-        // Desktop columns cap at 175px per tile instead of stretching full width.
-        "grid flex-1 grid-cols-3 gap-2 lg:grid-cols-[repeat(5,minmax(0,175px))] 2xl:grid-cols-[repeat(6,minmax(0,150px))]",
-        className,
-      )}
-      data-testid="workspace-section-stats"
-    >
-      {stats.map(({ key, tab }) => {
-        const count = counts[key];
-        const { labelKey, icon: Icon } = workspaceSettingsTabSpec(tab);
-        return (
-          <Link
-            key={key}
-            href={workspaceSettingsHref(workspaceId, tab)}
-            className={cn(
-              "relative z-10 flex flex-col gap-1 rounded-lg border border-border/70 bg-background/50 p-2.5 transition-colors hover:border-foreground/30 hover:bg-muted/50",
-              tab === "canvases" && "hidden 2xl:flex",
-            )}
-          >
-            <div className="flex items-start justify-between gap-1">
-              <span
-                className={cn(
-                  "text-lg font-bold leading-none tabular-nums",
-                  (count === 0 || count === undefined) && "text-muted-foreground/50",
-                )}
-              >
-                {count ?? "-"}
-              </span>
-              <IconChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50" />
-            </div>
-            {/* gap-1, not gap-1.5: at the width these tiles sit at on a laptop
-                the longest label ("Automations") overflowed its box by a single
-                pixel once the mark took its place beside it. */}
-            <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-              <Icon className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{t(labelKey)}</span>
-            </span>
-          </Link>
-        );
-      })}
-    </div>
-  );
+export function workspaceResourceSummary(
+  t: TFunction,
+  counts: SectionCounts,
+  canvasesEnabled: boolean,
+  coordinatorEnabled: boolean,
+): string {
+  return workspaceSectionStats(canvasesEnabled, coordinatorEnabled)
+    .map(({ key, tab }) => ({ count: counts[key], tab }))
+    .filter(({ count }) => typeof count === "number" && count > 0)
+    .map(({ count, tab }) =>
+      t("workspaces:resourceSummary", {
+        label: t(workspaceSettingsTabSpec(tab).labelKey),
+        value: count,
+      }),
+    )
+    .join(" \u00b7 ");
 }

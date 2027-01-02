@@ -84,6 +84,7 @@ export function SpritesApiKeyCard({
           onSecretIdChange={onSecretIdChange}
           secrets={secrets}
           label={t("executors:secret")}
+          triggerId="profile-sprites-api-key"
           isDirty={isDirty}
         />
         {secretId && (

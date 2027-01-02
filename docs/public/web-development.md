@@ -56,7 +56,7 @@ When a wire field changes, update the Go DTO/event, TypeScript type, HTTP client
 
 ## Add or change settings
 
-Settings pages live under `app/settings/` and `components/settings/`. Route matching is in `src/settings-routes.tsx`. Navigation is assembled under `components/app-sidebar/sections/settings/` and, for general settings, `components/settings/general-nav.ts`.
+Settings pages live under `app/settings/` and `components/settings/`. Route matching is in `src/settings-routes.tsx`. Navigation is assembled under `components/app-sidebar/sections/settings/` and `lib/settings-discovery/catalog/`.
 
 A setting normally needs:
 

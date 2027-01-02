@@ -15,7 +15,6 @@ import {
   IconHome,
 } from "@tabler/icons-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
-import { Separator } from "@kandev/ui/separator";
 import { Switch } from "@kandev/ui/switch";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { SettingsRow } from "@/components/settings/settings-group";
@@ -113,8 +112,6 @@ function StartupPageSettingsSection({
   const { t } = useTranslation();
   return (
     <>
-      <Separator />
-
       <SettingsSection
         icon={<IconHome className="h-5 w-5" />}
         title={t("settings:startupPage")}
@@ -122,8 +119,6 @@ function StartupPageSettingsSection({
       >
         <StartupPageSettingsCard value={value} isDirty={isDirty} onChange={onChange} />
       </SettingsSection>
-
-      <Separator />
     </>
   );
 }
@@ -140,8 +135,6 @@ function SettingsMenuModeSection({
   const { t } = useTranslation();
   return (
     <>
-      <Separator />
-
       <SettingsSection
         icon={<IconBinaryTree className="h-5 w-5" />}
         title={t("settings:settingsMenu")}
@@ -201,7 +194,7 @@ function AppearanceThemeSection({
 export function TaskActionsSettings() {
   const { t } = useTranslation();
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <SettingsSection
         icon={<IconArchive className="h-5 w-5" />}
         title={t("settings:taskActions")}
@@ -218,8 +211,6 @@ export function TaskActionsSettings() {
         </div>
       </SettingsSection>
 
-      <Separator />
-
       <SettingsSection
         icon={<IconArrowBackUp className="h-5 w-5" />}
         title={t("settings:transcriptNavigation")}
@@ -227,8 +218,6 @@ export function TaskActionsSettings() {
       >
         <AnchoredPromptBarSettings />
       </SettingsSection>
-
-      <Separator />
 
       <SettingsSection
         icon={<IconListCheck className="h-5 w-5" />}
@@ -279,7 +268,9 @@ function useAppearanceSaveContributor({
   useSettingsSaveContributor({
     id: "general-appearance",
     canSave: delayValid,
-    invalidReason: delayValid ? undefined : t("settings:sidebarHoverDelayError"),
+    invalidFields: delayValid
+      ? undefined
+      : [{ elementId: "sidebar-hover-delay", message: t("settings:sidebarHoverDelayError") }],
     order: 10,
     revision,
     isDirty: revision !== appearanceRevision(saved),
@@ -495,12 +486,11 @@ export function AppearanceSettings() {
   const updateDraft = useAppearanceDraftUpdater(setDraft, editedDuringSaveRef);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <SettingsPageHeader
         title={t("settings:appearance")}
         description={t("settings:customizeHowTheApplicationLooks")}
       />
-      <Separator />
       <AppearanceSettingsSections
         draft={draft}
         saved={saved}
@@ -523,7 +513,11 @@ export function KeyboardShortcutsSettings() {
   const { saved, draft, updateDraft } = useChatInputSettingsDraft();
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      <SettingsPageHeader
+        title={t("settings:keyboardShortcuts")}
+        description={t("settings:customizeKeyboardShortcutsForTheCommand")}
+      />
       <SettingsSection
         icon={<IconKeyboard className="h-5 w-5" />}
         title={t("settings:chatInput")}
@@ -551,12 +545,11 @@ export function KeyboardShortcutsSettings() {
         />
       </SettingsSection>
 
-      <Separator />
-
       <SettingsSection
         icon={<IconCommand className="h-5 w-5" />}
         title={t("settings:keyboardShortcuts")}
-        description={t("settings:customizeKeyboardShortcutsForTheCommand")}
+        showHeader={false}
+        discoveryTargetId={GENERAL_SETTINGS_TARGETS.keyboardShortcuts}
       >
         <KeyboardShortcutsCard
           overrides={shortcuts.draft}

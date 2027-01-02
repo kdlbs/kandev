@@ -1,6 +1,11 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { cn } from "@/lib/utils";
+import {
+  useDisclosureDirty,
+  useDisclosureSummary,
+} from "@/components/settings/settings-disclosure-row";
+import { useId, useMemo, useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
@@ -237,7 +242,10 @@ function CuratedFlagsSection({
   const labelCls = compact ? "text-xs" : undefined;
   const switchSize = compact ? ("sm" as const) : ("default" as const);
   return (
-    <div className="space-y-2" data-testid="cli-flags-curated">
+    <div
+      className={compact ? "space-y-2" : "divide-y divide-border/70"}
+      data-testid="cli-flags-curated"
+    >
       {curated.map((setting) => {
         const enabled = curatedFlagEnabled(flags, setting.flag, setting.default);
         const isLongContext = setting.key === "long_context";
@@ -254,7 +262,10 @@ function CuratedFlagsSection({
         return (
           <div
             key={setting.key}
-            className="flex items-center justify-between gap-3 rounded-md border p-3"
+            className={cn(
+              "flex items-center justify-between gap-3",
+              compact ? "rounded-md border p-3" : "py-3",
+            )}
             data-testid={`cli-flag-curated-${setting.key}`}
           >
             <div className="flex-1 min-w-0 space-y-0.5">
@@ -464,20 +475,28 @@ export function CustomCLIFlagsCard({
     () => extractCuratedSettings(permissionSettings).map((s) => s.flag),
     [permissionSettings],
   );
+  const isCustom = useCallback(
+    (flag: CLIFlag) =>
+      !(hideFusionPreset && fusionTier(flag)) &&
+      !curatedFlagTexts.some((curatedFlag) => isCuratedFlagMatch(flag.flag, curatedFlag)),
+    [curatedFlagTexts, hideFusionPreset],
+  );
   const customFlags = useMemo(
-    () =>
-      flags
-        .map((f, i) => ({ flag: f, index: i }))
-        .filter(
-          (e) =>
-            !(hideFusionPreset && fusionTier(e.flag)) &&
-            !curatedFlagTexts.some((curatedFlag) => isCuratedFlagMatch(e.flag.flag, curatedFlag)),
-        ),
-    [flags, curatedFlagTexts, hideFusionPreset],
+    () => flags.map((f, i) => ({ flag: f, index: i })).filter((e) => isCustom(e.flag)),
+    [flags, isCustom],
   );
   const enabledCount = customFlags.filter((e) => e.flag.enabled).length;
+  useDisclosureSummary(
+    customFlags.length > 0
+      ? t("agents:cliFlagsEnabledCount", { count: customFlags.length, enabled: enabledCount })
+      : t("agents:launchNone"),
+  );
+  // Curated flags are edited and marked in Permissions, not here.
   const isDirty =
-    baselineFlags !== undefined && JSON.stringify(flags) !== JSON.stringify(baselineFlags);
+    baselineFlags !== undefined &&
+    JSON.stringify(customFlags.map((e) => e.flag)) !==
+      JSON.stringify(baselineFlags.filter(isCustom));
+  useDisclosureDirty(isDirty);
 
   const onUpdateRow = (index: number, next: CLIFlag) => {
     onChange(flags.map((f, i) => (i === index ? next : f)));

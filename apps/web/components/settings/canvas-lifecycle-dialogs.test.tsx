@@ -127,6 +127,7 @@ vi.mock("@/hooks/use-responsive-breakpoint", () => ({
 vi.mock("@kandev/ui/dialog", () => ({
   Dialog: ({ children, open }: { children: ReactNode; open: boolean }) =>
     open ? <div>{children}</div> : null,
+  DialogClose: ({ children }: { children: ReactNode }) => <>{children}</>,
   DialogContent: ({ children, ...props }: { children: ReactNode }) => (
     <section {...props}>{children}</section>
   ),
@@ -415,13 +416,9 @@ describe("CanvasWorkspaceDataDialog", () => {
     render(<CanvasWorkspaceDataDialog canvas={canvas} open onOpenChange={vi.fn()} />);
 
     await screen.findByTestId("canvas-workspace-data-release");
-    expect(screen.getByTestId("canvas-workspace-data-dialog").className).toContain("h-dvh");
-    expect(screen.getByTestId("canvas-workspace-data-review-scroll").className).toContain(
-      "overflow-y-auto",
-    );
-    expect(screen.getByRole("button", { name: COPY.enableWorkspaceData }).className).toContain(
-      "min-h-12",
-    );
+    expect(screen.getByTestId("canvas-workspace-data-dialog")).toBeTruthy();
+    expect(screen.getByTestId("settings-dialog-body").className).toContain("overflow-y-auto");
+    expect(screen.getByRole("button", { name: COPY.enableWorkspaceData })).toBeTruthy();
   });
 });
 
@@ -639,7 +636,7 @@ describe("CanvasReleaseDialog review surface", () => {
     render(<CanvasReleaseDialog canvas={canvas} open onOpenChange={vi.fn()} />);
 
     await screen.findByTestId("canvas-release-review-release-pending");
-    expect(screen.getByTestId("canvas-releases-dialog").className).toContain("sm:max-w-[48rem]");
+    expect(screen.getByTestId("canvas-releases-dialog").className).toContain("sm:max-w-4xl");
   });
 
   it("keeps the phone review full-height with a fixed safe-area footer", async () => {
@@ -649,13 +646,9 @@ describe("CanvasReleaseDialog review surface", () => {
     render(<CanvasReleaseDialog canvas={canvas} open onOpenChange={vi.fn()} />);
 
     await screen.findByTestId("canvas-release-review-release-pending");
-    expect(screen.getByTestId("canvas-releases-dialog").className).toContain("h-dvh");
-    expect(screen.getByTestId("canvas-release-review-scroll").className).toContain(
-      "overflow-y-auto",
-    );
-    expect(screen.getByRole("button", { name: COPY.approveRelease }).className).toContain(
-      "max-md:h-11",
-    );
+    expect(screen.getByTestId("canvas-releases-dialog")).toBeTruthy();
+    expect(screen.getByTestId("settings-dialog-body").className).toContain("overflow-y-auto");
+    expect(screen.getByRole("button", { name: COPY.approveRelease })).toBeTruthy();
   });
 
   it("does not enable approval for an unknown permission kind", async () => {

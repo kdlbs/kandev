@@ -96,9 +96,9 @@ export async function acceptThroughSave(
   fireEvent.change(screen.getByPlaceholderText("Secret value"), {
     target: { value: syntheticValue },
   });
-  const save = await screen.findByRole("button", { name: "Save changes" });
-  await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false));
-  fireEvent.click(save);
+  fireEvent.click(
+    within(screen.getByTestId("secret-create-dialog")).getByRole("button", { name: "Add secret" }),
+  );
   await waitFor(() => expect(store.getState().secrets.items).toContainEqual(acceptedSecret));
   expect(http.requests.filter((request) => request.method === "POST")).toEqual([
     {

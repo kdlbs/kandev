@@ -1,38 +1,8 @@
-import type { RefObject } from "react";
-import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-} from "@kandev/ui/drawer";
-import { IconX } from "@tabler/icons-react";
-import { useTranslation } from "react-i18next";
+"use client";
 
-function ReviewCloseButton({ onCancel }: { onCancel: () => void }) {
-  const { t } = useTranslation();
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      className="h-7 w-7 shrink-0 max-md:h-11 max-md:w-11 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11"
-      onClick={onCancel}
-      aria-label={t("common:close")}
-      data-testid="storage-review-close-icon"
-    >
-      <IconX className="size-4" aria-hidden="true" />
-    </Button>
-  );
-}
+import type { RefObject } from "react";
+import { useTranslation } from "react-i18next";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 
 type ReviewSurfaceProps = {
   open: boolean;
@@ -43,77 +13,52 @@ type ReviewSurfaceProps = {
   children: React.ReactNode;
 };
 
-export function ReviewDrawer({
-  open,
+function ReviewTitle({
   hasOutcome,
   titleRef,
-  onOpenChange,
-  onCancel,
-  children,
-}: ReviewSurfaceProps) {
+}: Pick<ReviewSurfaceProps, "hasOutcome" | "titleRef">) {
   const { t } = useTranslation();
   return (
-    <Drawer open={open} onOpenChange={(next) => (!next ? onOpenChange(false) : undefined)}>
-      <DrawerContent
-        data-testid="storage-review-drawer"
-        className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden p-0"
-      >
-        <DrawerHeader className="flex shrink-0 flex-row items-center justify-between border-b p-4 text-left">
-          <DrawerTitle
-            ref={titleRef}
-            tabIndex={-1}
-            className="outline-none"
-            data-testid="storage-review-title"
-          >
-            {t(hasOutcome ? "system:storageReviewResultTitle" : "system:storageReviewTitle")}
-          </DrawerTitle>
-          {!hasOutcome && (
-            <DrawerDescription className="sr-only">
-              {t("system:storageReviewDescription")}
-            </DrawerDescription>
-          )}
-          <ReviewCloseButton onCancel={onCancel} />
-        </DrawerHeader>
-        {children}
-      </DrawerContent>
-    </Drawer>
+    <span
+      ref={titleRef as unknown as React.Ref<HTMLSpanElement>}
+      tabIndex={-1}
+      className="outline-none"
+      data-testid="storage-review-title"
+    >
+      {t(hasOutcome ? "system:storageReviewResultTitle" : "system:storageReviewTitle")}
+    </span>
   );
 }
 
-export function ReviewDialog({
+function ReviewSurface({
+  id,
   open,
   hasOutcome,
   titleRef,
   onOpenChange,
-  onCancel,
   children,
-}: ReviewSurfaceProps) {
+}: ReviewSurfaceProps & { id: "storage-review-drawer" | "storage-review-dialog" }) {
   const { t } = useTranslation();
   return (
-    <Dialog open={open} onOpenChange={(next) => (!next ? onOpenChange(false) : undefined)}>
-      <DialogContent
-        showCloseButton={false}
-        data-testid="storage-review-dialog"
-        className="flex max-h-[min(82vh,40rem)] w-full max-w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
-      >
-        <DialogHeader className="flex shrink-0 flex-row items-center justify-between border-b p-4 text-left">
-          <div className="min-w-0">
-            <DialogTitle
-              ref={titleRef}
-              tabIndex={-1}
-              className="outline-none"
-              data-testid="storage-review-title"
-            >
-              {t(hasOutcome ? "system:storageReviewResultTitle" : "system:storageReviewTitle")}
-            </DialogTitle>
-            {!hasOutcome && (
-              <DialogDescription>{t("system:storageReviewDescription")}</DialogDescription>
-            )}
-          </div>
-          <ReviewCloseButton onCancel={onCancel} />
-        </DialogHeader>
-        {children}
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onOpenChange(false);
+      }}
+      title={<ReviewTitle hasOutcome={hasOutcome} titleRef={titleRef} />}
+      description={hasOutcome ? undefined : t("system:storageReviewDescription")}
+      contentTestId={id}
+      bodyClassName="flex min-h-0 flex-col overflow-hidden p-0"
+    >
+      {children}
+    </SettingsDialog>
   );
+}
+
+export function ReviewDrawer(props: ReviewSurfaceProps) {
+  return <ReviewSurface {...props} id="storage-review-drawer" />;
+}
+
+export function ReviewDialog(props: ReviewSurfaceProps) {
+  return <ReviewSurface {...props} id="storage-review-dialog" />;
 }

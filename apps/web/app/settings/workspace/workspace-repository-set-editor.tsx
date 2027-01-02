@@ -2,27 +2,11 @@
 
 import { useState } from "react";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from "@kandev/ui/drawer";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { Input } from "@kandev/ui/input";
 import { Textarea } from "@kandev/ui/textarea";
 import { useTranslation } from "react-i18next";
 
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { TaskCreateDialogPopoverContainerProvider } from "@/hooks/use-task-create-dialog-popover-container";
 import type { Repository } from "@/lib/types/http";
 import { RepositorySetMembersField } from "./workspace-repository-set-editor-members";
@@ -39,68 +23,6 @@ type RepositorySetEditorDialogProps = {
   onSubmit: () => void;
 };
 
-type RepositorySetEditorFooterProps = {
-  formId: string;
-  canSave: boolean;
-  isMobile: boolean;
-  onClose: () => void;
-};
-
-function RepositorySetEditorFooter({
-  formId,
-  canSave,
-  isMobile,
-  onClose,
-}: RepositorySetEditorFooterProps) {
-  const { t } = useTranslation();
-  if (isMobile) {
-    return (
-      <DrawerFooter className="shrink-0 border-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <Button
-          type="submit"
-          form={formId}
-          disabled={!canSave}
-          className="min-h-11 cursor-pointer"
-          data-testid="repository-set-editor-save"
-        >
-          {t("workspaces:repositorySetsSave")}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onClose}
-          className="min-h-11 cursor-pointer"
-          data-testid="repository-set-editor-cancel"
-        >
-          {t("common:cancel")}
-        </Button>
-      </DrawerFooter>
-    );
-  }
-  return (
-    <DialogFooter className="shrink-0 px-4 pb-4 pt-2">
-      <Button
-        type="button"
-        variant="outline"
-        onClick={onClose}
-        className="cursor-pointer"
-        data-testid="repository-set-editor-cancel"
-      >
-        {t("common:cancel")}
-      </Button>
-      <Button
-        type="submit"
-        form={formId}
-        disabled={!canSave}
-        className="cursor-pointer"
-        data-testid="repository-set-editor-save"
-      >
-        {t("workspaces:repositorySetsSave")}
-      </Button>
-    </DialogFooter>
-  );
-}
-
 /**
  * Creates or edits one set. The desktop dialog and phone drawer share the same
  * form body, so member order and saved-base behavior do not diverge by device.
@@ -116,76 +38,62 @@ export function RepositorySetEditorDialog({
   onSubmit,
 }: RepositorySetEditorDialogProps) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
   const [popoverContainer, setPopoverContainer] = useState<HTMLDivElement | null>(null);
   if (!draft) return null;
 
   const formId = "repository-set-editor-form";
   const canSave = draft.name.trim().length > 0 && draft.members.length > 0 && !saving;
-  const body = (
-    <TaskCreateDialogPopoverContainerProvider container={popoverContainer}>
-      <RepositorySetEditorBody
-        workspaceId={workspaceId}
-        draft={draft}
-        repositories={repositories}
-        error={error}
-        formId={formId}
-        onChange={onChange}
-        onSubmit={onSubmit}
-      />
-    </TaskCreateDialogPopoverContainerProvider>
-  );
-  const footer = (
-    <RepositorySetEditorFooter
-      formId={formId}
-      canSave={canSave}
-      isMobile={isMobile}
-      onClose={onClose}
-    />
-  );
-
-  if (isMobile) {
-    return (
-      <Drawer open onOpenChange={(open) => !open && onClose()}>
-        <DrawerContent
-          ref={setPopoverContainer}
-          className="flex h-[100dvh] max-h-[100dvh] flex-col overflow-visible data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:max-h-[100dvh]"
-          data-testid="repository-set-editor-surface"
-        >
-          <DrawerHeader className="shrink-0 px-4 py-3 text-left">
-            <DrawerTitle>
-              {draft.setId
-                ? t("workspaces:repositorySetsEditTitle")
-                : t("workspaces:repositorySetsCreateTitle")}
-            </DrawerTitle>
-            <DrawerDescription>{t("workspaces:repositorySetsEditorDescription")}</DrawerDescription>
-          </DrawerHeader>
-          {body}
-          {footer}
-        </DrawerContent>
-      </Drawer>
-    );
-  }
-
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        ref={setPopoverContainer}
-        className="flex max-h-[92dvh] flex-col gap-0 overflow-visible p-0 sm:max-w-2xl"
-        data-testid="repository-set-editor-surface"
-      >
-        <DialogHeader className="shrink-0 px-4 pb-1 pt-3 text-left">
-          <DialogTitle>
-            {draft.setId
-              ? t("workspaces:repositorySetsEditTitle")
-              : t("workspaces:repositorySetsCreateTitle")}
-          </DialogTitle>
-          <DialogDescription>{t("workspaces:repositorySetsEditorDescription")}</DialogDescription>
-        </DialogHeader>
-        {body}
-        {footer}
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      size="wide"
+      title={
+        draft.setId
+          ? t("workspaces:repositorySetsEditTitle")
+          : t("workspaces:repositorySetsCreateTitle")
+      }
+      description={t("workspaces:repositorySetsEditorDescription")}
+      contentTestId="repository-set-editor-surface"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit();
+      }}
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            className="cursor-pointer"
+            data-testid="repository-set-editor-cancel"
+          >
+            {t("common:cancel")}
+          </Button>
+          <Button
+            type="submit"
+            disabled={!canSave}
+            className="cursor-pointer"
+            data-testid="repository-set-editor-save"
+          >
+            {t("workspaces:repositorySetsSave")}
+          </Button>
+        </>
+      }
+    >
+      <TaskCreateDialogPopoverContainerProvider container={popoverContainer}>
+        <div ref={setPopoverContainer} data-testid="repository-set-editor-form-surface">
+          <RepositorySetEditorBody
+            workspaceId={workspaceId}
+            draft={draft}
+            repositories={repositories}
+            error={error}
+            formId={formId}
+            onChange={onChange}
+          />
+        </div>
+      </TaskCreateDialogPopoverContainerProvider>
+    </SettingsDialog>
   );
 }
 
@@ -196,7 +104,6 @@ type RepositorySetEditorBodyProps = {
   error: string | null;
   formId: string;
   onChange: (patch: Partial<RepositorySetDraft>) => void;
-  onSubmit: () => void;
 };
 
 function RepositorySetEditorBody({
@@ -206,19 +113,14 @@ function RepositorySetEditorBody({
   error,
   formId,
   onChange,
-  onSubmit,
 }: RepositorySetEditorBodyProps) {
   const { t } = useTranslation();
 
   return (
-    <form
+    <div
       id={formId}
       data-testid="repository-set-editor-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit();
-      }}
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4"
+      className="min-h-0 overflow-y-auto overscroll-contain"
     >
       <div className="space-y-4">
         <label
@@ -260,6 +162,6 @@ function RepositorySetEditorBody({
           </p>
         ) : null}
       </div>
-    </form>
+    </div>
   );
 }

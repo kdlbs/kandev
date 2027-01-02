@@ -6,6 +6,7 @@ import {
   assertLocatorWithinViewportX,
   assertNoDocumentHorizontalOverflow,
 } from "../../helpers/layout-assertions";
+import { settledBoundingBox } from "../../helpers/settled-box";
 
 const TEST_RUNTIME_PREFIX = "e2e-mcp-mobile-";
 
@@ -109,7 +110,7 @@ test.describe("Workspace MCP configuration on mobile", () => {
 
     const dialog = testPage.getByRole("dialog");
     await expect(dialog).toBeVisible();
-    const dialogBox = await dialog.boundingBox();
+    const dialogBox = await settledBoundingBox(dialog);
     const viewport = testPage.viewportSize();
     expect(dialogBox).not.toBeNull();
     expect(viewport).not.toBeNull();

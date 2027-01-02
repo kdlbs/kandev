@@ -3,25 +3,10 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from "@kandev/ui/drawer";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SettingsOperationError } from "@/components/settings/settings-error";
 import { Input } from "@kandev/ui/input";
 import { settingsActionClassName } from "@/components/settings/settings-control";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useCanvasInstall } from "@/hooks/domains/canvas/use-canvas-install";
 import { canvasHref } from "@/lib/api/domains/canvas-api";
 import type { MarketplaceEntry } from "@/lib/types/plugins";
@@ -47,7 +32,6 @@ export function CanvasInstallDialog({
   entry: MarketplaceEntry | null;
 }) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
   const [mode, setMode] = useState<InstallMode>(entry ? "url" : "upload");
   const [file, setFile] = useState<File | null>(null);
   const [url, setUrl] = useState("");
@@ -110,7 +94,7 @@ export function CanvasInstallDialog({
   };
 
   const body = (
-    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4">
+    <div className="space-y-4">
       {entry ? (
         <div className="space-y-3 rounded-lg border border-border/70 p-3">
           <div className="flex items-center justify-between gap-3">
@@ -122,7 +106,7 @@ export function CanvasInstallDialog({
             </div>
             <span className="text-xs text-muted-foreground">{entry.source_name}</span>
           </div>
-          <MarketplacePreviewGallery previews={entry.previews} />
+          <MarketplacePreviewGallery previews={entry.previews} nested />
           <p className="text-xs text-muted-foreground">{t("plugins:previewInstallIndependent")}</p>
         </div>
       ) : (
@@ -171,11 +155,6 @@ export function CanvasInstallDialog({
         </div>
       )}
 
-      {Boolean(install.error) && (
-        <p role="alert" className="text-sm text-destructive">
-          {t("plugins:installFailed")}
-        </p>
-      )}
       {install.loading && !install.review && (
         <p role="status" className="text-sm text-muted-foreground">
           {t("plugins:inspectingBundle")}
@@ -201,64 +180,52 @@ export function CanvasInstallDialog({
       )}
     </div>
   );
-  const footer = (
-    <div className="flex shrink-0 flex-col-reverse gap-2 border-t px-4 py-3 md:flex-row md:justify-end">
-      <Button
-        type="button"
-        variant="outline"
-        className={settingsActionClassName("cursor-pointer")}
-        onClick={close}
-      >
-        {t("common:cancel")}
-      </Button>
-      {!install.result &&
-        (install.review ? (
-          <Button
-            type="button"
-            className={settingsActionClassName("cursor-pointer")}
-            disabled={install.loading}
-            onClick={() => void install.confirm()}
-          >
-            {install.loading ? t("plugins:installingCanvas") : t("plugins:confirmInstall")}
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            className={settingsActionClassName("cursor-pointer")}
-            disabled={install.loading || (!entry && (mode === "upload" ? !file : !url.trim()))}
-            onClick={() => void inspect()}
-          >
-            {install.loading ? t("plugins:inspectingBundle") : t("plugins:reviewBundle")}
-          </Button>
-        ))}
-    </div>
-  );
-
-  if (isMobile) {
-    return (
-      <Drawer open={open} onOpenChange={handleOpenChange}>
-        <DrawerContent className="flex h-[100dvh] max-h-[100dvh] flex-col overflow-hidden">
-          <DrawerHeader className="shrink-0 px-4 py-3 text-left">
-            <DrawerTitle>{t("plugins:installCanvasTitle")}</DrawerTitle>
-            <DrawerDescription>{t("plugins:installCanvasDescription")}</DrawerDescription>
-          </DrawerHeader>
-          {body}
-          <DrawerFooter className="shrink-0 p-0">{footer}</DrawerFooter>
-        </DrawerContent>
-      </Drawer>
-    );
-  }
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
-        <DialogHeader className="shrink-0 px-4 pb-1 pt-3 text-left">
-          <DialogTitle>{t("plugins:installCanvasTitle")}</DialogTitle>
-          <DialogDescription>{t("plugins:installCanvasDescription")}</DialogDescription>
-        </DialogHeader>
-        {body}
-        <DialogFooter className="p-0">{footer}</DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      size="wide"
+      title={t("plugins:installCanvasTitle")}
+      description={t("plugins:installCanvasDescription")}
+      contentTestId="canvas-install-dialog"
+      error={
+        install.error ? <SettingsOperationError title={t("plugins:installFailed")} /> : undefined
+      }
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            className={settingsActionClassName("cursor-pointer")}
+            onClick={close}
+          >
+            {t("common:cancel")}
+          </Button>
+          {!install.result &&
+            (install.review ? (
+              <Button
+                type="button"
+                className={settingsActionClassName("cursor-pointer")}
+                disabled={install.loading}
+                onClick={() => void install.confirm()}
+              >
+                {install.loading ? t("plugins:installingCanvas") : t("plugins:confirmInstall")}
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                className={settingsActionClassName("cursor-pointer")}
+                disabled={install.loading || (!entry && (mode === "upload" ? !file : !url.trim()))}
+                onClick={() => void inspect()}
+              >
+                {install.loading ? t("plugins:inspectingBundle") : t("plugins:reviewBundle")}
+              </Button>
+            ))}
+        </>
+      }
+    >
+      {body}
+    </SettingsDialog>
   );
 }
 

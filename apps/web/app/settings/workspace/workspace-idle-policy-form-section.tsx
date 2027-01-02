@@ -1,4 +1,3 @@
-import { Separator } from "@kandev/ui/separator";
 import { WorkspaceIdlePolicyCard } from "@/components/settings/workspaces/workspace-idle-policy-card";
 
 type Props = {
@@ -30,19 +29,15 @@ export function WorkspaceIdlePolicyFormSection({
   };
 
   return (
-    <>
-      <Separator />
-      <WorkspaceIdlePolicyCard
-        canManage={canManage}
-        enabled={enabled}
-        timeoutMinutes={timeoutMinutes}
-        timeoutValid={timeoutValid}
-        enabledIsDirty={enabledIsDirty}
-        timeoutIsDirty={timeoutIsDirty}
-        onEnabledChange={handleEnabledChange}
-        onTimeoutChange={onTimeoutChange}
-      />
-      <Separator />
-    </>
+    <WorkspaceIdlePolicyCard
+      canManage={canManage}
+      enabled={enabled}
+      timeoutMinutes={timeoutMinutes}
+      timeoutValid={timeoutValid}
+      enabledIsDirty={enabledIsDirty}
+      timeoutIsDirty={timeoutIsDirty}
+      onEnabledChange={handleEnabledChange}
+      onTimeoutChange={onTimeoutChange}
+    />
   );
 }

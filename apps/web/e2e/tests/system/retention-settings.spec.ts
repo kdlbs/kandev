@@ -19,6 +19,55 @@ async function saveChanges(page: Page): Promise<void> {
  * this worker's backend is reused by every test file in the shard.
  */
 test.describe("System retention settings", () => {
+  test("reveals invalid retention fields from Host and keeps a failed draft", async ({
+    testPage,
+  }) => {
+    await testPage.setViewportSize({ width: 1440, height: 900 });
+    let writeCount = 0;
+    await testPage.route("**/api/v1/system/retention", async (route) => {
+      if (route.request().method() !== "PUT") return route.continue();
+      writeCount += 1;
+      return route.fulfill({
+        status: 500,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "Retention settings are unavailable." }),
+      });
+    });
+
+    await testPage.goto("/settings/system/storage?tab=office-retention");
+    const advanced = testPage.getByTestId("retention-advanced-settings");
+    await advanced.locator("summary").click();
+    const routineWindow = testPage.getByTestId("retention-routine-runs-window-days");
+    const interval = testPage.getByTestId("retention-sweep-interval");
+    const originalRoutineWindow = await routineWindow.inputValue();
+    const originalInterval = await interval.inputValue();
+    await routineWindow.fill("0");
+    await interval.fill("0");
+
+    const saveBar = testPage.getByTestId("settings-floating-save");
+    const invalidLink = saveBar.getByRole("button", { name: "2 fields need attention" });
+    await expect(invalidLink).toBeVisible();
+    await testPage.getByRole("tab", { name: "Host", exact: true }).click();
+    await expect(testPage.getByTestId("settings-storage-host")).toBeVisible();
+    await invalidLink.click();
+
+    const officeTab = testPage.getByRole("tab", { name: "Office retention", exact: true });
+    await expect(officeTab).toHaveAttribute("aria-selected", "true");
+    await expect(advanced).toHaveAttribute("open");
+    await expect(routineWindow).toBeFocused();
+
+    await routineWindow.fill(originalRoutineWindow);
+    const draftInterval = originalInterval === "168" ? "167" : "168";
+    await interval.fill(draftInterval);
+    await saveBar.getByRole("button", { name: "Save changes" }).click();
+    await expect(saveBar).toContainText("Couldn't save");
+    await expect(saveBar).toContainText("Retention settings are unavailable.");
+    await expect(testPage.getByText("Retention settings are unavailable.")).toHaveCount(1);
+    await expect(routineWindow).toHaveValue(originalRoutineWindow);
+    await expect(interval).toHaveValue(draftInterval);
+    expect(writeCount).toBe(1);
+  });
+
   test("persists an admin policy edit through save and across a backend restart", async ({
     testPage,
     backend,

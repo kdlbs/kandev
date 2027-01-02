@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useId } from "react";
 import { Label } from "@kandev/ui/label";
 import { Input } from "@kandev/ui/input";
 import { Switch } from "@kandev/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { useTranslation } from "react-i18next";
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import {
   LabelMultiSelect,
   PriorityMultiSelect,
@@ -37,17 +38,25 @@ export function SelectField(props: {
   placeholder: string;
   items: SelectFieldItem[];
   disabled?: boolean;
+  error?: string;
 }) {
+  const id = useId();
+  const errorId = `${id}-error`;
   return (
     <div className="space-y-1.5">
-      <Label>{props.label}</Label>
+      <Label htmlFor={id}>{props.label}</Label>
       {props.description && <p className="text-xs text-muted-foreground">{props.description}</p>}
       <Select
         value={props.value || undefined}
         onValueChange={props.onChange}
         disabled={props.disabled}
       >
-        <SelectTrigger className="cursor-pointer">
+        <SelectTrigger
+          id={id}
+          className="cursor-pointer"
+          aria-invalid={Boolean(props.error)}
+          aria-describedby={props.error ? errorId : undefined}
+        >
           <SelectValue placeholder={props.placeholder} />
         </SelectTrigger>
         <SelectContent>
@@ -65,14 +74,22 @@ export function SelectField(props: {
           ))}
         </SelectContent>
       </Select>
+      {props.error && <SettingsFieldError id={errorId}>{props.error}</SettingsFieldError>}
     </div>
   );
 }
 
 type FormSetter = React.Dispatch<React.SetStateAction<FormState>>;
 
-export function FilterFields({ form, setForm }: { form: FormState; setForm: FormSetter }) {
-  const { t } = useTranslation();
+export function FilterFields({
+  form,
+  setForm,
+  filterError,
+}: {
+  form: FormState;
+  setForm: FormSetter;
+  filterError?: string;
+}) {
   const {
     teams,
     states,
@@ -84,6 +101,52 @@ export function FilterFields({ form, setForm }: { form: FormState; setForm: Form
     loadingUsers,
     loadingProjects,
   } = useTeamsAndStates(form.workspaceId, form.teamKey);
+  return (
+    <>
+      <TeamRow form={form} setForm={setForm} teams={teams} />
+      <AssigneeAndCreatorRow
+        form={form}
+        setForm={setForm}
+        users={users}
+        loadingUsers={loadingUsers}
+      />
+      <FilterMultiSelects
+        form={form}
+        setForm={setForm}
+        states={states}
+        labels={labels}
+        loadingStates={loadingStates}
+        loadingLabels={loadingLabels}
+      />
+      <ProjectRow
+        form={form}
+        setForm={setForm}
+        projects={projects}
+        loadingProjects={loadingProjects}
+      />
+      <EstimateRow form={form} setForm={setForm} />
+      <QueryField form={form} setForm={setForm} error={filterError} />
+      <RequireBlockersDoneField form={form} setForm={setForm} />
+    </>
+  );
+}
+
+function FilterMultiSelects({
+  form,
+  setForm,
+  states,
+  labels,
+  loadingStates,
+  loadingLabels,
+}: {
+  form: FormState;
+  setForm: FormSetter;
+  states: ReturnType<typeof useTeamsAndStates>["states"];
+  labels: ReturnType<typeof useTeamsAndStates>["labels"];
+  loadingStates: boolean;
+  loadingLabels: boolean;
+}) {
+  const { t } = useTranslation();
   const toggleState = useCallback(
     (id: string) =>
       setForm((p) => ({
@@ -117,13 +180,6 @@ export function FilterFields({ form, setForm }: { form: FormState; setForm: Form
 
   return (
     <>
-      <TeamRow form={form} setForm={setForm} teams={teams} />
-      <AssigneeAndCreatorRow
-        form={form}
-        setForm={setForm}
-        users={users}
-        loadingUsers={loadingUsers}
-      />
       <div className="space-y-1.5">
         <Label>{t("linear:priority")}</Label>
         <p className="text-xs text-muted-foreground">{t("linear:priorityHelp")}</p>
@@ -155,15 +211,6 @@ export function FilterFields({ form, setForm }: { form: FormState; setForm: Form
           disabled={!form.teamKey}
         />
       </div>
-      <ProjectRow
-        form={form}
-        setForm={setForm}
-        projects={projects}
-        loadingProjects={loadingProjects}
-      />
-      <EstimateRow form={form} setForm={setForm} />
-      <QueryField form={form} setForm={setForm} />
-      <RequireBlockersDoneField form={form} setForm={setForm} />
     </>
   );
 }
@@ -317,8 +364,17 @@ function EstimateRow({ form, setForm }: { form: FormState; setForm: FormSetter }
   );
 }
 
-function QueryField({ form, setForm }: { form: FormState; setForm: FormSetter }) {
+function QueryField({
+  form,
+  setForm,
+  error,
+}: {
+  form: FormState;
+  setForm: FormSetter;
+  error?: string;
+}) {
   const { t } = useTranslation();
+  const errorId = useId();
   return (
     <div className="space-y-1.5">
       <Label>{t("linear:query")}</Label>
@@ -327,7 +383,10 @@ function QueryField({ form, setForm }: { form: FormState; setForm: FormSetter })
         value={form.query}
         onChange={(e) => setForm((p) => ({ ...p, query: e.target.value }))}
         placeholder={t("linear:queryPlaceholder")}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
       />
+      {error && <SettingsFieldError id={errorId}>{error}</SettingsFieldError>}
     </div>
   );
 }

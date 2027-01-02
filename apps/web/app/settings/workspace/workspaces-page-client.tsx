@@ -7,11 +7,10 @@ import { normalizeSettingsPath } from "@/lib/routing/path";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { IconChevronRight, IconPlus } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import { Card, CardContent } from "@kandev/ui/card";
-import { Separator } from "@kandev/ui/separator";
 import { Input } from "@kandev/ui/input";
-import { Label } from "@kandev/ui/label";
-import { cn } from "@kandev/ui/lib/utils";
+import { SettingsFieldLabel } from "@/components/settings/settings-typography";
+import { SettingsGroup } from "@/components/settings/settings-group";
+import { SettingsPageHeader } from "@/components/settings/settings-typography";
 import Link from "@/components/routing/app-link";
 import { mapWorkspaceItem } from "@/lib/routing/route-bootstrap";
 import { createWorkspaceAction } from "@/app/actions/workspaces";
@@ -21,7 +20,7 @@ import { RequestIndicator } from "@/components/request-indicator";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import {
   useWorkspaceSectionCounts,
-  WorkspaceSectionStats,
+  workspaceResourceSummary,
 } from "@/components/settings/workspaces/workspace-section-links";
 import {
   ActiveWorkspaceBadge,
@@ -30,6 +29,7 @@ import {
 import { orderWorkspacesForDisplay } from "@/lib/settings/workspace-display-order";
 import type { WorkspaceState } from "@/lib/state/slices";
 
+import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useWorkspaceClone } from "@/hooks/domains/workspace/use-workspace-clone";
 import { WorkspaceActionsMenu } from "@/components/settings/workspaces/workspace-actions-menu";
 import { WorkspaceCloneDialog } from "@/components/settings/workspaces/workspace-clone-dialog";
@@ -55,34 +55,32 @@ function AddWorkspaceForm({
 }: AddWorkspaceFormProps) {
   const { t } = useTranslation();
   return (
-    <Card>
-      <CardContent className="pt-6">
-        <form onSubmit={onSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="workspace-name">{t("workspaces:workspaceName")}</Label>
-            <Input
-              id="workspace-name"
-              value={newWorkspaceName}
-              onChange={(e) => onNameChange(e.target.value)}
-              placeholder={t("workspaces:workspaceNamePlaceholder")}
-              required
-              autoFocus
-            />
-          </div>
-          <div className="flex gap-2 justify-end">
-            <Button type="button" variant="outline" onClick={onCancel}>
-              {t("common:cancel")}
-            </Button>
-            <div className="flex items-center gap-2">
-              <RequestIndicator status={status} />
-              <Button type="submit" disabled={isLoading}>
-                {t("workspaces:addWorkspace")}
-              </Button>
-            </div>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+    <form onSubmit={onSubmit} className="space-y-4 py-3">
+      <div className="space-y-2">
+        <SettingsFieldLabel htmlFor="workspace-name">
+          {t("workspaces:workspaceName")}
+        </SettingsFieldLabel>
+        <Input
+          id="workspace-name"
+          value={newWorkspaceName}
+          onChange={(e) => onNameChange(e.target.value)}
+          placeholder={t("workspaces:workspaceNamePlaceholder")}
+          required
+          autoFocus
+        />
+      </div>
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="outline" onClick={onCancel}>
+          {t("common:cancel")}
+        </Button>
+        <div className="flex items-center gap-2">
+          <RequestIndicator status={status} />
+          <Button type="submit" disabled={isLoading}>
+            {t("workspaces:addWorkspace")}
+          </Button>
+        </div>
+      </div>
+    </form>
   );
 }
 
@@ -96,42 +94,39 @@ function WorkspaceListItem({
   const { t } = useTranslation();
   const activeId = useAppStore((s) => s.workspaces.activeId);
   const isActive = workspace.id === activeId;
-  const { counts, settled } = useWorkspaceSectionCounts(workspace.id);
-  const total = Object.values(counts).reduce((sum, value) => sum + (value ?? 0), 0);
+  const { counts } = useWorkspaceSectionCounts(workspace.id);
+  const canvasesEnabled = useFeature("canvases");
+  const coordinatorEnabled = useFeature("coordinator");
+  const summary = workspaceResourceSummary(t, counts, canvasesEnabled, coordinatorEnabled);
   return (
-    <Card
-      className={cn(
-        "relative transition-colors hover:bg-muted/50",
-        isActive && "border-l-2 border-l-primary",
-      )}
+    <div
+      className="relative flex min-h-11 items-center gap-3 py-3"
       data-testid="workspace-list-item"
+      data-settings-row="true"
     >
-      {/* Whole-card link as an overlay — the section tiles sit above it (z-10). */}
       <Link
         href={workspaceSettingsHref(workspace.id, "overview")}
         aria-label={workspace.name}
-        className="absolute inset-0"
+        className="absolute inset-0 rounded-md"
         data-testid="workspace-overview-link"
       />
-      <CardContent className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 lg:grid-cols-[15rem_minmax(0,1fr)_auto] lg:gap-6">
-        <div className="min-w-0">
-          <div className="flex min-w-0 items-center gap-2">
-            <h4 className="truncate text-lg font-semibold">{workspace.name}</h4>
-            {isActive && <ActiveWorkspaceBadge />}
-            <WorkspaceActionsMenu workspace={workspace} onClone={onClone} />
-          </div>
-          <p className="mt-0.5 hidden text-sm text-muted-foreground lg:block">
-            {settled ? t("workspaces:resourceCount", { count: total }) : "\u00a0"}
-          </p>
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <h4 className="truncate text-sm font-medium">{workspace.name}</h4>
+          {isActive && <ActiveWorkspaceBadge />}
         </div>
-        <WorkspaceSectionStats
-          workspaceId={workspace.id}
-          counts={counts}
-          className="col-span-2 row-start-2 min-w-0 lg:col-span-1 lg:col-start-2 lg:row-start-1"
-        />
-        <IconChevronRight className="col-start-2 row-start-1 h-5 w-5 text-muted-foreground lg:col-start-3" />
-      </CardContent>
-    </Card>
+        {summary && (
+          <p
+            className="mt-0.5 truncate text-xs text-muted-foreground"
+            data-testid="workspace-resource-summary"
+          >
+            {summary}
+          </p>
+        )}
+      </div>
+      <WorkspaceActionsMenu workspace={workspace} onClone={onClone} />
+      <IconChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+    </div>
   );
 }
 
@@ -197,50 +192,44 @@ export function WorkspacesPageClient() {
   };
 
   return (
-    <div className="space-y-8">
-      <div className="flex items-start justify-between">
-        <div>
-          <h2 className="text-2xl font-bold">{t("common:workspaces")}</h2>
-          <p className="text-sm text-muted-foreground mt-1">
-            {t("workspaces:manageYourWorkspacesAndWorkflows")}
+    <div className="space-y-6">
+      <SettingsPageHeader
+        title={t("common:workspaces")}
+        description={t("workspaces:manageYourWorkspacesAndWorkflows")}
+        actions={
+          <Button className={settingsActionClassName()} onClick={() => setIsAdding(true)}>
+            <IconPlus className="mr-2 h-4 w-4" />
+            {t("workspaces:addWorkspace")}
+          </Button>
+        }
+      />
+
+      <SettingsGroup
+        title={t("common:workspaces")}
+        showHeader={false}
+        contentClassName="divide-y-0"
+      >
+        {isAdding && (
+          <AddWorkspaceForm
+            newWorkspaceName={newWorkspaceName}
+            onNameChange={setNewWorkspaceName}
+            onSubmit={handleAddWorkspace}
+            onCancel={() => setIsAdding(false)}
+            isLoading={createRequest.isLoading}
+            status={createRequest.status}
+          />
+        )}
+
+        {orderedItems.map((workspace: Workspace) => (
+          <WorkspaceListItem key={workspace.id} workspace={workspace} onClone={clone.open} />
+        ))}
+
+        {orderedItems.length === 0 && (
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            {t("workspaces:noWorkspacesConfigured")}
           </p>
-        </div>
-        <Button className={settingsActionClassName()} onClick={() => setIsAdding(true)}>
-          <IconPlus className="h-4 w-4 mr-2" />
-          {t("workspaces:addWorkspace")}
-        </Button>
-      </div>
-
-      <Separator />
-
-      <div className="space-y-4">
-        <div className="grid gap-3">
-          {isAdding && (
-            <AddWorkspaceForm
-              newWorkspaceName={newWorkspaceName}
-              onNameChange={setNewWorkspaceName}
-              onSubmit={handleAddWorkspace}
-              onCancel={() => setIsAdding(false)}
-              isLoading={createRequest.isLoading}
-              status={createRequest.status}
-            />
-          )}
-
-          {orderedItems.map((workspace: Workspace) => (
-            <WorkspaceListItem key={workspace.id} workspace={workspace} onClone={clone.open} />
-          ))}
-
-          {orderedItems.length === 0 && (
-            <Card>
-              <CardContent className="py-8 text-center">
-                <p className="text-sm text-muted-foreground">
-                  {t("workspaces:noWorkspacesConfigured")}
-                </p>
-              </CardContent>
-            </Card>
-          )}
-        </div>
-      </div>
+        )}
+      </SettingsGroup>
       <WorkspaceCloneDialog flow={clone} />
     </div>
   );

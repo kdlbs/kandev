@@ -39,7 +39,7 @@ test("retains a denied draft and explains the failure", async ({ testPage, apiCl
   try {
     await testPage.goto(`/settings/workspaces/${workspace.id}/mcp-servers`);
     await activate(testPage.getByTestId("builtin-mcp-package-diagnostics"), false);
-    await chooseBuiltin(testPage, "diagnostics", "Blocked", false);
+    await chooseBuiltin(testPage, "diagnostics", "Off", false);
     await testPage.route(path, (route) =>
       route.fulfill({
         status: 403,

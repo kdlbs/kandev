@@ -94,11 +94,11 @@ test.describe("Database maintenance progress on phones", () => {
     await expectNoHorizontalOverflow(page);
 
     await block.getByRole("button", { name: "Shrink database" }).click();
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByRole("alertdialog");
     await expect(dialog).toContainText(
       "Kandev cannot save changes until this finishes, and you cannot cancel it.",
     );
-    const sheet = page.getByTestId("database-shrink-dialog-drawer");
+    const sheet = page.getByTestId("database-shrink-dialog");
     await expect(sheet).toBeInViewport({ ratio: 1 });
     await prCapture.screenshot("phone-dialog");
     // The confirmation is a bottom sheet sized to its content, with two equal buttons.

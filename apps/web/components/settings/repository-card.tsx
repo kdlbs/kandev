@@ -355,6 +355,30 @@ export function repositorySecretInvalidReason(
   }
 }
 
+function repositorySecretInvalidFields(
+  t: TFunction,
+  bindings: RepositoryWithScripts["secret_bindings"],
+  validation: ReturnType<typeof validateRepositorySecretBindings>,
+) {
+  if (!validation) return [];
+  const list = bindings ?? [];
+  const index = list.findIndex(
+    (binding) =>
+      binding.key.trim() === validation.key &&
+      (validation.kind !== "secret" || !binding.secret_id.trim()),
+  );
+  const elementId =
+    validation.kind === "secret"
+      ? `repository-secret-value-${index}`
+      : `repository-secret-key-${index}`;
+  return [
+    {
+      elementId: index >= 0 ? elementId : "repository-secret-bindings",
+      message: repositorySecretInvalidReason(t, validation) ?? "",
+    },
+  ];
+}
+
 type RepositoryCardProps = {
   repository: RepositoryWithScripts;
   workspaceId: string;
@@ -463,7 +487,11 @@ function useRepositoryCardState({
   const isDirty = isRepositoryDirty || areScriptsDirty || mcpSelectionDirty;
   const deleteState = useRepositoryDelete(repository.id, onDelete, () => setIsEditing(false));
   const secretBindingValidation = validateRepositorySecretBindings(repository.secret_bindings);
-  const invalidReason = repositorySecretInvalidReason(t, secretBindingValidation);
+  const invalidFields = repositorySecretInvalidFields(
+    t,
+    repository.secret_bindings,
+    secretBindingValidation,
+  );
 
   const handleSave = async () => {
     try {
@@ -486,7 +514,8 @@ function useRepositoryCardState({
     revision: JSON.stringify(repository),
     isDirty,
     canSave: !secretBindingValidation,
-    invalidReason,
+    invalidFields,
+    onInvalid: () => setIsEditing(true),
     save: handleSave,
     discard: () => onDiscard?.(repository.id),
   });

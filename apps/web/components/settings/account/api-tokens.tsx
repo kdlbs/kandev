@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
@@ -21,7 +22,7 @@ import {
 } from "@/lib/api/domains/auth-api";
 import { isAdminIdentity } from "@/lib/auth/is-admin";
 import { copyToClipboard } from "@/lib/utils/copy-to-clipboard";
-import { SettingsErrorText } from "@/components/settings/settings-typography";
+
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { TokenDialogShell } from "./api-tokens-dialog-shell";
 import { ApiTokensDisabled, TokenRow } from "./api-tokens-rows";
@@ -506,7 +507,7 @@ export function ApiTokens() {
         </Button>
       </div>
       <div className="space-y-3">
-        {error && <SettingsErrorText data-testid="api-tokens-error">{error}</SettingsErrorText>}
+        {error && <SettingsFieldError data-testid="api-tokens-error">{error}</SettingsFieldError>}
         {!loaded && !error && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Spinner className="size-4" /> {t("account:loadingTokens")}

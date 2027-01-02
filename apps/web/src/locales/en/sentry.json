@@ -172,5 +172,9 @@
   "workflowStep": "Workflow Step",
   "workflowStepHelp": "Initial step for new tasks.",
   "workspaceHelp": "Tasks created by this watcher land in the selected workspace.",
-  "yourSentryAuthTokenIsInvalid": "Your Sentry auth token is invalid or has been revoked. Reconnect to view this issue."
+  "yourSentryAuthTokenIsInvalid": "Your Sentry auth token is invalid or has been revoked. Reconnect to view this issue.",
+  "watchSelectInstance": "Select a Sentry instance.",
+  "watchSelectOrganization": "Select an organization.",
+  "watchSelectAtLeastOneProject": "Select at least one project.",
+  "watchSaveFailed": "Couldn't save the Sentry watcher. Try again."
 }

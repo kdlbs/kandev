@@ -1,23 +1,14 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
-import { Button } from "@kandev/ui/button";
+import { useId, useState, useEffect, useCallback, useMemo } from "react";
 import { Switch } from "@kandev/ui/switch";
 import { Label } from "@kandev/ui/label";
 import { Input } from "@kandev/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { WatchDialogActions } from "@/components/settings/watch-dialog-actions";
+import { SettingsFieldError, SettingsOperationError } from "@/components/settings/settings-error";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
-import { Textarea } from "@kandev/ui/textarea";
-import { IconInfoCircle } from "@tabler/icons-react";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@kandev/ui/tooltip";
-import { CliModeIcon } from "@/components/cli-mode-icon";
+import { AgentProfilePickerField } from "@/components/settings/agent-profile-picker";
 import { useAppStore } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { useSettingsData } from "@/hooks/domains/settings/use-settings-data";
@@ -29,9 +20,25 @@ import {
 } from "@/hooks/use-workflow-steps";
 import { DEFAULT_REVIEW_WATCH_PROMPT } from "@/components/github/review-watch-placeholders";
 import { ReviewWatchPromptField } from "@/components/github/review-watch-prompt-field";
+import {
+  ReviewWatchHelpTip,
+  ReviewWatchSectionHeader,
+} from "@/components/github/review-watch-fields";
+import {
+  REVIEW_QUERY_TEMPLATES,
+  ReviewWatchQueryField,
+} from "@/components/github/review-watch-query-field";
+import {
+  reviewWatchErrors,
+  reviewWatchInvalid,
+  type ReviewWatchErrors,
+} from "@/components/github/review-watch-validation";
 import { RepoFilterSelector } from "@/components/github/repo-filter-selector";
 import { STEP_DEFAULT, resolveProfileId } from "@/lib/watcher-profile-default";
-import { isSelectableAgentProfile } from "@/lib/state/slices/settings/types";
+import {
+  isSelectableAgentProfile,
+  type AgentProfileOption,
+} from "@/lib/state/slices/settings/types";
 import type {
   RepoFilter,
   ReviewWatch,
@@ -40,7 +47,6 @@ import type {
   CleanupPolicy,
 } from "@/lib/types/github";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import {
   REVIEW_CLEANUP_POLICY_OPTIONS,
   cleanupPolicyDescription,
@@ -57,11 +63,6 @@ type ReviewWatchDialogProps = {
   onCreate: (req: CreateReviewWatchRequest) => Promise<void>;
   onUpdate: (id: string, req: UpdateReviewWatchRequest) => Promise<void>;
 };
-
-const QUERY_TEMPLATES = {
-  meAndTeams: "type:pr state:open review-requested:@me -is:draft",
-  me: "type:pr state:open user-review-requested:@me -is:draft",
-} as const;
 
 type FormState = {
   workspaceId: string;
@@ -88,7 +89,7 @@ function makeDefaultForm(workspaceId: string): FormState {
     agentProfileId: "",
     executorProfileId: "",
     prompt: DEFAULT_REVIEW_WATCH_PROMPT,
-    customQuery: QUERY_TEMPLATES.meAndTeams,
+    customQuery: REVIEW_QUERY_TEMPLATES.meAndTeams,
     enabled: true,
     pollInterval: 300,
     cleanupPolicy: "auto",
@@ -106,7 +107,7 @@ function formStateFromWatch(watch: ReviewWatch): FormState {
     agentProfileId: watch.agent_profile_id,
     executorProfileId: watch.executor_profile_id,
     prompt: watch.prompt || DEFAULT_REVIEW_WATCH_PROMPT,
-    customQuery: watch.custom_query || QUERY_TEMPLATES.meAndTeams,
+    customQuery: watch.custom_query || REVIEW_QUERY_TEMPLATES.meAndTeams,
     enabled: watch.enabled,
     pollInterval: watch.poll_interval_seconds,
     cleanupPolicy: watch.cleanup_policy ?? "auto",
@@ -125,6 +126,7 @@ type SelectFieldProps = {
   placeholder: string;
   items: SelectFieldItem[];
   disabled?: boolean;
+  error?: string;
 };
 
 function SelectField({
@@ -135,13 +137,21 @@ function SelectField({
   placeholder,
   items,
   disabled,
+  error,
 }: SelectFieldProps) {
+  const id = useId();
+  const errorId = `${id}-error`;
   return (
     <div className="space-y-1.5">
-      <Label>{label}</Label>
+      <Label htmlFor={id}>{label}</Label>
       {description && <p className="text-xs text-muted-foreground">{description}</p>}
       <Select value={value || undefined} onValueChange={onChange} disabled={disabled}>
-        <SelectTrigger className="cursor-pointer">
+        <SelectTrigger
+          id={id}
+          className="cursor-pointer"
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? errorId : undefined}
+        >
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
@@ -159,6 +169,7 @@ function SelectField({
           ))}
         </SelectContent>
       </Select>
+      {error && <SettingsFieldError id={errorId}>{error}</SettingsFieldError>}
     </div>
   );
 }
@@ -167,10 +178,12 @@ function WorkspacePicker({
   value,
   onChange,
   disabled,
+  error,
 }: {
   value: string;
   onChange: (v: string) => void;
   disabled?: boolean;
+  error?: string;
 }) {
   const { t } = useTranslation();
   const workspaces = useAppStore((s) => s.workspaces.items);
@@ -183,6 +196,7 @@ function WorkspacePicker({
       placeholder={t("github:selectWorkspace")}
       items={workspaces.map((w) => ({ id: w.id, label: w.name }))}
       disabled={disabled}
+      error={error}
     />
   );
 }
@@ -197,11 +211,6 @@ function useWatchFormData(workspaceId: string) {
   const workflows = useMemo(() => allWorkflows.filter((w) => !w.hidden), [allWorkflows]);
   const agentProfiles = useAppStore((state) => state.agentProfiles.items);
   const dynamicRoutingEnabled = useFeature("dynamicAgentRouting");
-  const selectableAgentProfiles = useMemo(
-    () =>
-      agentProfiles.filter((profile) => isSelectableAgentProfile(profile, dynamicRoutingEnabled)),
-    [agentProfiles, dynamicRoutingEnabled],
-  );
   const executors = useAppStore((state) => state.executors.items);
   const allExecutorProfiles = useMemo(
     () =>
@@ -211,94 +220,10 @@ function useWatchFormData(workspaceId: string) {
     [executors],
   );
 
-  return { workflows, agentProfiles: selectableAgentProfiles, allExecutorProfiles };
+  return { workflows, agentProfiles, dynamicRoutingEnabled, allExecutorProfiles };
 }
 
 // --- Section header ---
-
-function SectionHeader({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex items-center gap-3 pt-1">
-      <span className="text-xs font-medium text-muted-foreground uppercase tracking-wider shrink-0">
-        {children}
-      </span>
-      <div className="flex-1 border-t border-border" />
-    </div>
-  );
-}
-
-// --- Form field groups ---
-
-function QueryField({
-  form,
-  setForm,
-}: {
-  form: FormState;
-  setForm: React.Dispatch<React.SetStateAction<FormState>>;
-}) {
-  const { t } = useTranslation();
-  const current = form.customQuery.trim();
-  const isMeAndTeams = current === QUERY_TEMPLATES.meAndTeams;
-  const isMe = current === QUERY_TEMPLATES.me;
-
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <Label>{t("github:searchQuery")}</Label>
-        <div className="flex items-center gap-1.5">
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant={isMeAndTeams ? "default" : "secondary"}
-                  size="sm"
-                  className="h-6 px-2 text-xs cursor-pointer"
-                  onClick={() =>
-                    setForm((prev) => ({ ...prev, customQuery: QUERY_TEMPLATES.meAndTeams }))
-                  }
-                >
-                  {t("github:meMyTeams")}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-xs text-xs">
-                {t("github:prsWhereYouOrAnyOf")}
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant={isMe ? "default" : "secondary"}
-                  size="sm"
-                  className="h-6 px-2 text-xs cursor-pointer"
-                  onClick={() => setForm((prev) => ({ ...prev, customQuery: QUERY_TEMPLATES.me }))}
-                >
-                  {t("github:me")}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-xs text-xs">
-                {t("github:onlyPrsWhereYouAreExplicitly")}
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        </div>
-      </div>
-      <Textarea
-        value={form.customQuery}
-        onChange={(e) => setForm((prev) => ({ ...prev, customQuery: e.target.value }))}
-        placeholder={t("github:queryExample", { query: "type:pr state:open review-requested:@me" })}
-        rows={1}
-        className="font-mono text-xs resize-y"
-      />
-      <p className="text-xs text-muted-foreground">
-        {t("github:githubSearchQuerySupportsFullGithub")}
-      </p>
-    </div>
-  );
-}
 
 function WatchFormFields({
   form,
@@ -306,15 +231,19 @@ function WatchFormFields({
   workspaceLocked,
   onAllReposChange,
   onSelectedReposChange,
+  errors,
 }: {
   form: FormState;
   setForm: React.Dispatch<React.SetStateAction<FormState>>;
   workspaceLocked: boolean;
   onAllReposChange: (checked: boolean) => void;
   onSelectedReposChange: (repos: RepoFilter[]) => void;
+  errors: ReviewWatchErrors;
 }) {
   const { t } = useTranslation();
-  const { workflows, agentProfiles, allExecutorProfiles } = useWatchFormData(form.workspaceId);
+  const { workflows, agentProfiles, dynamicRoutingEnabled, allExecutorProfiles } = useWatchFormData(
+    form.workspaceId,
+  );
   const { steps: workflowSteps, loading: stepsLoading } = useWorkflowSteps(form.workflowId);
 
   const handleWorkflowChange = useCallback(
@@ -342,8 +271,9 @@ function WatchFormFields({
           }))
         }
         disabled={workspaceLocked}
+        error={errors.workspace}
       />
-      <SectionHeader>{t("github:filter")}</SectionHeader>
+      <ReviewWatchSectionHeader>{t("github:filter")}</ReviewWatchSectionHeader>
       <RepoFilterSelector
         allRepos={form.allRepos}
         selectedRepos={form.selectedRepos}
@@ -351,8 +281,8 @@ function WatchFormFields({
         onSelectedReposChange={onSelectedReposChange}
         workspaceId={form.workspaceId}
       />
-      <QueryField form={form} setForm={setForm} />
-      <SectionHeader>{t("github:automation")}</SectionHeader>
+      <ReviewWatchQueryField form={form} setForm={setForm} error={errors.query} />
+      <ReviewWatchSectionHeader>{t("github:automation")}</ReviewWatchSectionHeader>
       <WorkflowFields
         form={form}
         setForm={setForm}
@@ -360,18 +290,21 @@ function WatchFormFields({
         workflowSteps={workflowSteps}
         stepsLoading={stepsLoading}
         onWorkflowChange={handleWorkflowChange}
+        errors={errors}
       />
       <ProfileFields
         form={form}
         setForm={setForm}
         agentProfiles={agentProfiles}
+        dynamicRoutingEnabled={dynamicRoutingEnabled}
         executorProfiles={allExecutorProfiles}
       />
       <ReviewWatchPromptField
         value={form.prompt}
         onChange={(v) => setForm((prev) => ({ ...prev, prompt: v }))}
+        error={errors.prompt}
       />
-      <SectionHeader>{t("common:settings")}</SectionHeader>
+      <ReviewWatchSectionHeader>{t("common:settings")}</ReviewWatchSectionHeader>
       <SettingsFields form={form} setForm={setForm} />
     </div>
   );
@@ -384,6 +317,7 @@ function WorkflowFields({
   workflowSteps,
   stepsLoading,
   onWorkflowChange,
+  errors,
 }: {
   form: FormState;
   setForm: React.Dispatch<React.SetStateAction<FormState>>;
@@ -391,6 +325,7 @@ function WorkflowFields({
   workflowSteps: WorkflowStepOption[];
   stepsLoading: boolean;
   onWorkflowChange: (v: string) => void;
+  errors: ReviewWatchErrors;
 }) {
   const { t } = useTranslation();
   return (
@@ -402,6 +337,7 @@ function WorkflowFields({
         onChange={onWorkflowChange}
         placeholder={t("github:selectWorkflow")}
         items={workflows.map((w) => ({ id: w.id, label: w.name }))}
+        error={errors.workflow}
       />
       <SelectField
         label={t("github:workflowStep")}
@@ -411,21 +347,9 @@ function WorkflowFields({
         placeholder={stepPlaceholder(form.workflowId, stepsLoading, workflowSteps.length)}
         items={workflowSteps.map((s) => ({ id: s.id, label: s.name }))}
         disabled={!form.workflowId || stepsLoading || workflowSteps.length === 0}
+        error={errors.workflowStep}
       />
     </div>
-  );
-}
-
-function HelpTip({ text }: { text: string }) {
-  return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <IconInfoCircle className="h-3.5 w-3.5 text-muted-foreground/50 hover:text-muted-foreground cursor-help shrink-0" />
-        </TooltipTrigger>
-        <TooltipContent className="max-w-xs text-xs">{text}</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
   );
 }
 
@@ -433,36 +357,34 @@ function ProfileFields({
   form,
   setForm,
   agentProfiles,
+  dynamicRoutingEnabled,
   executorProfiles,
 }: {
   form: FormState;
   setForm: React.Dispatch<React.SetStateAction<FormState>>;
-  agentProfiles: Array<{ id: string; label: string; cli_passthrough?: boolean }>;
+  agentProfiles: AgentProfileOption[];
+  dynamicRoutingEnabled: boolean;
   executorProfiles: Array<{ id: string; name: string }>;
 }) {
   const { t } = useTranslation();
   const stepDefaultLabel = t("common:useStepDefaultOption");
   return (
     <div className="grid grid-cols-2 gap-4">
-      <SelectField
+      <AgentProfilePickerField
         label={t("github:agentProfile")}
         description={t("github:optionalFallsBackToStepDefault")}
+        profiles={agentProfiles}
         value={form.agentProfileId || STEP_DEFAULT}
-        onChange={(v) => setForm((prev) => ({ ...prev, agentProfileId: resolveProfileId(v) }))}
+        onValueChange={(v) => setForm((prev) => ({ ...prev, agentProfileId: resolveProfileId(v) }))}
+        profileFilter={(profile) => isSelectableAgentProfile(profile, dynamicRoutingEnabled)}
+        fallback={{ value: STEP_DEFAULT, label: stepDefaultLabel }}
         placeholder={stepDefaultLabel}
-        items={[
-          { id: STEP_DEFAULT, label: stepDefaultLabel },
-          ...agentProfiles.map((p) => ({
-            id: p.id,
-            label: p.label,
-            icon: p.cli_passthrough ? <CliModeIcon /> : undefined,
-          })),
-        ]}
+        testId="github-review-watch-agent-profile"
       />
       <div className="space-y-1.5">
         <div className="flex items-center gap-1.5">
           <Label>{t("github:executorProfile")}</Label>
-          <HelpTip
+          <ReviewWatchHelpTip
             text={t("github:theRepositoryWillBeAutomaticallyCloned", {
               path: "~/.kandev/repos/<owner>/<repo>",
             })}
@@ -538,11 +460,19 @@ function SettingsFields({
   );
 }
 
-// Plain function, so `t` is threaded in — `mode: "jsx-only"` never inspects a
-// function's return value, which is why these three survived the sweep.
-function getSaveButtonLabel(t: TFunction, saving: boolean, isEditing: boolean): string {
-  if (saving) return t("github:saving");
-  return isEditing ? t("github:update") : t("github:create");
+function reviewWatchPayload(form: FormState) {
+  return {
+    workflow_id: form.workflowId,
+    workflow_step_id: form.workflowStepId,
+    repos: form.allRepos ? [] : form.selectedRepos,
+    agent_profile_id: form.agentProfileId,
+    executor_profile_id: form.executorProfileId,
+    prompt: form.prompt,
+    custom_query: form.customQuery,
+    enabled: form.enabled,
+    poll_interval_seconds: form.pollInterval,
+    cleanup_policy: form.cleanupPolicy,
+  };
 }
 
 export function ReviewWatchDialog({
@@ -556,6 +486,8 @@ export function ReviewWatchDialog({
   const { t } = useTranslation();
   const activeWorkspaceId = useAppStore((s) => s.workspaces.activeId);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [attempted, setAttempted] = useState(false);
   const [form, setForm] = useState<FormState>(() => makeDefaultForm(workspaceId ?? ""));
 
   useEffect(() => {
@@ -564,7 +496,13 @@ export function ReviewWatchDialog({
     } else {
       setForm(makeDefaultForm(workspaceId ?? activeWorkspaceId ?? ""));
     }
+    setError(null);
+    setAttempted(false);
   }, [watch, open, workspaceId, activeWorkspaceId]);
+  const updateForm = useCallback<React.Dispatch<React.SetStateAction<FormState>>>((action) => {
+    setError(null);
+    setForm(action);
+  }, []);
 
   const workspaceLocked = !!watch || !!workspaceId;
 
@@ -580,67 +518,59 @@ export function ReviewWatchDialog({
     }));
   }, []);
 
+  const errors = reviewWatchErrors(form, attempted, t);
+
   const handleSave = useCallback(async () => {
     setSaving(true);
+    setError(null);
     try {
-      const repos = form.allRepos ? [] : form.selectedRepos;
-      const payload = {
-        workflow_id: form.workflowId,
-        workflow_step_id: form.workflowStepId,
-        repos,
-        agent_profile_id: form.agentProfileId,
-        executor_profile_id: form.executorProfileId,
-        prompt: form.prompt,
-        custom_query: form.customQuery,
-        enabled: form.enabled,
-        poll_interval_seconds: form.pollInterval,
-        cleanup_policy: form.cleanupPolicy,
-      };
+      const payload = reviewWatchPayload(form);
       if (watch) {
         await onUpdate(watch.id, payload);
       } else {
         await onCreate({ ...payload, workspace_id: form.workspaceId });
       }
       onOpenChange(false);
-    } catch {
-      // Error handled by caller
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("github:watchSaveFailed"));
     } finally {
       setSaving(false);
     }
-  }, [form, watch, onCreate, onUpdate, onOpenChange]);
-
-  const canSave =
-    !!form.workspaceId &&
-    form.customQuery.trim().length > 0 &&
-    !!form.workflowId &&
-    !!form.workflowStepId &&
-    form.prompt.trim().length > 0;
+  }, [form, watch, onCreate, onUpdate, onOpenChange, t]);
+  const submit = () => {
+    setAttempted(true);
+    setError(null);
+    if (reviewWatchInvalid(form)) return;
+    void handleSave();
+  };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-full max-w-full sm:w-[900px] sm:max-w-none max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>
-            {watch ? t("github:editReviewWatch") : t("github:createReviewWatch")}
-          </DialogTitle>
-          <DialogDescription>{t("github:automaticallyCreateTasksWhenNewPull")}</DialogDescription>
-        </DialogHeader>
-        <WatchFormFields
-          form={form}
-          setForm={setForm}
-          workspaceLocked={workspaceLocked}
-          onAllReposChange={handleAllReposChange}
-          onSelectedReposChange={handleSelectedReposChange}
+    <SettingsDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="wide"
+      title={watch ? t("github:editReviewWatch") : t("github:createReviewWatch")}
+      description={t("github:automaticallyCreateTasksWhenNewPull")}
+      contentTestId="github-review-watch-dialog"
+      error={error ? <SettingsOperationError title={error} /> : undefined}
+      footer={
+        <WatchDialogActions
+          onCancel={() => onOpenChange(false)}
+          onSubmit={submit}
+          saving={saving}
+          submitLabel={watch ? t("github:update") : t("github:create")}
+          savingLabel={t("github:saving")}
         />
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} className="cursor-pointer">
-            {t("common:cancel")}
-          </Button>
-          <Button onClick={handleSave} disabled={saving || !canSave} className="cursor-pointer">
-            {getSaveButtonLabel(t, saving, !!watch)}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      }
+    >
+      <WatchFormFields
+        form={form}
+        setForm={updateForm}
+        workspaceLocked={workspaceLocked}
+        onAllReposChange={handleAllReposChange}
+        onSelectedReposChange={handleSelectedReposChange}
+        errors={errors}
+      />
+    </SettingsDialog>
   );
 }

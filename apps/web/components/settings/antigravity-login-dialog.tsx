@@ -1,25 +1,9 @@
 "use client";
 
-import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { IconCopy, IconExternalLink, IconLoader2 } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-} from "@kandev/ui/drawer";
+import { SettingsDialog } from "./settings-dialog";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { isAntigravityLoginActive, useAntigravityLogin } from "./use-antigravity-login";
 
@@ -152,7 +136,6 @@ export function AntigravityLoginDialog({
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
   const login = useAntigravityLogin({ open, onComplete });
-  const focusReturnRef = useRef<HTMLElement | null>(null);
   const active = isAntigravityLoginActive(login.snapshot);
   const showStart = !active && login.snapshot?.state !== "succeeded";
   const handleCancel = async () => {
@@ -167,60 +150,18 @@ export function AntigravityLoginDialog({
       if (dismissed) onOpenChange(false);
     });
   };
-  if (isMobile) {
-    return (
-      <Drawer open={open} onOpenChange={handleOpenChange}>
-        <DrawerContent
-          className="max-h-[92dvh]"
-          data-testid="antigravity-login-sheet"
-          onOpenAutoFocus={() => {
-            focusReturnRef.current =
-              document.activeElement instanceof HTMLElement ? document.activeElement : null;
-          }}
-          onCloseAutoFocus={(event) => {
-            if (onCloseAutoFocus) {
-              onCloseAutoFocus(event);
-              return;
-            }
-            event.preventDefault();
-            const opener = focusReturnRef.current;
-            focusReturnRef.current = null;
-            if (opener?.isConnected) opener.focus({ preventScroll: true });
-          }}
-        >
-          <DrawerHeader className="text-left">
-            <DrawerTitle>{t("agents:antigravityLoginTitle")}</DrawerTitle>
-            <DrawerDescription className="sr-only">
-              {t("agents:antigravityLoginDescription")}
-            </DrawerDescription>
-          </DrawerHeader>
-          <div className="overflow-y-auto">
-            <LoginBody login={login} />
-          </div>
-          <DrawerFooter>
-            <LoginActions login={login} isMobile showStart={showStart} onCancel={handleCancel} />
-          </DrawerFooter>
-        </DrawerContent>
-      </Drawer>
-    );
-  }
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-lg" data-testid="antigravity-login-dialog">
-        <DialogHeader>
-          <DialogTitle>{t("agents:antigravityLoginTitle")}</DialogTitle>
-          <DialogDescription>{t("agents:antigravityLoginDescription")}</DialogDescription>
-        </DialogHeader>
-        <LoginBody login={login} />
-        <DialogFooter>
-          <LoginActions
-            login={login}
-            isMobile={false}
-            showStart={showStart}
-            onCancel={handleCancel}
-          />
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      title={t("agents:antigravityLoginTitle")}
+      description={t("agents:antigravityLoginDescription")}
+      size="wide"
+      contentTestId={isMobile ? "antigravity-login-sheet" : "antigravity-login-dialog"}
+      onCloseAutoFocus={onCloseAutoFocus}
+      footer={<LoginActions login={login} isMobile showStart={showStart} onCancel={handleCancel} />}
+    >
+      <LoginBody login={login} />
+    </SettingsDialog>
   );
 }

@@ -43,7 +43,9 @@ function DraftContributor({
   onSave,
   onInvalid,
   onDiscard,
+  ownsSaveError,
 }: {
+  ownsSaveError?: boolean;
   id: string;
   order?: number;
   initialRevision?: number;
@@ -65,6 +67,7 @@ function DraftContributor({
     canSave,
     invalidReason: canSave ? undefined : `${id} is invalid`,
     onInvalid,
+    ownsSaveError,
     save: async (submittedRevision) => {
       await onSave(submittedRevision);
       setSavedRevision(submittedRevision as number);
@@ -98,6 +101,32 @@ function InvalidWithoutReasonContributor() {
     discard: vi.fn(),
   });
   return null;
+}
+
+function ClosedInvalidFieldContributor({ onInvalid }: { onInvalid: () => void }) {
+  const [open, setOpen] = useState(false);
+  useSettingsSaveContributor({
+    id: "closed-invalid-field",
+    revision: 1,
+    isDirty: true,
+    canSave: false,
+    invalidFields: [
+      { elementId: "invalid-name", message: "Enter a name" },
+      { elementId: "invalid-description", message: "Enter a description" },
+    ],
+    onInvalid: () => {
+      onInvalid();
+      window.setTimeout(() => setOpen(true), 48);
+    },
+    save: vi.fn(),
+    discard: vi.fn(),
+  });
+  return open ? (
+    <div>
+      <input id="invalid-name" aria-label="Name" />
+      <input id="invalid-description" aria-label="Description" />
+    </div>
+  ) : null;
 }
 
 function BooleanDraftContributor({ pending }: { pending: Deferred }) {
@@ -141,6 +170,20 @@ afterEach(() => {
   clearNavigationBlockerForTests();
   vi.restoreAllMocks();
 });
+
+function renderFailingSave(ownsSaveError: boolean, cause: string) {
+  render(
+    <SettingsSaveProvider>
+      <DraftContributor
+        id={APPEARANCE_ID}
+        ownsSaveError={ownsSaveError}
+        onSave={() => {
+          throw new Error(cause);
+        }}
+      />
+    </SettingsSaveProvider>,
+  );
+}
 
 describe("SettingsSaveProvider", () => {
   it("keeps the generic standalone save action above the app status bar", async () => {
@@ -404,6 +447,35 @@ describe("SettingsSaveProvider save state", () => {
     expect(onInvalid).toHaveBeenCalledOnce();
     expect(onSave).not.toHaveBeenCalled();
   });
+
+  it("waits until the first invalid field becomes visible after its owner opens", async () => {
+    const onInvalid = vi.fn();
+    render(
+      <SettingsSaveProvider>
+        <ClosedInvalidFieldContributor onInvalid={onInvalid} />
+      </SettingsSaveProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "2 fields need attention" }));
+
+    const input = await screen.findByRole("textbox", { name: "Name" });
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    expect(onInvalid).toHaveBeenCalledOnce();
+  });
+
+  it.each([false, true])(
+    "shows a failed save cause unless the page already does (ownsSaveError=%s)",
+    async (ownsSaveError) => {
+      const cause = "The server is unavailable.";
+      renderFailingSave(ownsSaveError, cause);
+
+      fireEvent.click(await screen.findByRole("button", { name: SAVE_CHANGES_LABEL }));
+
+      expect(await screen.findByRole("button", { name: "Retry save" })).toBeTruthy();
+      expect(screen.getByTestId(FLOATING_SAVE_TEST_ID).getAttribute("data-status")).toBe("error");
+      expect(screen.queryByText(cause) === null).toBe(ownsSaveError);
+    },
+  );
 
   it("refuses an invalid save when a contributor has no reason text", async () => {
     render(

@@ -29,6 +29,7 @@ type KubernetesProfilePageSaveOptions = {
   connectionLoaded: boolean;
   canManage: boolean;
   invalidReason?: string;
+  invalidFields?: import("../settings-save-provider").SettingsInvalidField[];
   onInvalid?: () => void;
   saveConnection: (form: KubernetesExecutorForm) => Promise<void>;
   markConnectionSaved: (form: KubernetesExecutorForm) => void;
@@ -49,6 +50,18 @@ function profileHasPendingChanges(
   return revision !== savedRevision || authPending;
 }
 
+function canSaveProfilePage(
+  enabled: boolean,
+  baselineReady: boolean,
+  canManage: boolean,
+  invalidReason: string | undefined,
+  invalidFields: import("../settings-save-provider").SettingsInvalidField[] | undefined,
+): boolean {
+  if (!enabled || !baselineReady || !canManage) return false;
+  if (invalidReason) return false;
+  return !invalidFields || invalidFields.length === 0;
+}
+
 export function useKubernetesProfilePageSaveContributor({
   enabled,
   executorId,
@@ -62,6 +75,7 @@ export function useKubernetesProfilePageSaveContributor({
   connectionLoaded,
   canManage,
   invalidReason,
+  invalidFields,
   onInvalid,
   saveConnection,
   markConnectionSaved,
@@ -127,8 +141,9 @@ export function useKubernetesProfilePageSaveContributor({
     id: `kubernetes-profile-page:${profileId}`,
     revision,
     isDirty: enabled && baselineReady && canManage && (connectionDirty || profileDirty),
-    canSave: enabled && baselineReady && canManage && !invalidReason,
+    canSave: canSaveProfilePage(enabled, baselineReady, canManage, invalidReason, invalidFields),
     invalidReason,
+    invalidFields,
     onInvalid,
     save: handleSave,
     discard,

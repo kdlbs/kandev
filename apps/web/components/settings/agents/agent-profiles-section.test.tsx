@@ -68,6 +68,11 @@ vi.mock("@/app/actions/agents", () => ({
   duplicateAgentProfileAction: mocks.duplicateAgentProfileAction,
 }));
 
+vi.mock("@/components/settings/profile-duplicate-dialog", () => ({
+  ProfileDuplicateDialog: ({ source, open }: { source: AgentProfile; open: boolean }) =>
+    open ? <div data-testid="duplicate-dialog">{source.id}</div> : null,
+}));
+
 vi.mock("@/components/toast-provider", () => ({
   useToast: () => ({ toast: mocks.toast }),
 }));
@@ -374,18 +379,15 @@ describe("ProfileRow duplicate", () => {
   });
   afterEach(() => cleanup());
 
-  it("calls the duplicate action with the profile id", async () => {
-    mocks.duplicateAgentProfileAction.mockResolvedValue({
-      id: "p-3",
-      name: "Alpha Copy",
-    } as unknown as AgentProfile);
+  it("opens the duplicate dialog for the profile without copying yet", () => {
     renderRows();
 
     const row = screen.getByLabelText(ALPHA_PROFILE_NAME).closest(PROFILE_ROW_SELECTOR);
     if (!row) throw new Error(`no row for ${ALPHA_PROFILE_NAME}`);
     fireEvent.click(row.querySelector(DUP_ACTION_SELECTOR)!);
 
-    await waitFor(() => expect(mocks.duplicateAgentProfileAction).toHaveBeenCalledWith("p-1"));
+    expect(screen.getByTestId("duplicate-dialog").textContent).toBe("p-1");
+    expect(mocks.duplicateAgentProfileAction).not.toHaveBeenCalled();
   });
 
   it("keeps saved native Codex profiles while disabling duplicate when the feature is off", () => {
@@ -439,10 +441,6 @@ describe("ProfileRow responsive actions", () => {
   });
 
   it("wires menu duplicate and delete to the shared row behavior", async () => {
-    mocks.duplicateAgentProfileAction.mockResolvedValue({
-      id: "p-3",
-      name: "Alpha Copy",
-    } as unknown as AgentProfile);
     mocks.deleteAgentProfileAction.mockResolvedValue({ status: "ok" });
     renderWithTooltipProvider(<ProfileRow agent={AGENT} profile={AGENT.profiles[0]} />);
 
@@ -452,7 +450,7 @@ describe("ProfileRow responsive actions", () => {
     fireEvent.click(row.querySelector(DELETE_ACTION_SELECTOR)!);
     fireEvent.click(await screen.findByTestId("agent-profile-delete-confirm"));
 
-    await waitFor(() => expect(mocks.duplicateAgentProfileAction).toHaveBeenCalledWith("p-1"));
+    expect(screen.getByTestId("duplicate-dialog").textContent).toBe("p-1");
     await waitFor(() => expect(mocks.deleteAgentProfileAction).toHaveBeenCalledWith("p-1"));
   });
 

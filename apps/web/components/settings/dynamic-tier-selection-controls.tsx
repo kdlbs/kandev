@@ -1,6 +1,6 @@
 import { useTranslation } from "react-i18next";
+import { SettingsNativeSelect } from "@/components/settings/settings-native-select";
 import type { DynamicAgentCandidate } from "@/lib/types/agent-profile";
-import { settingsControlClassName } from "./settings-control";
 
 export function withTierSelection(
   candidate: DynamicAgentCandidate,
@@ -35,10 +35,7 @@ function SelectionField({
   return (
     <label className="grid min-w-0 gap-1 text-xs text-muted-foreground">
       {label}
-      <select
-        className={settingsControlClassName(
-          "w-full min-w-0 cursor-pointer rounded-md border border-input bg-background px-2 text-foreground",
-        )}
+      <SettingsNativeSelect
         aria-label={label}
         value={value}
         onChange={(event) => onChange(event.target.value)}
@@ -51,7 +48,7 @@ function SelectionField({
         {!options.some(([key]) => key === value) && (
           <option value={value}>{t("agents:tierStoredUnsupported", { value })}</option>
         )}
-      </select>
+      </SettingsNativeSelect>
     </label>
   );
 }

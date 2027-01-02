@@ -6,6 +6,7 @@ import { Button } from "@kandev/ui/button";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { WatcherSettingsCard } from "@/components/integrations/watcher-settings-card";
 import { useToast } from "@/components/toast-provider";
+import { useWatchStaleError } from "@/components/integrations/watch-stale-error";
 import { useLinearIssueWatches } from "@/hooks/domains/linear/use-linear-issue-watches";
 import { useWatcherEnabledDrafts } from "@/components/integrations/use-watcher-enabled-drafts";
 import { ResetWatchDialog, useWatchResetController } from "@/components/watches/reset-watch-dialog";
@@ -32,26 +33,16 @@ function useToastedActions({ create, update, remove, trigger, reset }: RawAction
 
   const wrappedCreate = useCallback(
     async (req: Parameters<typeof create>[0]) => {
-      try {
-        await create(req);
-        toast({ description: t("linear:watcherCreated"), variant: "success" });
-      } catch (err) {
-        toast({ description: t("linear:createFailed", { error: String(err) }), variant: "error" });
-        throw err;
-      }
+      await create(req);
+      toast({ description: t("linear:watcherCreated"), variant: "success" });
     },
     [create, t, toast],
   );
 
   const wrappedUpdate = useCallback(
     async (id: string, req: Parameters<typeof update>[1], rowWorkspaceId: string) => {
-      try {
-        await update(id, req, rowWorkspaceId);
-        toast({ description: t("linear:watcherUpdated"), variant: "success" });
-      } catch (err) {
-        toast({ description: t("linear:updateFailed", { error: String(err) }), variant: "error" });
-        throw err;
-      }
+      await update(id, req, rowWorkspaceId);
+      toast({ description: t("linear:watcherUpdated"), variant: "success" });
     },
     [update, t, toast],
   );
@@ -126,6 +117,7 @@ function useEnabledDrafts(items: LinearIssueWatch[], update: RawActions["update"
 
 export function LinearIssueWatchersSection() {
   const { t } = useTranslation();
+  const staleError = useWatchStaleError("linear");
   const { items, loading, create, update, remove, trigger, previewReset, reset } =
     useLinearIssueWatches();
   const actions = useToastedActions({ create, update, remove, trigger, reset });
@@ -178,6 +170,7 @@ export function LinearIssueWatchersSection() {
 
   return (
     <SettingsSection
+      framed={false}
       icon={<IconBellRinging className="h-5 w-5" />}
       title={t("linear:linearWatchers")}
       description={t("linear:linearWatchersDescription")}
@@ -218,6 +211,7 @@ export function LinearIssueWatchersSection() {
           if (!w) throw new Error("update without editing watch");
           return actions.update(id, req, w.workspaceId);
         }}
+        onStaleError={staleError}
       />
       {resetCtrl.resetting && (
         <ResetWatchDialog

@@ -5,21 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@kandev/ui/dialog";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerDescription,
-} from "@kandev/ui/drawer";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { useMCPAssignmentTasks } from "@/hooks/domains/workspace/use-mcp-assignment-tasks";
 import {
   useMCPAssignmentTargets,
@@ -53,54 +39,23 @@ function AssignmentShell({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
   const [trigger] = useState(() => document.activeElement as HTMLElement | null);
   const restoreFocus = (event: Event) => {
     event.preventDefault();
     trigger?.focus();
   };
-  const body = (
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">{children}</div>
-  );
-  const actions = (
-    <div className="flex shrink-0 flex-wrap justify-between gap-2 border-t p-4">{footer}</div>
-  );
-  if (isMobile)
-    return (
-      <Drawer open onOpenChange={(open) => !open && onClose()}>
-        <DrawerContent
-          data-testid="mcp-assignment-chooser"
-          onCloseAutoFocus={restoreFocus}
-          className="h-[min(85dvh,42rem)] overflow-hidden pb-[max(0.5rem,env(safe-area-inset-bottom))]"
-        >
-          <DrawerHeader className="shrink-0 border-b text-left">
-            <DrawerTitle className="wrap-anywhere">
-              {t("settings:mcpAssignmentTitle", { name })}
-            </DrawerTitle>
-            <DrawerDescription>{t("settings:mcpAssignmentDescription")}</DrawerDescription>
-          </DrawerHeader>
-          {body}
-          {actions}
-        </DrawerContent>
-      </Drawer>
-    );
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        data-testid="mcp-assignment-chooser"
-        onCloseAutoFocus={restoreFocus}
-        className="flex max-h-[80dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg"
-      >
-        <DialogHeader className="shrink-0 border-b p-4 pr-12">
-          <DialogTitle className="wrap-anywhere">
-            {t("settings:mcpAssignmentTitle", { name })}
-          </DialogTitle>
-          <DialogDescription>{t("settings:mcpAssignmentDescription")}</DialogDescription>
-        </DialogHeader>
-        {body}
-        {actions}
-      </DialogContent>
-    </Dialog>
+    <SettingsDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={t("settings:mcpAssignmentTitle", { name })}
+      description={t("settings:mcpAssignmentDescription")}
+      contentTestId="mcp-assignment-chooser"
+      onCloseAutoFocus={restoreFocus}
+      footer={<div className="flex w-full flex-wrap justify-between gap-2">{footer}</div>}
+    >
+      {children}
+    </SettingsDialog>
   );
 }
 

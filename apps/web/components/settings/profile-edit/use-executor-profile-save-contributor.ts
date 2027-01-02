@@ -47,6 +47,7 @@ type ExecutorProfileSaveContributorOptions = {
   isKubernetes: boolean;
   canManageKubernetes: boolean;
   invalidReason?: string;
+  invalidFields?: import("../settings-save-provider").SettingsInvalidField[];
   onInvalid?: () => void;
   save: (payload: ExecutorProfileSavePayload) => Promise<void>;
   discard: () => void;
@@ -63,6 +64,7 @@ export function useExecutorProfileSaveContributor({
   isKubernetes,
   canManageKubernetes,
   invalidReason,
+  invalidFields,
   onInvalid,
   save,
   discard,
@@ -102,8 +104,9 @@ export function useExecutorProfileSaveContributor({
     id: `executor-profile:${profileId}`,
     revision,
     isDirty: enabled && baselineReady && allowed && isDirty,
-    canSave: enabled && baselineReady && allowed && !invalidReason,
+    canSave: enabled && baselineReady && allowed && !invalidReason && !invalidFields?.length,
     invalidReason,
+    invalidFields,
     onInvalid,
     save: handleSave,
     discard,

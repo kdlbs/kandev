@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeFlagState } from "@/lib/types/runtime-flags";
@@ -47,6 +48,8 @@ vi.mock("../settings-save-provider", async () => {
     }
   }
   return {
+    SettingsSaveDirtyScope: ({ children }: { children: (dirty: boolean) => ReactNode }) =>
+      children(false),
     useSettingsSaveContributor: (contributor: SettingsSaveContributor) => {
       saveContributor = contributor;
     },
@@ -319,6 +322,9 @@ describe("InstallationControlsSettings", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: SSH_TOGGLE }));
     const authCard = screen.getByTestId(AUTH_CARD_TEST_ID);
+    const authToggle = authCard.querySelector<HTMLButtonElement>("button[aria-expanded]");
+    if (!authToggle) throw new Error("Auth card disclosure missing");
+    fireEvent.click(authToggle);
     fireEvent.click(within(authCard).getByRole("button", { name: /use default/i }));
     if (!saveContributor) throw new Error(MISSING_CONTRIBUTOR);
     await expect(saveContributor.save(saveContributor.revision)).rejects.toThrow();

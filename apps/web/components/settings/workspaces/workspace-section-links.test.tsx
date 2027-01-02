@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -78,7 +78,7 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-import { useWorkspaceSectionCounts, WorkspaceSectionStats } from "./workspace-section-links";
+import { useWorkspaceSectionCounts, workspaceResourceSummary } from "./workspace-section-links";
 
 function resetApiMocks() {
   mocks.listWorkspaceCanvases.mockReset().mockResolvedValue({ canvases: [] });
@@ -127,12 +127,25 @@ describe("useWorkspaceSectionCounts", () => {
   });
 });
 
-describe("WorkspaceSectionStats", () => {
-  it("shows the Canvases tile when the feature is enabled", () => {
-    render(<WorkspaceSectionStats workspaceId="workspace-1" counts={{ canvases: 2 }} />);
+describe("workspaceResourceSummary", () => {
+  const t = ((key: string, options?: Record<string, unknown>) => {
+    const labels: Record<string, string> = {
+      "sidebar:repositories": "Repositories",
+      "workflows:workflows": "Workflows",
+      "canvases:canvases": "Canvases",
+      "settings:secrets": "Secrets",
+      "workspaces:resourceSummary": `${options?.label ?? ""} ${options?.value ?? ""}`,
+    };
+    return labels[key] ?? key;
+  }) as never;
 
-    expect(screen.getByRole("link", { name: /Canvases/ }).getAttribute("href")).toBe(
-      "/settings/workspaces/workspace-1/canvases",
+  it("summarizes only non-empty resources and omits failed probes", () => {
+    expect(
+      workspaceResourceSummary(t, { repositories: 3, workflows: 0, canvases: 2 }, true, false),
+    ).toBe("Repositories 3 · Canvases 2");
+    expect(workspaceResourceSummary(t, { repositories: undefined, secrets: 1 }, true, false)).toBe(
+      "Secrets 1",
     );
+    expect(workspaceResourceSummary(t, {}, true, false)).toBe("");
   });
 });

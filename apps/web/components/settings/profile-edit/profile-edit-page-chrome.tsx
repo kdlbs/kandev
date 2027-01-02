@@ -6,16 +6,6 @@ import { IconTrash } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { Checkbox } from "@kandev/ui/checkbox";
-import { Label } from "@kandev/ui/label";
-import { Separator } from "@kandev/ui/separator";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@kandev/ui/dialog";
 import { getExecutorLabel } from "@/lib/executor-icons";
 import type { Executor, ExecutorProfile } from "@/lib/types/http";
 import { useTranslation } from "react-i18next";
@@ -25,8 +15,9 @@ import {
   SettingsGroup,
   SettingsRow,
 } from "@/components/settings/settings-group";
-import { SettingsPageHeader } from "@/components/settings/settings-typography";
+import { SETTINGS_TYPOGRAPHY, SettingsPageHeader } from "@/components/settings/settings-typography";
 import { settingsActionClassName } from "@/components/settings/settings-control";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 
 export type SaveStatus = "idle" | "loading" | "success" | "error";
 
@@ -67,7 +58,7 @@ export function ProfileHeader({
   actions?: ReactNode;
 }) {
   return (
-    <>
+    <div className="min-w-0">
       <SettingsPageHeader
         title={
           <span className="flex min-w-0 flex-wrap items-center gap-2 break-words">
@@ -79,8 +70,7 @@ export function ProfileHeader({
         tabs={tabs}
         actions={actions}
       />
-      <Separator className="mb-6" />
-    </>
+    </div>
   );
 }
 
@@ -140,33 +130,16 @@ export function DeleteProfileDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t("executors:deleteProfile")}</DialogTitle>
-          <DialogDescription>{t("executors:areYouSureThisActionCannot")}</DialogDescription>
-        </DialogHeader>
-        {hasRelatedContainers && (
-          <div className="space-y-3 rounded-md border p-3">
-            <p className="text-sm text-muted-foreground">
-              {t("executors:relatedDockerContainersRemoved", {
-                count: relatedDockerContainerCount,
-              })}
-            </p>
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="remove-related-docker-containers"
-                checked={shouldRemoveRelatedContainers}
-                onCheckedChange={(checked) => setRemoveRelatedContainers(checked === true)}
-              />
-              <Label htmlFor="remove-related-docker-containers" className="cursor-pointer text-sm">
-                {t("executors:removeRelatedDockerContainers")}
-              </Label>
-            </div>
-          </div>
-        )}
-        <DialogFooter>
+    <SettingsDialog
+      open={open}
+      onOpenChange={handleOpenChange}
+      title={t("executors:deleteProfile")}
+      description={t("executors:areYouSureThisActionCannot")}
+      contentTestId="delete-profile-dialog"
+      footer={
+        <>
           <Button
+            type="button"
             variant="outline"
             onClick={() => onOpenChange(false)}
             className={settingsActionClassName("cursor-pointer")}
@@ -174,6 +147,7 @@ export function DeleteProfileDialog({
             {t("common:cancel")}
           </Button>
           <Button
+            type="button"
             variant="destructive"
             onClick={() =>
               onDelete({ removeRelatedDockerContainers: shouldRemoveRelatedContainers })
@@ -183,8 +157,29 @@ export function DeleteProfileDialog({
           >
             {deleting ? t("executors:deleting") : t("executors:delete")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      {hasRelatedContainers && (
+        <div className="space-y-2">
+          <p className={SETTINGS_TYPOGRAPHY.fieldLabel}>
+            {t("executors:relatedDockerContainersRemoved", {
+              count: relatedDockerContainerCount,
+            })}
+          </p>
+          <label
+            htmlFor="remove-related-docker-containers"
+            className="flex cursor-pointer items-center gap-2 text-sm max-md:min-h-11"
+          >
+            <Checkbox
+              id="remove-related-docker-containers"
+              checked={shouldRemoveRelatedContainers}
+              onCheckedChange={(checked) => setRemoveRelatedContainers(checked === true)}
+            />
+            <span>{t("executors:removeRelatedDockerContainers")}</span>
+          </label>
+        </div>
+      )}
+    </SettingsDialog>
   );
 }

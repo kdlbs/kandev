@@ -85,6 +85,36 @@ describe("SettingsGroup structure", () => {
       "Open a new task after you create it.",
     );
   });
+
+  it("keeps row controls in a shared column and reserves trailing action space", () => {
+    const { container } = render(
+      <SettingsGroup title="Profiles">
+        <SettingsRow
+          label="Default profile"
+          control={<input aria-label="Default profile value" />}
+          controlWrapperTestId="profile-control"
+          trailingAction={<button type="button" aria-label="Edit profile" />}
+        />
+        <SettingsRow
+          label="Code review profile"
+          control={<input aria-label="Code review profile value" />}
+          controlWrapperTestId="review-control"
+          reserveTrailingActionSpace
+        />
+      </SettingsGroup>,
+    );
+
+    expect(screen.getByTestId("profile-control").parentElement?.className).toContain(
+      "md:w-[320px]",
+    );
+    expect(screen.getByTestId("review-control").parentElement?.className).toContain("md:w-[320px]");
+    const actionSlots = container.querySelectorAll("[data-settings-row-action]");
+    expect(actionSlots).toHaveLength(2);
+    expect(actionSlots[0].contains(screen.getByRole("button", { name: "Edit profile" }))).toBe(
+      true,
+    );
+    expect(actionSlots[1].getAttribute("aria-hidden")).toBe("true");
+  });
 });
 
 describe("SettingsGroup interactions", () => {

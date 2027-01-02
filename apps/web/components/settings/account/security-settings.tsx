@@ -1,5 +1,6 @@
 "use client";
 
+import { SettingsFieldError } from "@/components/settings/settings-error";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
@@ -37,7 +38,9 @@ import { formatDateTime, formatRelativeTime } from "@/lib/i18n/formats";
 import { mapUserSettingsResponse } from "@/lib/ssr/user-settings";
 import { isUserSettingsResponseCurrent } from "@/lib/settings/user-settings-revision";
 import { SettingsCardHeader } from "@/components/settings/settings-card-header";
-import { SettingsErrorText, SettingsFieldLabel } from "@/components/settings/settings-typography";
+import { settingsSelectTriggerClassName } from "@/components/settings/settings-control";
+import { cn } from "@/lib/utils";
+import { SettingsFieldLabel } from "@/components/settings/settings-typography";
 import { SsoAccountCard } from "@/components/settings/account/sso-account-card";
 import { useNow } from "@/hooks/use-now";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
@@ -118,7 +121,7 @@ function ChangePasswordCard() {
             />
           </div>
           {error && (
-            <SettingsErrorText data-testid="account-password-error">{error}</SettingsErrorText>
+            <SettingsFieldError data-testid="account-password-error">{error}</SettingsFieldError>
           )}
           {success && (
             <p className="text-xs text-muted-foreground" data-testid="account-password-success">
@@ -286,7 +289,7 @@ function LastSeenDisplaySelect({
         <SelectTrigger
           id="last-seen-display"
           data-testid="last-seen-display-select"
-          className="min-h-[44px] cursor-pointer"
+          className={cn(settingsSelectTriggerClassName, "cursor-pointer")}
         >
           <SelectValue />
         </SelectTrigger>
@@ -395,6 +398,7 @@ function SessionsCard() {
   }, []);
 
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: "account-last-seen-display",
     order: 30,
     revision: draftDisplay,
@@ -451,7 +455,7 @@ function SessionsCard() {
             and when the sessions API fails. */}
         <LastSeenDisplaySelect value={draftDisplay} onChange={onDisplayChange} />
         {error && (
-          <SettingsErrorText data-testid="account-sessions-error">{error}</SettingsErrorText>
+          <SettingsFieldError data-testid="account-sessions-error">{error}</SettingsFieldError>
         )}
         {!loaded && !error && (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -536,9 +540,9 @@ function ResolveHostnamesCard() {
           />
         </div>
         {error && (
-          <SettingsErrorText data-testid="account-resolve-hostnames-error">
+          <SettingsFieldError data-testid="account-resolve-hostnames-error">
             {error}
-          </SettingsErrorText>
+          </SettingsFieldError>
         )}
       </CardContent>
     </SettingsCard>
@@ -548,7 +552,7 @@ function ResolveHostnamesCard() {
 /** Renders the account security settings section. */
 export function SecuritySettings() {
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <ChangePasswordCard />
       <SsoAccountCard />
       <ResolveHostnamesCard />

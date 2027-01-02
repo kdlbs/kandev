@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Agent, AgentProfile } from "@/lib/types/http";
 import {
@@ -6,43 +6,32 @@ import {
   useProfileDuplicateAction,
 } from "./agent-profile-duplicate-action";
 
-type ToastArgs = {
-  title?: string;
-  description?: string;
-  variant?: "default" | "success" | "error" | "loading";
-};
-
-const duplicateAction = vi.fn<(id: string) => Promise<AgentProfile>>();
-const saveAll = vi.fn<() => Promise<{ canLeave: boolean; failedIds: Set<string> }>>();
 const cancelPendingNavigation = vi.fn<() => void>();
 const routerPush = vi.fn<(href: string) => void>();
-const toast = vi.fn<(args: ToastArgs) => void>();
-const setState = vi.fn<() => void>();
+const applyDuplicate = vi.fn<(agent: Agent, created: AgentProfile) => void>();
+const bypass = vi.fn<(run: () => void) => void>((run) => run());
 const MISSING_NAME_REASON = "missing name";
 const BAD_PROVIDER_REASON = "bad provider";
 
 const hoisted = vi.hoisted(() => ({
-  coordinatorInvalidReason: undefined as string | undefined,
+  contributorStates: [] as { id: string; isDirty: boolean }[],
 }));
 
-vi.mock("@/app/actions/agents", () => ({
-  duplicateAgentProfileAction: (id: string) => duplicateAction(id),
+vi.mock("@/hooks/domains/settings/use-profile-duplicate", () => ({
+  useApplyProfileDuplicate: () => applyDuplicate,
 }));
-vi.mock("@/components/state-provider", () => ({ useAppStoreApi: () => ({ setState }) }));
-vi.mock("@/components/toast-provider", () => ({ useToast: () => ({ toast }) }));
 vi.mock("@/components/settings/settings-save-provider", () => ({
   useSettingsSaveCoordinator: () => ({
-    saveAll,
-    invalidReason: hoisted.coordinatorInvalidReason,
+    contributorStates: hoisted.contributorStates,
     cancelPendingNavigation,
   }),
 }));
 vi.mock("@/lib/routing/client-router", () => ({ useRouter: () => ({ push: routerPush }) }));
 vi.mock("@/lib/routing/navigation-guard", () => ({
-  runWithNavigationBlockerBypassed: (fn: () => void) => fn(),
+  runWithNavigationBlockerBypassed: (run: () => void) => bypass(run),
 }));
 vi.mock("@/components/settings/agent-profile-page-state", () => ({
-  errorMessage: (error: unknown) => (error instanceof Error ? error.message : String(error)),
+  buildProfileUpdatePatch: (draft: AgentProfile) => ({ command_prefix: draft.commandPrefix }),
 }));
 
 describe("resolveProfileEditorInvalidReason", () => {
@@ -97,151 +86,66 @@ describe("resolveProfileEditorInvalidReason", () => {
   });
 });
 
-/** Builds an Agent fixture for the duplicate-action harness. */
-function agent(): Agent {
-  return { id: "a1", name: "mock-agent", profiles: [] } as unknown as Agent;
-}
+const agent = { id: "a1", name: "mock-agent", profiles: [] } as unknown as Agent;
+const saved = { id: "p1", name: "Default", commandPrefix: "" } as unknown as AgentProfile;
+const draft = { ...saved, commandPrefix: "wrap --" };
+const copy = { id: "p2", name: "Default Copy" } as unknown as AgentProfile;
 
-type DraftOverrides = Partial<Omit<AgentProfile, "id" | "agentId" | "name">> & {
-  id?: string;
-  agentId?: string;
-  name?: string;
-};
-
-/** Builds a profile draft (SettingsSaveContributor) for the duplicate-action harness. */
-function draft(overrides: DraftOverrides = {}): AgentProfile {
-  return {
-    id: "p1",
-    agentId: "a1",
-    name: "Default",
-    agentDisplayName: "Mock",
-    model: "mock-fast",
-    allowIndexing: false,
-    autoApprove: false,
-    cliFlags: [],
-    cliPassthrough: false,
-    enabled: true,
-    createdAt: "",
-    updatedAt: "",
-    ...overrides,
-  } as unknown as AgentProfile;
-}
-
-/** Renders the duplicate action with the settings save provider and navigation guard. */
-function Harness({ profileDraft = draft() }: { profileDraft?: AgentProfile }) {
-  const { handleDuplicate, duplicating } = useProfileDuplicateAction({
-    agent: agent(),
-    draft: profileDraft,
-    modelConfigResolutionPending: false,
-    translate: (key: string) => key,
-  });
-  return (
-    <button type="button" onClick={() => void handleDuplicate()} aria-busy={duplicating}>
-      duplicate
-    </button>
+function renderAction(isDirty: boolean) {
+  return renderHook(() =>
+    useProfileDuplicateAction({
+      agent,
+      draft: isDirty ? draft : saved,
+      savedProfile: saved,
+      isDirty,
+      pendingMcpRef: { current: null },
+    }),
   );
-}
-
-/** Reads the most recently pushed toast from the harness. */
-function lastToast(): ToastArgs {
-  const call = toast.mock.calls.at(-1);
-  return call ? call[0] : {};
 }
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
-  hoisted.coordinatorInvalidReason = undefined;
+  hoisted.contributorStates = [];
 });
 
 describe("useProfileDuplicateAction", () => {
-  it("aborts without POSTing when a contributor cannot save", async () => {
-    saveAll.mockResolvedValue({ canLeave: false, failedIds: new Set() });
-    render(<Harness />);
+  it("hands unsaved edits to the dialog instead of saving the source", () => {
+    const { result } = renderAction(true);
+    expect(result.current.dialog).toBeNull();
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "duplicate" }));
-    });
+    act(() => result.current.openDuplicate());
 
-    expect(duplicateAction).not.toHaveBeenCalled();
-    expect(routerPush).not.toHaveBeenCalled();
+    expect(result.current.dialog?.open).toBe(true);
+    expect(result.current.dialog?.changes).toEqual({ command_prefix: "wrap --" });
   });
 
-  it("toasts the coordinator invalid reason when the profile draft is valid but MCP is not", async () => {
-    hoisted.coordinatorInvalidReason = "MCP server URL invalid";
-    saveAll.mockResolvedValue({ canLeave: false, failedIds: new Set() });
-    render(<Harness />);
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "duplicate" }));
-    });
-
-    expect(duplicateAction).not.toHaveBeenCalled();
-    expect(lastToast().description).toBe("MCP server URL invalid");
+  it("sends no changes for a clean page", () => {
+    const { result } = renderAction(false);
+    act(() => result.current.openDuplicate());
+    expect(result.current.dialog?.changes).toBeUndefined();
   });
 
-  it("toasts the profile-name validation reason when the draft name is empty", async () => {
-    saveAll.mockResolvedValue({ canLeave: false, failedIds: new Set() });
-    render(<Harness profileDraft={draft({ name: "  " })} />);
+  it("opens the copy without a leave warning", () => {
+    const { result } = renderAction(true);
+    act(() => result.current.openDuplicate());
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "duplicate" }));
-    });
+    act(() => result.current.dialog?.onDuplicated(copy));
 
-    expect(duplicateAction).not.toHaveBeenCalled();
-    expect(lastToast().description).toBe("agents:profileNameRequired");
-  });
-
-  it("falls back to a generic toast when the save is blocked without a specific reason", async () => {
-    // canLeave=false with no invalidReason and a valid draft: another save is
-    // in flight or newer changes appeared. The abort must still be visible.
-    saveAll.mockResolvedValue({ canLeave: false, failedIds: new Set() });
-    render(<Harness />);
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "duplicate" }));
-    });
-
-    expect(duplicateAction).not.toHaveBeenCalled();
-    expect(lastToast().description).toBe("agents:duplicateSaveBlocked");
-  });
-
-  it("POSTs, merges, toasts, and SPA-navigates when the save succeeds", async () => {
-    saveAll.mockResolvedValue({ canLeave: true, failedIds: new Set() });
-    duplicateAction.mockResolvedValue(draft({ id: "p2", name: "Default Copy" }));
-    render(<Harness />);
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "duplicate" }));
-    });
-
-    expect(duplicateAction).toHaveBeenCalledTimes(1);
-    expect(duplicateAction).toHaveBeenCalledWith("p1");
-    expect(setState).toHaveBeenCalledTimes(1);
-    expect(cancelPendingNavigation).toHaveBeenCalledTimes(1);
+    expect(applyDuplicate).toHaveBeenCalledWith(agent, copy);
+    expect(cancelPendingNavigation).toHaveBeenCalled();
+    expect(bypass).toHaveBeenCalled();
     expect(routerPush).toHaveBeenCalledWith("/settings/agents/mock-agent/profiles/p2");
-    expect(toast.mock.calls.some(([t]) => t?.title === "agents:duplicateProfileSuccess")).toBe(
-      true,
-    );
   });
 
-  it("ignores a second click while the first duplicate is in flight", async () => {
-    saveAll.mockResolvedValue({ canLeave: true, failedIds: new Set() });
-    let resolveDuplicate: (value: AgentProfile) => void = () => undefined;
-    duplicateAction.mockImplementation(
-      () =>
-        new Promise<AgentProfile>((resolve) => {
-          resolveDuplicate = resolve;
-        }),
-    );
-    render(<Harness />);
+  it("keeps the leave warning for a draft that the copy does not receive", () => {
+    hoisted.contributorStates = [{ id: "agent-profile-mcp-selection:p1:w1", isDirty: true }];
+    const { result } = renderAction(false);
+    act(() => result.current.openDuplicate());
 
-    fireEvent.click(screen.getByRole("button", { name: "duplicate" }));
-    fireEvent.click(screen.getByRole("button", { name: "duplicate" }));
-    await act(async () => {
-      resolveDuplicate(draft({ id: "p2", name: "Default Copy" }));
-    });
+    act(() => result.current.dialog?.onDuplicated(copy));
 
-    expect(duplicateAction).toHaveBeenCalledTimes(1);
+    expect(bypass).not.toHaveBeenCalled();
+    expect(routerPush).toHaveBeenCalled();
   });
 });

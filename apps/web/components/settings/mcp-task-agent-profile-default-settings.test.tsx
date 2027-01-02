@@ -7,7 +7,6 @@ import { TooltipProvider } from "@kandev/ui/tooltip";
 import { SettingsSaveProvider } from "./settings-save-provider";
 
 const updateUserSettings = vi.fn();
-const ARIA_CHECKED = "aria-checked";
 const CURRENT_TASK_LABEL = "Creating session profile";
 const WORKSPACE_DEFAULT_LABEL = "Workspace default profile";
 
@@ -50,12 +49,7 @@ describe("MCPTaskAgentProfileDefaultSettings", () => {
     screen.getByRole("heading", { name: "Profile for Tasks Created by Agents" });
     expect(screen.queryByText("create_task_kandev")).toBeNull();
     screen.getByRole("button", { name: "About Profile for Tasks Created by Agents" });
-    expect(screen.getByRole("radio", { name: CURRENT_TASK_LABEL }).getAttribute(ARIA_CHECKED)).toBe(
-      "true",
-    );
-    expect(
-      screen.getByRole("radio", { name: WORKSPACE_DEFAULT_LABEL }).getAttribute(ARIA_CHECKED),
-    ).toBe("false");
+    expect(screen.getByRole("combobox").textContent).toContain(CURRENT_TASK_LABEL);
   });
 
   it("explains why session creation does not use this preference", async () => {
@@ -74,15 +68,11 @@ describe("MCPTaskAgentProfileDefaultSettings", () => {
 
   it("keeps the choice local until Save changes is pressed", async () => {
     renderSettings();
-    const workspaceDefault = screen.getByRole("radio", {
-      name: WORKSPACE_DEFAULT_LABEL,
-    });
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(await screen.findByRole("option", { name: WORKSPACE_DEFAULT_LABEL }));
 
-    fireEvent.click(workspaceDefault);
-
-    expect(workspaceDefault.getAttribute(ARIA_CHECKED)).toBe("true");
+    expect(screen.getByRole("combobox").getAttribute("data-settings-dirty")).toBe("true");
     expect(updateUserSettings).not.toHaveBeenCalled();
-    expect(screen.getByRole("radiogroup").getAttribute("data-settings-dirty")).toBe("true");
     expect(
       screen.getByTestId("mcp-task-profile-default-card").getAttribute("data-settings-dirty"),
     ).toBe("true");
@@ -95,21 +85,20 @@ describe("MCPTaskAgentProfileDefaultSettings", () => {
       }),
     );
     await waitFor(() =>
-      expect(screen.getByRole("radiogroup").getAttribute("data-settings-dirty")).toBe("false"),
+      expect(screen.getByRole("combobox").getAttribute("data-settings-dirty")).toBe("false"),
     );
   });
 
   it("keeps the draft selected when saving fails", async () => {
     updateUserSettings.mockRejectedValueOnce(new Error("save failed"));
     renderSettings();
-    const workspaceDefault = screen.getByRole("radio", {
-      name: WORKSPACE_DEFAULT_LABEL,
-    });
-
-    fireEvent.click(workspaceDefault);
+    fireEvent.click(screen.getByRole("combobox"));
+    fireEvent.click(await screen.findByRole("option", { name: WORKSPACE_DEFAULT_LABEL }));
     fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
 
-    await waitFor(() => expect(workspaceDefault.getAttribute(ARIA_CHECKED)).toBe("true"));
+    await waitFor(() =>
+      expect(screen.getByRole("combobox").textContent).toContain(WORKSPACE_DEFAULT_LABEL),
+    );
     await waitFor(() => expect(screen.getByText("Couldn't save")).toBeTruthy());
   });
 });

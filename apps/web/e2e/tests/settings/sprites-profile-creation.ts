@@ -58,7 +58,10 @@ async function openDraft(page: Page, phone: boolean, name: string) {
   await page.locator("#profile-name").fill(name);
   await expect(page.getByText("Sprites API key is required.", { exact: true })).toBeVisible();
   const saveBar = page.getByTestId("settings-floating-save");
-  await expect(saveBar.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  const save = saveBar.getByRole("button", { name: "Save changes" });
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(page.locator("#profile-sprites-api-key")).toBeFocused();
   await expect(keyPicker(page)).toBeVisible();
   await capture(page, "required");
   return saveBar;

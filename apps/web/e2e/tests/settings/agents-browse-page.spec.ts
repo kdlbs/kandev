@@ -190,16 +190,21 @@ test.describe("Agents browse page", () => {
     // are not collapse behavior and must not fail the scan. Scoped to the
     // settings content region so the sidebar and topbar chrome (which use
     // Radix data-state/aria-expanded legitimately) do not false-positive.
+    const showScript = testPage.getByRole("button", { name: "Show script", exact: true });
+    await expect(showScript).toHaveCount(1);
+    await showScript.click();
+    await expect(testPage.getByText("npm install -g @openai/codex", { exact: true })).toBeVisible();
     const collapseSemantics = await testPage.evaluate(() => {
       const content = document.querySelector('[data-testid="settings-scroll-container"]');
       if (!content) return ["<missing settings-scroll-container>"];
       return [...content.querySelectorAll("[aria-expanded], [aria-controls], [data-state]")]
         .filter(
           (el) =>
-            el.hasAttribute("aria-expanded") ||
-            el.hasAttribute("aria-controls") ||
-            el.getAttribute("data-state") === "open" ||
-            el.getAttribute("data-state") === "closed",
+            !el.closest('[data-testid="install-script-disclosure"]') &&
+            (el.hasAttribute("aria-expanded") ||
+              el.hasAttribute("aria-controls") ||
+              el.getAttribute("data-state") === "open" ||
+              el.getAttribute("data-state") === "closed"),
         )
         .map(
           (el) =>

@@ -332,9 +332,8 @@ export async function submitAgentSetup(
   await page.getByTestId("environment-setup-start-with-agent").click();
   const dialog = page.getByTestId("environment-setup-start-dialog");
   const selector = dialog.getByTestId("environment-setup-workspace-select");
+  await expect(selector).toBeVisible();
   if (workspaces.length > 1) {
-    await dialog.getByTestId("environment-setup-more-options").click();
-    await expect(selector).toBeVisible();
     await selector.click();
     await page.getByRole("option", { name: workspace.name, exact: true }).click();
     await expect(selector).toContainText(workspace.name);
@@ -561,4 +560,17 @@ function readinessResponse(mode: "blocked" | "warn" | "ready", agentId: string) 
       },
     ],
   };
+}
+
+/** Selects a known branch or types an unlisted branch in the setup dialog. */
+export async function chooseSetupBranch(
+  page: Page,
+  repositoryId: string,
+  branch: string,
+): Promise<void> {
+  const dialog = page.getByTestId("environment-setup-start-dialog");
+  await dialog.getByTestId(`environment-setup-branch-${repositoryId}`).click();
+  const search = page.getByPlaceholder("Search branches...");
+  await search.fill(branch);
+  await page.getByRole("option").filter({ hasText: branch }).first().click();
 }

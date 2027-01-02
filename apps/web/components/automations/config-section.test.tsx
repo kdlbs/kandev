@@ -16,6 +16,7 @@ const mockRepositories = [
 const mockState = {
   auth: { user: null },
   workspaces: { items: [] },
+  availableAgents: { items: [], loaded: true, loading: false },
   workflows: {
     items: [
       {

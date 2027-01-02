@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Dialog, DialogContent } from "@kandev/ui/dialog";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
+import { SettingsOperationError } from "@/components/settings/settings-error";
+import { Button } from "@kandev/ui/button";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { useAppStore } from "@/components/state-provider";
 import { ApiError } from "@/lib/api/client";
 import { copySecret, moveSecret } from "@/lib/api/domains/secrets-api";
@@ -43,6 +46,54 @@ export function buildDefaultTargetName(name: string, originToken: string): strin
   return truncateUtf8Bytes(`${name} (from ${originToken})`, MAX_SECRET_NAME_BYTES);
 }
 
+function CopyMoveActions({
+  mode,
+  busy,
+  canSubmit,
+  onSubmit,
+  onCancel,
+}: {
+  mode: CopyMoveMode;
+  busy: boolean;
+  canSubmit: boolean;
+  onSubmit: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={onCancel}
+        disabled={busy}
+        className={controlSizingClassName("standard", "cursor-pointer")}
+      >
+        {t("settings:cancel")}
+      </Button>
+      <Button
+        type="button"
+        onClick={onSubmit}
+        disabled={!canSubmit}
+        className={controlSizingClassName("standard", "cursor-pointer")}
+      >
+        {mode === "copy" ? t("settings:copySecretAction") : t("settings:moveSecretAction")}
+      </Button>
+    </>
+  );
+}
+
+function useTransferSetters(setters: {
+  setMode: (mode: CopyMoveMode) => void;
+  setDestination: (destination: SecretDestination | null) => void;
+  setName: (name: string) => void;
+  setNameError: (error: string | null) => void;
+  clearError: () => void;
+  resetDestinationNames: () => void;
+}) {
+  return useMemo(() => setters, Object.values(setters));
+}
+
 type CopyMoveSecretDialogProps = {
   secret: SecretListItem;
   /** `general` for a Global source, the workspace name otherwise (literal, locale-independent). */
@@ -54,14 +105,12 @@ type CopyMoveSecretDialogProps = {
   onCompleted: (item: SecretListItem, mode: CopyMoveMode) => void;
 };
 
-/** Renders the copy/move secret dialog, wiring form state, destinations, and submission. */
-export function CopyMoveSecretDialog({
-  secret,
-  originToken,
-  open,
-  onClose,
-  onCompleted,
-}: CopyMoveSecretDialogProps) {
+function useCopyMoveDialogState(
+  secret: SecretListItem,
+  originToken: string,
+  open: boolean,
+  onCompleted: CopyMoveSecretDialogProps["onCompleted"],
+) {
   const {
     loading: destinationsLoading,
     error: destinationsError,
@@ -106,64 +155,122 @@ export function CopyMoveSecretDialog({
     open,
   });
   const resetDestinationNames = useCallback(() => setDestinationNamesKey((key) => key + 1), []);
-  // Stable identity: the reset effect depends on this object, so it must not
-  // change every render (the guard inside useTransferFormReset would still
-  // keep behavior correct, but the effect would fire needlessly).
-  const transferSetters = useMemo(
-    () => ({ setMode, setDestination, setName, setNameError, clearError, resetDestinationNames }),
-    [setMode, setDestination, setName, setNameError, clearError, resetDestinationNames],
-  );
+  const transferSetters = useTransferSetters({
+    setMode,
+    setDestination,
+    setName,
+    setNameError,
+    clearError,
+    resetDestinationNames,
+  });
   useTransferFormReset(secret, originToken, open, transferSetters);
+  return {
+    destinationsLoading,
+    destinationsError,
+    retryDestinations,
+    workspaces,
+    mode,
+    setMode,
+    destination,
+    setDestination,
+    name,
+    setName,
+    nameError,
+    setNameError,
+    destinations,
+    workspaceNameById,
+    conflict,
+    nameTooLong,
+    busy,
+    canSubmit,
+    formError,
+    clearError,
+    run,
+  };
+}
+
+/** Renders the copy/move secret dialog, wiring form state, destinations, and submission. */
+export function CopyMoveSecretDialog({
+  secret,
+  originToken,
+  open,
+  onClose,
+  onCompleted,
+}: CopyMoveSecretDialogProps) {
+  const { t } = useTranslation();
+  const state = useCopyMoveDialogState(secret, originToken, open, onCompleted);
+  const {
+    destinationsLoading,
+    destinationsError,
+    retryDestinations,
+    mode,
+    setMode,
+    destination,
+    setDestination,
+    name,
+    setName,
+    nameError,
+    setNameError,
+    destinations,
+    workspaceNameById,
+    conflict,
+    nameTooLong,
+    busy,
+    canSubmit,
+    formError,
+    clearError,
+    run,
+  } = state;
   return (
-    <Dialog
+    <SettingsDialog
       open={open}
       onOpenChange={(next) => {
-        // While a transfer is in flight, no dismiss path (X, Escape, overlay)
-        // may close the dialog: a stale completion must not land in a
-        // reopened session for the same secret.
         if (!next && !busy) {
           onClose();
         }
       }}
-    >
-      <DialogContent
-        showCloseButton={false}
-        className="bottom-0 top-auto left-0 right-0 translate-x-0 translate-y-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] max-h-[100dvh] overflow-hidden rounded-b-none pb-[env(safe-area-inset-bottom)] sm:top-1/2 sm:left-1/2 sm:bottom-auto sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-b-lg"
-      >
-        <CopyMoveDialogBody
-          secretName={secret.name}
-          originToken={originToken}
+      size="form"
+      title={t("settings:copyMoveSecretNamed", { name: secret.name })}
+      description={t("settings:copyMoveDialogHint")}
+      contentTestId="copy-move-secret-dialog"
+      disableClose={busy}
+      error={formError ? <SettingsOperationError title={formError} /> : undefined}
+      footer={
+        <CopyMoveActions
           mode={mode}
-          onModeChange={setMode}
-          destination={destination}
-          destinations={destinations}
-          workspaceNameById={workspaceNameById}
-          onDestinationChange={(next) => {
-            // A 409 pins the name field and a non-409 failure pins the alert;
-            // both are destination-specific, so clear them on target change.
-            if (nameError !== null) {
-              setNameError(null);
-            }
-            clearError();
-            setDestination(next);
-          }}
-          destinationsLoading={destinationsLoading}
-          destinationsError={destinationsError}
-          onRetryDestinations={retryDestinations}
-          name={name}
-          onNameChange={setName}
-          nameError={nameError}
-          nameTooLong={nameTooLong}
-          setNameError={setNameError}
-          conflict={conflict}
-          formError={formError}
-          canSubmit={canSubmit}
           busy={busy}
+          canSubmit={canSubmit}
           onSubmit={run}
-          onClose={onClose}
+          onCancel={onClose}
         />
-      </DialogContent>
-    </Dialog>
+      }
+    >
+      <CopyMoveDialogBody
+        originToken={originToken}
+        mode={mode}
+        onModeChange={setMode}
+        destination={destination}
+        destinations={destinations}
+        workspaceNameById={workspaceNameById}
+        onDestinationChange={(next) => {
+          if (nameError !== null) {
+            setNameError(null);
+          }
+          clearError();
+          setDestination(next);
+        }}
+        destinationsLoading={destinationsLoading}
+        destinationsError={destinationsError}
+        onRetryDestinations={retryDestinations}
+        name={name}
+        onNameChange={setName}
+        nameError={nameError}
+        nameTooLong={nameTooLong}
+        setNameError={setNameError}
+        conflict={conflict}
+        busy={busy}
+      />
+    </SettingsDialog>
   );
 }
 

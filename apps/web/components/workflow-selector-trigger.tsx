@@ -24,11 +24,13 @@ export function WorkflowSelectorTrigger({
   placeholder,
   triggerRef,
   compact = false,
+  id,
 }: {
   selectedWorkflow: { name: string } | undefined;
   placeholder?: string;
   triggerRef: Ref<HTMLButtonElement>;
   compact?: boolean;
+  id?: string;
 }) {
   const { t } = useTranslation();
   const look = compact ? COMPACT : INLINE;
@@ -36,6 +38,7 @@ export function WorkflowSelectorTrigger({
     <PopoverTrigger asChild>
       <Button
         ref={triggerRef}
+        id={id}
         type="button"
         variant={compact ? "outline" : "ghost"}
         className={`${controlSizingClassName("standard")} min-w-0 max-w-full cursor-pointer ${look.button}`}

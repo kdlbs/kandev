@@ -50,6 +50,7 @@ export function RepositoryMCPSelectionSection({
     if (!(await draft.save())) throw new SettingsSaveCancelledError();
   };
   useSettingsSaveContributor({
+    ownsSaveError: true,
     id: `repository-mcp-selection:${repositoryId}:${workspaceId}`,
     revision: JSON.stringify({ workspaceId, selectedIds }),
     isDirty: dirty,

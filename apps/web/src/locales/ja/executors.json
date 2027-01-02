@@ -981,7 +981,6 @@
   "deleteProfileRowDescription": "このプロファイルでタスクを開始できなくなります",
   "environmentSetupLastRunFailed": "前回のセットアップを開始できませんでした",
   "environmentSetupLastRunFailedDescription": "タスクは引き続き保存済みのスクリプトを使用します。不足しているものはエージェントが調べられます。",
-  "environmentSetupMoreOptionsWithWorkspace": "その他のオプション: ワークスペース、追加の指示",
   "environmentSetupReviewPrepareTitle": "準備スクリプトを更新しますか？",
   "prepareScriptRowDefault": "既定のスクリプト。エージェントの起動前に実行されます。",
   "cleanupScriptRowDefault": "既定のスクリプト。セッション終了後に実行されます。",
@@ -994,5 +993,6 @@
   "spritesTestStepCreate": "一時サンドボックスを作成",
   "spritesTestStepCommand": "コマンドを実行",
   "spritesTestStepDelete": "一時サンドボックスを削除",
-  "spritesTestStepUnknown": "不明なテスト手順"
+  "spritesTestStepUnknown": "不明なテスト手順",
+  "environmentSetupUseBranch": "「{{branch}}」を使用"
 }

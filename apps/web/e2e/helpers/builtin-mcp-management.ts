@@ -28,14 +28,16 @@ export async function chooseBuiltin(page: Page, id: string, label: string, touch
     await activate(page.getByTestId(`builtin-mcp-inherit-${id}`), touch);
     return;
   }
-  const choice = page.getByTestId(`builtin-mcp-choice-${id}`).getByRole("switch");
-  const enabled = label !== "Off" && label !== "Blocked";
-  if ((await choice.isChecked()) !== enabled) await activate(choice, touch);
-  if (label === "On by default" || label === "Available") {
-    const defaultChoice = page.getByTestId(`builtin-mcp-default-${id}`).getByRole("switch");
-    if ((await defaultChoice.isChecked()) !== (label === "On by default"))
-      await activate(defaultChoice, touch);
+  const control = page.getByTestId(`builtin-mcp-choice-${id}`);
+  const toggle = control.getByRole("switch");
+  if ((await toggle.count()) > 0) {
+    const enabled = label !== "Off" && label !== "Blocked";
+    if ((await toggle.isChecked()) !== enabled) await activate(toggle, touch);
+    return;
   }
+  await activate(control, touch);
+  const option = page.getByRole("option", { name: label, exact: true });
+  await activate(option, touch);
 }
 export async function checkBuiltinWorkspace(page: Page, api: ApiClient, touch: boolean) {
   const workspace = await api.createWorkspace(`Built-in packages ${Date.now()}`);
@@ -49,10 +51,19 @@ export async function checkBuiltinWorkspace(page: Page, api: ApiClient, touch: b
     const detail = page.getByTestId("builtin-mcp-detail");
     await expect(detail).toContainText("Configuration chats always receive Core and Configuration");
     await expect(page.getByTestId("builtin-mcp-default-configuration")).toHaveCount(0);
+    await activate(detail.getByTestId("builtin-mcp-choice-configuration"), touch);
+    await expect(page.getByRole("option", { name: "Off", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("option", { name: "When a task selects it", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole("option", { name: "On by default", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await activate(detail.getByRole("button", { name: "Back to packages", exact: true }), touch);
     await expect(page.getByTestId("builtin-mcp-package-configuration")).toBeFocused();
     await expect(page.getByTestId("builtin-mcp-detail")).toHaveCount(0);
-    await chooseBuiltin(page, "diagnostics", "Blocked", touch);
+    await expect(page.getByTestId("builtin-mcp-package-core-row")).toContainText("Required");
+    await expect(page.getByTestId("builtin-mcp-choice-core")).toHaveCount(0);
+    await chooseBuiltin(page, "diagnostics", "Off", touch);
     await expect(page.getByTestId("builtin-mcp-choice-diagnostics")).toHaveAttribute(
       "data-settings-dirty",
       "true",
@@ -78,16 +89,18 @@ export async function checkBuiltinWorkspace(page: Page, api: ApiClient, touch: b
       "data-settings-dirty",
       "false",
     );
-    const defaultChoice = page.getByTestId("builtin-mcp-default-diagnostics").getByRole("switch");
-    await expect(defaultChoice).toBeDisabled();
-    await chooseBuiltin(page, "diagnostics", "Available", touch);
-    await expect(defaultChoice).toBeEnabled();
-    await expect(defaultChoice).not.toBeChecked();
-    await chooseBuiltin(page, "diagnostics", "On by default", touch);
-    await expect(defaultChoice).toBeChecked();
+    await chooseBuiltin(page, "diagnostics", "When a task selects it", touch);
     await page.getByTestId("builtin-mcp-packages").screenshot({
       path: test.info().outputPath(`list-workspace-${touch ? "phone" : "desktop"}.png`),
     });
+    await activate(save, touch);
+    await expect
+      .poll(
+        async () =>
+          (await builtinView(api, "workspaces", workspace.id)).policy.packages.diagnostics,
+      )
+      .toBe("available");
+    await chooseBuiltin(page, "diagnostics", "On by default", touch);
     await activate(save, touch);
     await expect
       .poll(

@@ -10,6 +10,10 @@ afterEach(() => cleanup());
 const TEST_ID = "agent-profile-picker";
 const PROFILE_ONE_ID = "p1";
 const PASSTHROUGH_LABEL = "Passthrough profile";
+const ARIA_ENABLED = "false";
+const ARIA_DISABLED = "true";
+const CONTEXT_PROFILE_LABEL = "Review profile";
+const ARIA_DISABLED_ATTRIBUTE = "aria-disabled";
 
 function profile(overrides: Partial<AgentProfileOption> = {}): AgentProfileOption {
   return {
@@ -37,7 +41,7 @@ describe("AgentProfilePicker disabledOptionReason", () => {
 
     fireEvent.click(screen.getByTestId(TEST_ID));
     for (const option of screen.getAllByRole("option")) {
-      expect(option.getAttribute("aria-disabled")).toBe("false");
+      expect(option.getAttribute(ARIA_DISABLED_ATTRIBUTE)).toBe(ARIA_ENABLED);
     }
   });
 
@@ -60,13 +64,14 @@ describe("AgentProfilePicker disabledOptionReason", () => {
 
     fireEvent.click(screen.getByTestId(TEST_ID));
     const options = screen.getAllByRole("option");
-    const labels = options.map((option) => option.textContent?.trim());
-    expect(labels).toEqual(expect.arrayContaining([PASSTHROUGH_LABEL, "Regular profile"]));
+    expect(options.some((option) => option.textContent?.includes(PASSTHROUGH_LABEL))).toBe(true);
+    expect(options.some((option) => option.textContent?.includes("Regular profile"))).toBe(true);
 
     const passthroughOption = options.find((o) => o.textContent?.includes(PASSTHROUGH_LABEL))!;
     const regularOption = options.find((o) => o.textContent?.includes("Regular profile"))!;
-    expect(passthroughOption.getAttribute("aria-disabled")).toBe("true");
-    expect(regularOption.getAttribute("aria-disabled")).toBe("false");
+    expect(passthroughOption.getAttribute(ARIA_DISABLED_ATTRIBUTE)).toBe(ARIA_DISABLED);
+    expect(passthroughOption.textContent).toContain("Uses CLI passthrough");
+    expect(regularOption.getAttribute(ARIA_DISABLED_ATTRIBUTE)).toBe(ARIA_ENABLED);
 
     fireEvent.click(passthroughOption);
     expect(onValueChange).not.toHaveBeenCalled();
@@ -129,5 +134,115 @@ describe("AgentProfilePicker disabled", () => {
     );
 
     expect(screen.getByTestId(TEST_ID).hasAttribute("disabled")).toBe(false);
+  });
+});
+
+describe("AgentProfilePicker profile context", () => {
+  it("shows the agent in the trigger and the agent and model in searchable option lines", () => {
+    render(
+      <TooltipProvider>
+        <AgentProfilePicker
+          profiles={[
+            profile({
+              id: "profile-1",
+              label: CONTEXT_PROFILE_LABEL,
+              agent_name: "Codex",
+              model: "6.3 Astra",
+            }),
+          ]}
+          value="profile-1"
+          onValueChange={vi.fn()}
+          testId={TEST_ID}
+          searchPlaceholder="Search profiles"
+        />
+      </TooltipProvider>,
+    );
+
+    const trigger = screen.getByTestId(TEST_ID);
+    expect(trigger.textContent).toContain(CONTEXT_PROFILE_LABEL);
+    expect(trigger.textContent).toContain("Codex");
+    expect(trigger.textContent).not.toContain("6.3 Astra");
+
+    fireEvent.click(trigger);
+    const option = screen.getByRole("option");
+    expect(option.textContent).toContain(CONTEXT_PROFILE_LABEL);
+    expect(option.textContent).toContain("Codex");
+    expect(option.textContent).toContain("6.3 Astra");
+
+    fireEvent.change(screen.getByPlaceholderText("Search profiles"), {
+      target: { value: "6.3 Astra" },
+    });
+    expect(screen.getByRole("option").textContent).toContain(CONTEXT_PROFILE_LABEL);
+  });
+
+  it("does not repeat agent and model values already present in the profile name", () => {
+    render(
+      <TooltipProvider>
+        <AgentProfilePicker
+          profiles={[
+            profile({
+              id: "profile-1",
+              label: "Claude Opus profile",
+              agent_name: "Claude",
+              model: "Opus",
+            }),
+          ]}
+          value=""
+          onValueChange={vi.fn()}
+          testId={TEST_ID}
+        />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId(TEST_ID));
+    expect(screen.getByRole("option").textContent?.match(/Claude/g)).toHaveLength(1);
+    expect(screen.getByRole("option").textContent?.match(/Opus/g)).toHaveLength(1);
+  });
+
+  it("keeps the empty choice first and a filtered saved value visible without changing it", () => {
+    const onValueChange = vi.fn();
+    render(
+      <TooltipProvider>
+        <AgentProfilePicker
+          profiles={[profile({ id: "profile-1", label: "Unavailable profile" })]}
+          value="profile-1"
+          onValueChange={onValueChange}
+          testId={TEST_ID}
+          fallback={{ value: "none", label: "No default" }}
+          profileFilter={() => false}
+          unavailableLabel="Unavailable saved profile"
+        />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId(TEST_ID));
+    const options = screen.getAllByRole("option");
+    expect(options[0].textContent).toContain("No default");
+    expect(options[1].textContent).toContain("Unavailable saved profile");
+    expect(options[1].getAttribute(ARIA_DISABLED_ATTRIBUTE)).toBe(ARIA_DISABLED);
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it("opens from the keyboard and selects the next profile", () => {
+    const onValueChange = vi.fn();
+    render(
+      <TooltipProvider>
+        <AgentProfilePicker
+          profiles={[profile({ id: "profile-1", label: "Keyboard profile" })]}
+          value=""
+          onValueChange={onValueChange}
+          testId={TEST_ID}
+          fallback={{ value: "none", label: "No default" }}
+          searchPlaceholder="Search profiles"
+        />
+      </TooltipProvider>,
+    );
+
+    fireEvent.keyDown(screen.getByTestId(TEST_ID), { key: "ArrowDown" });
+    const search = screen.getByPlaceholderText("Search profiles");
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    fireEvent.keyDown(search, { key: "Enter" });
+
+    expect(onValueChange).toHaveBeenCalledWith("profile-1");
   });
 });

@@ -6,8 +6,9 @@ import { settingsActionClassName, settingsControlClassName } from "./settings-co
 describe("settings typography contract", () => {
   it("defines one role scale for page, section, card, and field copy", () => {
     expect(SETTINGS_TYPOGRAPHY.pageTitle).toContain("text-2xl");
-    expect(SETTINGS_TYPOGRAPHY.sectionTitle).toContain("text-lg");
-    expect(SETTINGS_TYPOGRAPHY.cardTitle).toContain("text-base");
+    expect(SETTINGS_TYPOGRAPHY.sectionTitle).toContain("text-sm");
+    expect(SETTINGS_TYPOGRAPHY.cardTitle).toContain("text-sm");
+    expect(SETTINGS_TYPOGRAPHY.rowLabel).toContain("text-sm");
     expect(SETTINGS_TYPOGRAPHY.fieldLabel).toContain("text-xs");
     expect(SETTINGS_TYPOGRAPHY.fieldDescription).toContain("text-xs/relaxed");
     expect(SETTINGS_TYPOGRAPHY.error).toContain("text-sm/relaxed");
