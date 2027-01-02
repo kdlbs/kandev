@@ -508,5 +508,8 @@
   "chatCardSendError": "無法傳送訊息，請重試。",
   "chatCardDownloadTypeNotAllowed": "只能下載文字、CSV 或 JSON 檔案。",
   "chatCardDownloadTooLarge": "此檔案過大，無法下載（最大 1 MB）。",
-  "chatCardDownloadInvalidContent": "無法下載此檔案。內容必須是文字。"
+  "chatCardDownloadInvalidContent": "無法下載此檔案。內容必須是文字。",
+  "chatCardImportTypeNotAllowed": "只支援匯入 CSV、JSON、TXT 或 MD 檔案。",
+  "chatCardImportTooLarge": "此檔案太大，無法匯入（上限 256 KB）。",
+  "chatCardImportReadError": "無法讀取此檔案，請嘗試其他文字檔案。"
 }

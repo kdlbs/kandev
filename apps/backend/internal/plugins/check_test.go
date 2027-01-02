@@ -237,8 +237,28 @@ func TestRecipeCheckBindsMarkdown(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("Check = %+v, want OK", result)
 	}
-	if !strings.Contains(string(result.Module), "EmptyState, ListItem, Chart, Table, Tabs, Markdown } = host.ui;") {
+	if !strings.Contains(string(result.Module), "EmptyState, ListItem, Chart, Table, Tabs, Markdown, FilePicker } = host.ui;") {
 		t.Fatalf("module missing Markdown in host.ui destructuring:\n%s", string(result.Module))
+	}
+}
+
+func TestRecipeCheckBindsFilePicker(t *testing.T) {
+	if !strings.Contains(string(cardRecipeDTS), "declare function FilePicker(") {
+		t.Fatalf("card.d.ts missing FilePicker declaration")
+	}
+	if !reservedViewNames["FilePicker"] {
+		t.Fatalf("reservedViewNames missing FilePicker")
+	}
+	source := []byte("export default function Importer() { return null; }")
+	result, err := NewRecipeChecker(&fakeRecipeCompiler{}).Check(context.Background(), "kandev-plugin-importer", "status", source)
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	if !result.OK {
+		t.Fatalf("Check = %+v, want OK", result)
+	}
+	if !strings.Contains(string(result.Module), "EmptyState, ListItem, Chart, Table, Tabs, Markdown, FilePicker } = host.ui;") {
+		t.Fatalf("module missing FilePicker in host.ui destructuring:\n%s", string(result.Module))
 	}
 }
 
@@ -732,7 +752,7 @@ func TestRecipeCheckRejectsReservedViewNames(t *testing.T) {
 		"host", "React", "registry", "openChat", "statusResource", "StatusFrame", "Card",
 		"CardHeader", "CardTitle", "CardContent", "Badge", "Action", "Button", "Row", "myAgent", "a",
 		"TasksFrame", "TaskList", "TaskRow", "Columns", "Column", "tasksResource", "openTask",
-		"Stack", "Form", "Input", "Textarea", "Checkbox", "Select", "Progress", "EmptyState", "ListItem", "Chart", "Table", "Tabs", "Markdown",
+		"Stack", "Form", "Input", "Textarea", "Checkbox", "Select", "Progress", "EmptyState", "ListItem", "Chart", "Table", "Tabs", "Markdown", "FilePicker",
 		"useState", "useSaved", "useInterval", "useNow", "useDownload", "useWorkflows", "useCreateTask", "useMoveTask", "useSendToChat", "SaveState", "TaskAction",
 	}
 	for _, name := range names {

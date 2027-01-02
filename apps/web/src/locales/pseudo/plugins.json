@@ -508,5 +508,8 @@
   "chatCardSendError": "[Ĉöüļð ñöţ šéñð méššàĝé. Ţŕý àĝàîñ.]",
   "chatCardDownloadTypeNotAllowed": "Ōńĺŷ ţēxţ, ĆŚV, ōŕ ĴŚŌŃ ƒĩĺēś ćàń ƀē ďōŵńĺōàďēď.",
   "chatCardDownloadTooLarge": "Ţĥĩś ƒĩĺē ĩś ţōō ĺàŕĝē ţō ďōŵńĺōàď (ḿàx 1 ḾƁ).",
-  "chatCardDownloadInvalidContent": "Ćōũĺď ńōţ ďōŵńĺōàď ţĥĩś ƒĩĺē. Ćōńţēńţ ḿũśţ ƀē ţēxţ."
+  "chatCardDownloadInvalidContent": "Ćōũĺď ńōţ ďōŵńĺōàď ţĥĩś ƒĩĺē. Ćōńţēńţ ḿũśţ ƀē ţēxţ.",
+  "chatCardImportTypeNotAllowed": "[Õñļý ÇŠV, JŠÖÑ, ŢXŢ, öŕ MÐ fîļéš çàñ bé îɱþöŕţéð.]",
+  "chatCardImportTooLarge": "[Ţĥîš fîļé îš ţöö ļàŕĝé ţö îɱþöŕţ (ɱàx 256 KB).]",
+  "chatCardImportReadError": "[Çöûļð ñöţ ŕéàð ţĥîš fîļé. Ţŕý àñöţĥéŕ ţéxţ fîļé.]"
 }
