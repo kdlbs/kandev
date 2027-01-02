@@ -139,6 +139,23 @@ The files listed under `inputs`.
     },
     "verdict": "pass",
     "resolution": "Rebased onto current origin/main and reran the applicable focused tests and browser or Go checks."
+  },
+  {
+    "id": "live-font",
+    "attempt": 3,
+    "revision": "106a5d42bca904c144a39c009c420467d4026a10",
+    "digest": "a3b77df066d0672a9c28a7bbaaf9d2f088c5e4fc85b75e06b019978435827a47",
+    "observed": "A saved font applies to an open terminal without a new connection.",
+    "evidence": [
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/vitest.log",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-desktop.log"
+    ],
+    "sha256": {
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/vitest.log": "09ad12cc36807373f60d792daf85044952e651b41e2759b2d3a0266f28453412",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-desktop.log": "d64abc4dcf318b4274a380f9e9a01d36f0acf8dbac96ef6e7bbb3cd40da2fc27"
+    },
+    "verdict": "pass",
+    "resolution": "Quality review fixed the faults it found and repeated the affected checks."
   }
 ]
 ```

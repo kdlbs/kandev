@@ -203,6 +203,48 @@ The files listed under `inputs`.
     },
     "verdict": "pass",
     "resolution": "Rebased onto current origin/main and reran the applicable focused tests and browser or Go checks."
+  },
+  {
+    "id": "write-only-provider",
+    "attempt": 3,
+    "revision": "106a5d42bca904c144a39c009c420467d4026a10",
+    "digest": "4bc7f811e27c4c4bc3c1ea17385274fc1dd666a3abb0356fd658892aecbe3654",
+    "observed": "Focused copies reach the clipboard. Reads, empty requests, and unfocused requests do nothing.",
+    "evidence": [
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/vitest.log",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-desktop.log"
+    ],
+    "sha256": {
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/vitest.log": "09ad12cc36807373f60d792daf85044952e651b41e2759b2d3a0266f28453412",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-desktop.log": "d64abc4dcf318b4274a380f9e9a01d36f0acf8dbac96ef6e7bbb3cd40da2fc27"
+    },
+    "verdict": "pass",
+    "resolution": "Quality review fixed the faults it found and repeated the affected checks."
+  },
+  {
+    "id": "inert-replay",
+    "attempt": 3,
+    "revision": "106a5d42bca904c144a39c009c420467d4026a10",
+    "digest": "4bc7f811e27c4c4bc3c1ea17385274fc1dd666a3abb0356fd658892aecbe3654",
+    "observed": "Replay removes every OSC 52 form that xterm executes and keeps the surrounding output.",
+    "evidence": [
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/go-packages.log",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-desktop.log",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/go-process-shard-0.log",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/go-process-shard-1.log",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/go-process-shard-2.log",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/go-process-shard-3.log"
+    ],
+    "sha256": {
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/go-packages.log": "3aef99a481c5718c8f0c9ad9e401449dde8442ec440497840ba06429991f3d2e",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-desktop.log": "d64abc4dcf318b4274a380f9e9a01d36f0acf8dbac96ef6e7bbb3cd40da2fc27",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/go-process-shard-0.log": "8007c704ef4df10513f5845b4bee99ce702166927bfe5dc5434cc73188e3adcd",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/go-process-shard-1.log": "b03fe5e499de4e9981e5c249373b2790d4fe0cff388000f0dea5d50b8b3276e2",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/go-process-shard-2.log": "8685047c92573b4b8d27b6de03d6068524dc4124c59d6877b84efd8a93ab08ea",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/go-process-shard-3.log": "5981d8e74f606579511758ccaf105141234971d38607a46b6de1ada4b95496cc"
+    },
+    "verdict": "pass",
+    "resolution": "Quality review fixed the faults it found and repeated the affected checks."
   }
 ]
 ```

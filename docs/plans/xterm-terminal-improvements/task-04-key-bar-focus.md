@@ -127,6 +127,23 @@ None.
     },
     "verdict": "pass",
     "resolution": "Rebased onto current origin/main and reran the applicable focused tests and browser or Go checks."
+  },
+  {
+    "id": "visible-terminal-focus",
+    "attempt": 3,
+    "revision": "106a5d42bca904c144a39c009c420467d4026a10",
+    "digest": "53ecc44102065466473229497c005469c61089a0772c659c9db0976012a30572",
+    "observed": "The phone key bar focuses the visible terminal.",
+    "evidence": [
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/vitest.log",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-mobile.log"
+    ],
+    "sha256": {
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/vitest.log": "09ad12cc36807373f60d792daf85044952e651b41e2759b2d3a0266f28453412",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-mobile.log": "8a802dbac0d01ea21d5c643b425b7206478cc73d529ab3ea7813a14488e67e21"
+    },
+    "verdict": "pass",
+    "resolution": "Quality review fixed the faults it found and repeated the affected checks."
   }
 ]
 ```

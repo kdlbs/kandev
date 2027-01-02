@@ -352,6 +352,45 @@ The files listed under `inputs`.
     },
     "verdict": "pass",
     "resolution": "After rebasing onto current origin/main, reran the integrated desktop and mobile journeys plus current focused, Go race/replay/API, typecheck and lint checks; refreshed and reviewed all three UI captures."
+  },
+  {
+    "id": "terminal-journeys",
+    "attempt": 4,
+    "revision": "106a5d42bca904c144a39c009c420467d4026a10",
+    "digest": "3b8f13d50ea9afdd4eff3370bcd84df45e02caf65e90f15375e0c301b3c122b1",
+    "observed": "Desktop Chromium passed 13 tests and emulated Pixel 5 passed 25. Typecheck and lint pass.",
+    "evidence": [
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-desktop.log",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-mobile.log",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-jump.log",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/typecheck-lint.log"
+    ],
+    "sha256": {
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-desktop.log": "d64abc4dcf318b4274a380f9e9a01d36f0acf8dbac96ef6e7bbb3cd40da2fc27",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-mobile.log": "8a802dbac0d01ea21d5c643b425b7206478cc73d529ab3ea7813a14488e67e21",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-jump.log": "e6119279f99160c6cb0ace72267dcf301aa3b38083ee1dc8d5d4ec11b800e034",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/typecheck-lint.log": "71f3ca1fd0d9d286c0863c512699dabbc4455fd12472a95dea53ee26fce4e346",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/desktop-terminal.png": "e622d52abe4a3a07b7e21707c206d9162862b1fa27ed426c4dba59e08334035e",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/phone-terminal.png": "c0ec23fd3d490e133b6d65314f244e2e61de6fbad55e45bccec0f89e61f614c2"
+    },
+    "verdict": "pass",
+    "resolution": "Quality review fixed the faults it found and repeated the affected checks.",
+    "review": {
+      "desktop/terminal": {
+        "capture": "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/desktop-terminal.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The terminal keeps its bounds and controls.",
+        "visual_verdict": "pass",
+        "visual": "Text and shade blocks are visible on the light background, as in UI-01."
+      },
+      "phone/terminal": {
+        "capture": "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/phone-terminal.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The selector, terminal, and key bar keep their layout.",
+        "visual_verdict": "pass",
+        "visual": "Text and blocks are readable, nothing overflows, and the dark hairline is gone."
+      }
+    }
   }
 ]
 ```

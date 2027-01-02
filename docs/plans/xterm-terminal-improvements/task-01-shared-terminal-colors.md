@@ -249,6 +249,57 @@ None.
     },
     "verdict": "pass",
     "resolution": "Rebased onto current origin/main and reran the applicable focused tests and browser or Go checks."
+  },
+  {
+    "id": "drawable-colors",
+    "attempt": 3,
+    "revision": "106a5d42bca904c144a39c009c420467d4026a10",
+    "digest": "314e54f69b1423d83fb82bfd2ea429ce51ed11a217de4b58d2f5f210bff500ac",
+    "observed": "Unit checks pass. Desktop Chromium draws shade blocks and text in the light terminal, checked by pixel count.",
+    "evidence": [
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/vitest.log",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-desktop.log"
+    ],
+    "sha256": {
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/vitest.log": "09ad12cc36807373f60d792daf85044952e651b41e2759b2d3a0266f28453412",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-desktop.log": "d64abc4dcf318b4274a380f9e9a01d36f0acf8dbac96ef6e7bbb3cd40da2fc27"
+    },
+    "verdict": "pass",
+    "resolution": "Quality review fixed the faults it found and repeated the affected checks."
+  },
+  {
+    "id": "one-constructor",
+    "attempt": 3,
+    "revision": "106a5d42bca904c144a39c009c420467d4026a10",
+    "digest": "314e54f69b1423d83fb82bfd2ea429ce51ed11a217de4b58d2f5f210bff500ac",
+    "observed": "Every terminal surface uses the shared constructor. Focused checks pass.",
+    "evidence": [
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/vitest.log"
+    ],
+    "sha256": {
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/vitest.log": "09ad12cc36807373f60d792daf85044952e651b41e2759b2d3a0266f28453412"
+    },
+    "verdict": "pass",
+    "resolution": "Quality review fixed the faults it found and repeated the affected checks."
+  },
+  {
+    "id": "late-application-font",
+    "attempt": 3,
+    "revision": "106a5d42bca904c144a39c009c420467d4026a10",
+    "digest": "314e54f69b1423d83fb82bfd2ea429ce51ed11a217de4b58d2f5f210bff500ac",
+    "observed": "The terminal refits after its font loads, and a reattached session receives the current size.",
+    "evidence": [
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/vitest.log",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-desktop.log",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-mobile.log"
+    ],
+    "sha256": {
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/vitest.log": "09ad12cc36807373f60d792daf85044952e651b41e2759b2d3a0266f28453412",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-desktop.log": "d64abc4dcf318b4274a380f9e9a01d36f0acf8dbac96ef6e7bbb3cd40da2fc27",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/e2e-mobile.log": "8a802dbac0d01ea21d5c643b425b7206478cc73d529ab3ea7813a14488e67e21"
+    },
+    "verdict": "pass",
+    "resolution": "Quality review fixed the faults it found and repeated the affected checks."
   }
 ]
 ```
