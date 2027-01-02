@@ -5,7 +5,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"runtime"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
@@ -83,6 +86,55 @@ func TestSetupPtyAccessCommonWiresWriterAndDirectOutput(t *testing.T) {
 	}
 	if !runner.HasActiveWebSocket(info.ID) {
 		t.Fatal("direct output was not registered on the process")
+	}
+}
+
+func TestReplayBufferedOutputStripsClipboardRequests(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the replay fixture invokes /bin/sh")
+	}
+	log, _ := observedTerminalLogger(t)
+	handler, _ := newBridgeTestHandler(t, log)
+	runner := newBridgeTestRunner(t, log)
+	info, err := runner.Start(context.Background(), process.InteractiveStartRequest{
+		SessionID:            "session-replay-filter",
+		Command:              []string{"/bin/sh", "-c", "printf 'gateway-before\\033]52;c;YQ==\\agateway-after'; sleep 1"},
+		WorkingDir:           t.TempDir(),
+		ImmediateStart:       true,
+		DisableTurnDetection: true,
+	})
+	if err != nil {
+		t.Fatalf("Start replay fixture: %v", err)
+	}
+	t.Cleanup(func() { _ = runner.Stop(context.Background(), info.ID) })
+
+	deadline := time.Now().Add(5 * time.Second)
+	var output string
+	for time.Now().Before(deadline) {
+		chunks, ok := runner.GetBuffer(info.ID)
+		if ok {
+			var buffered strings.Builder
+			for _, chunk := range chunks {
+				buffered.WriteString(chunk.Data)
+			}
+			output = buffered.String()
+			if strings.Contains(output, "gateway-after") {
+				break
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !strings.Contains(output, "gateway-after") {
+		t.Fatalf("replay fixture output = %q, want command output", output)
+	}
+
+	browser, server := newTerminalWSPair(t)
+	wsw := newWsWriter(server)
+	t.Cleanup(func() { _ = wsw.Close(); _ = browser.Close() })
+	handler.replayBufferedOutput("session-replay-filter", info.ID, runner, wsw)
+	got := string(readBinary(t, browser))
+	if !strings.Contains(got, "gateway-before") || !strings.Contains(got, "gateway-after") || strings.Contains(got, "\x1b]52;") {
+		t.Fatalf("gateway replay = %q, want visible markers and no OSC 52 request", got)
 	}
 }
 

@@ -12,6 +12,7 @@ type Sender = (data: string) => boolean | void;
 
 type Target = { sender: Sender; sessionId?: string; applicationCursorMode?: () => boolean };
 let activeTarget: Target | null = null;
+let activeFocus: { focus: () => void } | null = null;
 
 export function setActiveTerminalSender(
   sender: Sender | null,
@@ -32,4 +33,16 @@ export function getActiveTerminalTarget(sessionId?: string): Target | null {
 
 export function getActiveTerminalSender(sessionId?: string): Sender | null {
   return getActiveTerminalTarget(sessionId)?.sender ?? null;
+}
+
+export function setActiveTerminalFocus(focus: (() => void) | null): () => void {
+  const target = focus ? { focus } : null;
+  activeFocus = target;
+  return () => {
+    if (activeFocus === target) activeFocus = null;
+  };
+}
+
+export function focusActiveTerminal(): void {
+  activeFocus?.focus();
 }

@@ -1,32 +1,45 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { setActiveTerminalFocus } from "./mobile-active-terminal";
 import { refocusXtermTextarea } from "./refocus-xterm";
 
 describe("refocusXtermTextarea", () => {
-  let textarea: HTMLTextAreaElement;
+  let release: (() => void) | undefined;
 
   beforeEach(() => {
-    textarea = document.createElement("textarea");
-    textarea.className = "xterm-helper-textarea";
-    document.body.appendChild(textarea);
+    release = undefined;
   });
 
   afterEach(() => {
-    textarea.remove();
+    release?.();
   });
 
-  it("focuses the xterm helper textarea", () => {
-    const other = document.createElement("input");
-    document.body.appendChild(other);
-    other.focus();
-    expect(document.activeElement).toBe(other);
+  it("focuses the registered visible terminal", () => {
+    const hidden = document.createElement("textarea");
+    hidden.className = "xterm-helper-textarea";
+    const visible = document.createElement("textarea");
+    visible.className = "xterm-helper-textarea";
+    document.body.append(hidden, visible);
+    hidden.focus();
+    const focus = vi.fn(() => visible.focus({ preventScroll: true }));
+    release = setActiveTerminalFocus(focus);
 
     refocusXtermTextarea();
-    expect(document.activeElement).toBe(textarea);
-    other.remove();
+    expect(focus).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(visible);
+    hidden.remove();
+    visible.remove();
   });
 
-  it("does not throw when no xterm textarea is mounted", () => {
-    textarea.remove();
+  it("does not focus the first document terminal when no target is registered", () => {
+    const textarea = document.createElement("textarea");
+    textarea.className = "xterm-helper-textarea";
+    const other = document.createElement("input");
+    document.body.append(textarea, other);
+    other.focus();
+
     expect(() => refocusXtermTextarea()).not.toThrow();
+    expect(document.activeElement).toBe(other);
+    textarea.remove();
+    other.remove();
   });
 });

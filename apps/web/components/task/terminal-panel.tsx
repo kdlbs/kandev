@@ -134,6 +134,9 @@ export const TerminalPanel = memo(function TerminalPanel({ params }: TerminalPan
   const devOutput = useAppStore((state) =>
     processId ? (state.processes.outputsByProcessId[processId] ?? "") : "",
   );
+  const devOutputStart = useAppStore((state) =>
+    processId ? (state.processes.outputStartByProcessId[processId] ?? 0) : 0,
+  );
   const devProcess = useAppStore((state) =>
     processId ? state.processes.processesById[processId] : undefined,
   );
@@ -162,6 +165,7 @@ export const TerminalPanel = memo(function TerminalPanel({ params }: TerminalPan
         <PanelBody padding={false} scroll={false}>
           <ShellTerminal
             processOutput={devOutput}
+            processOutputStart={devOutputStart}
             processId={processId ?? null}
             isStopping={isStopping}
           />

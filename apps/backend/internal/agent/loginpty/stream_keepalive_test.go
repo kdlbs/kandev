@@ -15,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 	gorillaws "github.com/gorilla/websocket"
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/common/ptyoutput"
 	"github.com/kandev/kandev/internal/common/wskeepalive"
 )
 
@@ -389,7 +390,7 @@ func newLoginSessionWithBlockedInput(t *testing.T, mgr *Manager, id string) (*Se
 	sess := &Session{
 		ID:          id,
 		AgentID:     id,
-		subscribers: make(map[chan<- []byte]struct{}),
+		subscribers: make(map[*ptyoutput.Queue]struct{}),
 		pty:         pty,
 		running:     true,
 		startedAt:   time.Now(),

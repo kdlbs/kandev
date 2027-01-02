@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/common/ptyoutput"
 )
 
 func (o *PassthroughOwner) validateTargetLocked(target types.PassthroughTarget) error {
@@ -184,7 +185,7 @@ func (o *PassthroughOwner) Buffer(target types.PassthroughTarget) (string, error
 	return data.String(), nil
 }
 
-func (o *PassthroughOwner) SubscribeOutput(target types.PassthroughTarget) ([]byte, <-chan []byte, func(), error) {
+func (o *PassthroughOwner) SubscribeOutput(target types.PassthroughTarget) ([]byte, *ptyoutput.Queue, func(), error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if err := o.validateTargetLocked(target); err != nil {

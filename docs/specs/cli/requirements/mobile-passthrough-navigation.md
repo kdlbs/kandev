@@ -78,6 +78,10 @@ first opens. [Issue #5423](https://github.com/kdlbs/kandev/issues/5423).
   Terminal bars shall share the key order and swipe cue of the passthrough
   bar. When the selected terminal accepts input, Enter shall deliver one
   carriage return to that terminal.
+- **AC-CLI-MOBILE-PASSTHROUGH-NAV-001.12:** When several task terminals are
+  open on a phone, a key-bar tap shall keep keyboard focus in the visible
+  terminal. It shall never focus a hidden one, also while the visible
+  terminal reconnects.
 
 ## Out of scope
 

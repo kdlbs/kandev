@@ -14,6 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/ptyexec"
+	"github.com/kandev/kandev/internal/common/ptyoutput"
 	"github.com/kandev/kandev/internal/common/taskmemory"
 	"go.uber.org/zap"
 	"slices"
@@ -40,7 +41,7 @@ func ptyDimension(v, fallback int) uint16 {
 // interactiveProcess represents a running interactive PTY process.
 type interactiveProcess struct {
 	outputMu          sync.Mutex
-	outputSubscribers map[string]chan []byte
+	outputSubscribers map[string]*ptyoutput.Queue
 	outputDone        chan struct{}
 	info              InteractiveProcessInfo
 	cmd               *exec.Cmd
@@ -158,7 +159,7 @@ func (r *InteractiveRunner) Start(ctx context.Context, req InteractiveStartReque
 	// Create process struct WITHOUT spawning PTY yet
 	// PTY will be created on first resize when we know the exact dimensions
 	proc := &interactiveProcess{
-		outputSubscribers: make(map[string]chan []byte),
+		outputSubscribers: make(map[string]*ptyoutput.Queue),
 		outputDone:        make(chan struct{}),
 		info: InteractiveProcessInfo{
 			ID:         id,

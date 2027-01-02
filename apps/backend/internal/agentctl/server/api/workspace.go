@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	"github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/common/ptyoutput"
 	"go.uber.org/zap"
 )
 
@@ -69,9 +71,12 @@ func (s *Server) handleWorkspaceStreamWS(c *gin.Context) {
 	// Subscribe to shell output if shell is available
 	var shellOutputCh chan []byte
 	if shell != nil {
-		shellOutputCh = make(chan []byte, 256)
-		shell.Subscribe(shellOutputCh)
-		defer shell.Unsubscribe(shellOutputCh)
+		_, queue := shell.Subscribe()
+		defer shell.Unsubscribe(queue)
+		outputCtx, cancelOutput := context.WithCancel(c.Request.Context())
+		defer cancelOutput()
+		shellOutputCh = make(chan []byte)
+		go forwardShellOutput(outputCtx, queue, shellOutputCh)
 	}
 
 	// Send connected message
@@ -104,6 +109,21 @@ func (s *Server) handleWorkspaceStreamWS(c *gin.Context) {
 	// which would be a second, independent lock acquisition racing a
 	// concurrent rotation.
 	s.forwardWorkspaceStream(stream, sub, shellOutputCh, done, inputDone, credentialInvalidatedFromContext(c))
+}
+
+func forwardShellOutput(ctx context.Context, queue *ptyoutput.Queue, output chan<- []byte) {
+	defer close(output)
+	for {
+		data, err := queue.Next(ctx)
+		if err != nil {
+			return
+		}
+		select {
+		case output <- data:
+		case <-ctx.Done():
+			return
+		}
+	}
 }
 
 type workspaceShellWriter func([]byte) (int, error)

@@ -29,6 +29,7 @@ import { TerminalSearchBar } from "./terminal-search-bar";
 import { usePanelSearch } from "@/hooks/use-panel-search";
 import { useTerminalBusyTracking } from "./use-terminal-busy-tracking";
 import { useTerminalFontLoad } from "./use-terminal-font-load";
+import { useTerminalFontOptions } from "./use-terminal-font-options";
 import { useTerminalTheme } from "./use-terminal-theme";
 import { useTranslation } from "react-i18next";
 import { useClarificationEscapeGuard } from "@/hooks/use-clarification-escape-guard";
@@ -118,6 +119,19 @@ function useXtermSearchIntegration(
     onClose: search.close,
   });
   return { search, onFindInPanelRef };
+}
+
+function useXtermSearchForContainer(
+  xtermRef: ReturnType<typeof useTerminalRefs>["xtermRef"],
+  isTerminalReady: boolean,
+) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const { search, onFindInPanelRef } = useXtermSearchIntegration(
+    xtermRef,
+    isTerminalReady,
+    containerRef,
+  );
+  return { containerRef, search, onFindInPanelRef };
 }
 
 const WS_BASE_URL_FALLBACK = "ws://localhost:38429";
@@ -359,6 +373,25 @@ type PassthroughEffectsOptions = {
   connection: PassthroughConnectionState;
 };
 
+function useTerminalFontSettings(
+  xtermRef: ReturnType<typeof useTerminalRefs>["xtermRef"],
+  fontFamily: string,
+  fontSize: number | undefined,
+  fitAndResize: () => void,
+) {
+  useTerminalFontLoad(xtermRef, fitAndResize);
+  useTerminalFontOptions(xtermRef, fontFamily, fontSize, 13, fitAndResize);
+}
+
+function useKeyboardShortcutsRef() {
+  const keyboardShortcuts = useAppStore((s) => s.userSettings.keyboardShortcuts);
+  const keyboardShortcutsRef = useRef(keyboardShortcuts);
+  useEffect(() => {
+    keyboardShortcutsRef.current = keyboardShortcuts;
+  }, [keyboardShortcuts]);
+  return keyboardShortcutsRef;
+}
+
 function usePassthroughEffects({
   props,
   terminalFontFamilyStack,
@@ -395,16 +428,10 @@ function usePassthroughEffects({
   });
   const sendInput = useSendInput(wsRef);
   const toggleBottomTerminal = useAppStore((s) => s.toggleBottomTerminal);
-  const keyboardShortcuts = useAppStore((s) => s.userSettings.keyboardShortcuts);
-  const keyboardShortcutsRef = useRef(keyboardShortcuts);
-  useEffect(() => {
-    keyboardShortcutsRef.current = keyboardShortcuts;
-  }, [keyboardShortcuts]);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const { search, onFindInPanelRef } = useXtermSearchIntegration(
+  const keyboardShortcutsRef = useKeyboardShortcutsRef();
+  const { containerRef, search, onFindInPanelRef } = useXtermSearchForContainer(
     xtermRef,
     isTerminalReady,
-    containerRef,
   );
   useTerminalInit({
     terminalRef,
@@ -425,8 +452,14 @@ function usePassthroughEffects({
     sendInput,
     keyboardShortcutsRef,
     onFindInPanelRef,
+    newlineOnShiftEnter: mode === "agent",
   });
-  useTerminalFontLoad(xtermRef, fitAndResize);
+  useTerminalFontSettings(
+    xtermRef,
+    terminalFontFamilyStack,
+    terminalFontSize ?? undefined,
+    fitAndResize,
+  );
   useTerminalTheme({
     terminalRef: xtermRef,
     containerRef: terminalRef,

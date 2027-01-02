@@ -16,7 +16,7 @@ func (s *Server) handlePassthroughStream(c *gin.Context) {
 		passthroughError(c, err)
 		return
 	}
-	buffer, output, release, err := s.procMgr.Passthrough().SubscribeTerminal(target)
+	output, release, err := s.procMgr.Passthrough().SubscribeTerminal(target)
 	if err != nil {
 		passthroughError(c, err)
 		return
@@ -30,12 +30,6 @@ func (s *Server) handlePassthroughStream(c *gin.Context) {
 	releaseCredentials := closeOnCredentialInvalidation(c, conn)
 	defer releaseCredentials()
 	conn.SetReadLimit(1024 * 1024)
-	if len(buffer) > 0 {
-		_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-		if err := conn.WriteMessage(websocket.BinaryMessage, buffer); err != nil {
-			return
-		}
-	}
 	ctx, cancel := context.WithCancel(c.Request.Context())
 	defer cancel()
 	done := make(chan struct{})

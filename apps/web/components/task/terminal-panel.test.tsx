@@ -34,6 +34,7 @@ const appState = vi.hoisted(() => ({
     devProcessBySessionId: {} as Record<string, string>,
     processesById: {} as Record<string, ProcessStatusEntry>,
     outputsByProcessId: {} as Record<string, string>,
+    outputStartByProcessId: {} as Record<string, number>,
   },
 }));
 
@@ -59,11 +60,17 @@ vi.mock("./shell-terminal", () => ({
   ShellTerminal: ({
     processId,
     processOutput,
+    processOutputStart,
   }: {
     processId: string | null;
     processOutput?: string;
+    processOutputStart?: number;
   }) => (
-    <div data-testid="shell-terminal" data-process-id={processId ?? ""}>
+    <div
+      data-testid="shell-terminal"
+      data-process-id={processId ?? ""}
+      data-output-start={processOutputStart ?? 0}
+    >
       {processOutput}
     </div>
   ),
@@ -89,6 +96,7 @@ beforeEach(() => {
   appState.processes.devProcessBySessionId = {};
   appState.processes.processesById = {};
   appState.processes.outputsByProcessId = {};
+  appState.processes.outputStartByProcessId = {};
 });
 
 afterEach(cleanup);
@@ -97,11 +105,13 @@ describe("TerminalPanel", () => {
   it("renders the live dev-process output, resolving the id from the store", () => {
     appState.processes.devProcessBySessionId = { [SESSION_ID]: DEV_PROCESS_ID };
     appState.processes.outputsByProcessId = { [DEV_PROCESS_ID]: "vite ready on :5173" };
+    appState.processes.outputStartByProcessId = { [DEV_PROCESS_ID]: 42 };
 
     render(<TerminalPanel panelId={DEV_SERVER_PANEL_ID} params={{ type: DEV_SERVER_PANEL_ID }} />);
 
     const terminal = screen.getByTestId("shell-terminal");
     expect(terminal.getAttribute("data-process-id")).toBe(DEV_PROCESS_ID);
+    expect(terminal.getAttribute("data-output-start")).toBe("42");
     expect(terminal.textContent).toContain("vite ready on :5173");
   });
 

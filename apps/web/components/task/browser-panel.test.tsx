@@ -11,7 +11,11 @@ vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
     selector({
       tasks: { activeTaskId: "task-1", activeSessionId: "session-1" },
-      processes: { devProcessBySessionId: {}, outputsByProcessId: {} },
+      processes: {
+        devProcessBySessionId: {},
+        outputsByProcessId: {},
+        outputStartByProcessId: {},
+      },
     }),
 }));
 
