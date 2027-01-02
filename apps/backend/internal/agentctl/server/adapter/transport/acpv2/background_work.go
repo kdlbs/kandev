@@ -274,7 +274,7 @@ func subagentRunState(state wire.StateUpdate) streams.RunState {
 		if hasBackgroundWork(state) {
 			return streams.RunStateRunning
 		}
-		if cancelledState(state) {
+		if cancelledWithoutBackground(state) {
 			return streams.RunStateInterrupted
 		}
 		return streams.RunStateUnknown

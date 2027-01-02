@@ -295,9 +295,11 @@ subagents settle with `finished_at` set as well.
 
 ## Native ACP child cancellation
 
-Covers AC-AGENTS-SUBAGENT-LIFECYCLE-007. An `idle` child state with no background work and
-stop reason `cancelled` maps to tool status `cancelled` in `projectSubagent` and to run state
-`interrupted` in `subagentRunState`. Both are needed: the card reads the tool status and the
+Covers AC-AGENTS-SUBAGENT-LIFECYCLE-007.1 and AC-AGENTS-SUBAGENT-LIFECYCLE-007.2. An `idle`
+child state whose background list is reported empty, with stop reason `cancelled`, maps to
+tool status `cancelled` in `projectSubagent` and to run state `interrupted` in
+`subagentRunState`. An absent background field is unknown: it claims no cancelled status and
+leaves the tool status unset. Both mappings are needed: the card reads the tool status and the
 job reads the run state. Other stop reasons and children with background work are unchanged.
 Replayed frames stay history and emit no event. Process replacement settles the work they
 would describe; see [process end](background-work.md).

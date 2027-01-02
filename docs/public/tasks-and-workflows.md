@@ -1119,7 +1119,8 @@ conversation history.
 A new message from you ends the agent's wait for an unanswered question, but it
 does not answer the question. If the agent still finishes without a reply, the
 notice under your message offers **Show question**, which scrolls to the
-question.
+question. The button appears only when that question is in the loaded history;
+content-filtered notices do not show it.
 
 Unfinished answers stay with their question when you switch tasks or sessions
 and come back. This includes text you have typed but not sent, selected options,

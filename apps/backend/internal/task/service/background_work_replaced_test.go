@@ -41,6 +41,7 @@ func TestSettleBackgroundWorkloadsCreatedBeforeKeepsLaterAndForeignWork(t *testi
 	require.Len(t, settled, 1)
 	require.Equal(t, "old", settled[0].WorkID)
 	require.Equal(t, streams.RunStateEnded, settled[0].State)
+	require.Nil(t, settled[0].ExitCode, "replacement settlement must not fabricate an exit code")
 	open, err := svc.SettleOpenBackgroundWorkloads(ctx, sessionID)
 	require.NoError(t, err)
 	require.Len(t, open, 1)

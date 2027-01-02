@@ -141,7 +141,7 @@ Users can follow delegated work even when OpenCode returns control before the wo
 #### Acceptance criteria
 
 - **AC-AGENTS-SUBAGENT-LIFECYCLE-007.1:** When a native ACP child reports that it stopped
-  because it was cancelled, and no background work of its own remains, its card and its
+  because it was cancelled, and its state report lists no background work of its own, its card and its
   background job shall show it as stopped, not completed.
 - **AC-AGENTS-SUBAGENT-LIFECYCLE-007.2:** A cancelled report from a child that still lists
   background work shall keep the child running. Reports with any other stop reason shall keep

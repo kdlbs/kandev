@@ -40,6 +40,7 @@ running after a context reset.
 - After a restart, jobs of the old process are `ended` and the indicator clears.
 - Jobs created by the new process and jobs of other sessions are unchanged.
 - A failed stop publishes nothing.
+- Ended jobs keep an unknown outcome: settlement records no exit code.
 
 ## Risks
 
@@ -57,9 +58,9 @@ running after a context reset.
 Write the tests first and confirm that they fail for the stated reason.
 
 ```bash
-(cd apps/backend && go test -trimpath ./internal/orchestrator -run 'BackgroundWork|ProcessReplaced|Settle' -count=1)
-(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run 'Restart|ContextReset' -count=1)
-(cd apps/backend && go test -trimpath ./internal/task/repository/sqlite -run 'BackgroundWork' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/orchestrator -run 'BackgroundWork|ProcessReplaced|Settle' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle -run 'Restart|ContextReset' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/task/repository/sqlite -run 'BackgroundWork' -count=1)
 (cd apps/backend && go run ./cmd/sqlguard ./internal)
 git diff --check
 ```
@@ -102,7 +103,7 @@ without the session lifecycle lock.
   "attempt": 1,
   "observed": "2027-01-02T11:44:46Z: restart publishes only after a confirmed stop; only earlier rows of the session end; sqlguard passes",
   "revision": "31c7efc151b36406d677225b1a6af69d54df1b8c plus uncommitted changes",
-  "digest": "845f7b8fbf38923d979a1a657086eb32a877e49a20d00928418d158a4d5d6247",
+  "digest": "3b8c30951d8d1681f83b51c5327c8565cb062706d01827a34b6d86ea5debfacb",
   "verdict": "pass",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/go-settle.log"
@@ -110,6 +111,25 @@ without the session lifecycle lock.
   "sha256": {
    "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/go-settle.log": "6b150314c472f5674616258e05bccefc70a65b2e79188fa95d481b527e804c84"
   }
+ },
+ {
+  "id": "replacement-settles",
+  "attempt": 2,
+  "observed": "2027-01-02: fixup rerun: orchestrator, lifecycle and sqlite background-work suites pass; service settlement asserts no exit code",
+  "revision": "31c7efc151b36406d677225b1a6af69d54df1b8c plus uncommitted changes",
+  "digest": "3b8c30951d8d1681f83b51c5327c8565cb062706d01827a34b6d86ea5debfacb",
+  "verdict": "pass",
+  "evidence": [
+   "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/go-settle-attempt2.log",
+   "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/go-lifecycle-attempt2.log",
+   "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/go-sqlite-attempt2.log"
+  ],
+  "sha256": {
+   "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/go-settle-attempt2.log": "bebfe97cbe2650aafc9f40b69e7556f977686c79d7c160f2349d8c894d12c47f",
+   "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/go-lifecycle-attempt2.log": "629ab487d386cb44e2ee70315b48cc46869ec13ab8cc6ffd6ed2c5081382ffa6",
+   "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/go-sqlite-attempt2.log": "b904195f381b8f86f740f26dada017ec6b48522d5b847f666a5d9d48cb2c79ac"
+  },
+  "resolution": "Rerun after the refreshCommands call on replacement, the ordering assertion, and the unknown-outcome assertion."
  }
 ]
 ```

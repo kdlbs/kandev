@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,6 +29,8 @@ func TestRestartAgentProcessPublishesProcessReplacedOnlyAfterStop(t *testing.T) 
 			mgr := newTestManager(t)
 			mock := newRestartMockAgentctlServer(t, test.failStop, test.failNew)
 			mock.newModelState = restartDefaultModelState()
+			var stoppedAt atomic.Int64
+			mock.onStop = func(context.Context) { stoppedAt.Store(time.Now().UnixNano()) }
 			client := createTestClient(t, mock.server.URL)
 			t.Cleanup(client.Close)
 			execution := &AgentExecution{
@@ -61,6 +64,10 @@ func TestRestartAgentProcessPublishesProcessReplacedOnlyAfterStop(t *testing.T) 
 				require.True(t, ok)
 				require.Equal(t, "session-1", payload.SessionID)
 				require.False(t, payload.EventTime.Before(before))
+				stopped := stoppedAt.Load()
+				require.NotZero(t, stopped, "the event must follow a recorded stop")
+				require.False(t, payload.EventTime.Before(time.Unix(0, stopped)),
+					"EventTime must not precede the stop it reports")
 			}
 			count := 0
 			for _, eventType := range types {

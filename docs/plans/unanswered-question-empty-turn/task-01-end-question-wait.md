@@ -61,8 +61,8 @@ likely failure is exceeding the prompt size limit, which
 `TestPostMessageGuidanceFitsTheOrdinaryPromptBudget` exposes.
 
 ```bash
-(cd apps/backend && go test -trimpath ./internal/sysprompt -count=1)
-(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run 'TestCompletionPolicyDispatch' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/sysprompt -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle -run 'TestCompletionPolicyDispatch' -count=1)
 git diff --check
 ```
 
@@ -97,7 +97,7 @@ None.
 ## Results
 
 Passed on 2027-01-02. The new assertions failed before the change. Afterwards
-`go test -trimpath ./internal/sysprompt -count=1` and the
+`go test -trimpath -tags fts5 ./internal/sysprompt -count=1` and the
 `TestCompletionPolicyDispatch` lifecycle run passed, with unchanged size limits.
 
 ```json
@@ -107,7 +107,7 @@ Passed on 2027-01-02. The new assertions failed before the change. Afterwards
   "attempt": 1,
   "observed": "2027-01-02T11:44:46Z: sysprompt and completion-dispatch tests pass with the new per-prompt sentences",
   "revision": "31c7efc151b36406d677225b1a6af69d54df1b8c plus uncommitted changes",
-  "digest": "83592a54a346008730bfec3797ddb0d409c31a7c90c566a9a6f329a7991ae9c0",
+  "digest": "f15e1bc2c7e319bf6fbe088b3a11e3a4abdc58421173649a3a475d0bea08ecde",
   "verdict": "pass",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/go-sysprompt.log",
@@ -123,7 +123,7 @@ Passed on 2027-01-02. The new assertions failed before the change. Afterwards
   "attempt": 1,
   "observed": "2027-01-02T11:44:46Z: question sections state what ends the wait; size tests pass with unchanged limits",
   "revision": "31c7efc151b36406d677225b1a6af69d54df1b8c plus uncommitted changes",
-  "digest": "83592a54a346008730bfec3797ddb0d409c31a7c90c566a9a6f329a7991ae9c0",
+  "digest": "f15e1bc2c7e319bf6fbe088b3a11e3a4abdc58421173649a3a475d0bea08ecde",
   "verdict": "pass",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/go-sysprompt.log"

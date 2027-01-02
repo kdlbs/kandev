@@ -1123,6 +1123,7 @@ func (p *projection) projectSubagent(parent wire.SessionID, update *wire.Subagen
 	switch status.State {
 	case wire.StateIdle:
 		event.ToolStatus = idleSubagentToolStatus(status)
+		event.ToolStatusMissing = event.ToolStatus == ""
 	case wire.StateRunning:
 		event.ToolStatus = toolStatusRunning
 	default:
@@ -1132,6 +1133,7 @@ func (p *projection) projectSubagent(parent wire.SessionID, update *wire.Subagen
 }
 
 // idleSubagentToolStatus keeps a cancelled child from reading as successful.
+// An absent background field is unknown, so no status is claimed ("").
 func idleSubagentToolStatus(state wire.StateUpdate) string {
 	if !cancelledState(state) {
 		return toolStatusCompleted
@@ -1139,7 +1141,10 @@ func idleSubagentToolStatus(state wire.StateUpdate) string {
 	if hasBackgroundWork(state) {
 		return toolStatusRunning
 	}
-	return toolStatusCancelled
+	if cancelledWithoutBackground(state) {
+		return toolStatusCancelled
+	}
+	return ""
 }
 
 func cancelledState(state wire.StateUpdate) bool {
@@ -1150,6 +1155,13 @@ func cancelledState(state wire.StateUpdate) bool {
 func hasBackgroundWork(state wire.StateUpdate) bool {
 	background, present := state.Background.Get()
 	return present && len(background) != 0
+}
+
+// cancelledWithoutBackground requires the background field to be reported
+// empty: an absent field does not prove that no work remains.
+func cancelledWithoutBackground(state wire.StateUpdate) bool {
+	background, present := state.Background.Get()
+	return cancelledState(state) && present && len(background) == 0
 }
 
 type terminalState struct {

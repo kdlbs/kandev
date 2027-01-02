@@ -34,7 +34,9 @@ export function canAnswerAsNewMessage(
   isCurrentTurn: boolean,
 ): boolean {
   if (metadata.response) return false;
-  return metadata.status === "expired" || (metadata.status === "pending" && !isCurrentTurn);
+  // A missing status is pending, matching isPendingClarificationMessage.
+  const status = metadata.status ?? "pending";
+  return status === "expired" || (status === "pending" && !isCurrentTurn);
 }
 
 export function isPendingClarificationMessage(message: Message): boolean {

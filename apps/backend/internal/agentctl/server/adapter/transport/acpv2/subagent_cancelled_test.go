@@ -17,7 +17,8 @@ func TestWireCancelledSubagentIsStoppedNotCompleted(t *testing.T) {
 		wantStatus string
 		wantRun    streams.RunState
 	}{
-		{"cancelled", map[string]any{"state": "idle", "stopReason": "cancelled"}, toolStatusCancelled, streams.RunStateInterrupted},
+		{"cancelled", map[string]any{"state": "idle", "stopReason": "cancelled", "background": []any{}}, toolStatusCancelled, streams.RunStateInterrupted},
+		{"cancelled without background report", map[string]any{"state": "idle", "stopReason": "cancelled"}, "", streams.RunStateUnknown},
 		{"ended", map[string]any{"state": "idle", "stopReason": "end_turn"}, toolStatusCompleted, streams.RunStateUnknown},
 		{"cancelled with background", map[string]any{"state": "idle", "stopReason": "cancelled", "background": terminal}, toolStatusRunning, streams.RunStateRunning},
 	} {

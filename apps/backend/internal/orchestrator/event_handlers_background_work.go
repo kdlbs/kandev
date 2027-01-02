@@ -686,6 +686,7 @@ func (s *Service) handleAgentProcessReplaced(ctx context.Context, data watcher.A
 			zap.String("session_id", data.SessionID), zap.Error(err))
 		return
 	}
+	s.refreshCommands(settleCtx, data.SessionID, "lost")
 	s.publishSettledBackgroundWork(settleCtx, data.SessionID, settled)
 }
 

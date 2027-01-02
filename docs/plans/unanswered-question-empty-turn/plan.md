@@ -95,7 +95,7 @@ and authorship data at dispatch and says nothing more to the agent.
 
 ## UI mocks
 
-Source: [mocks.html](mocks.html). Before is based on the checked source of
+Source: the mock HTML is kept out of the repository by request. Before is based on the checked source of
 `StatusMessage` and the reported screenshot.
 
 - `UI-01: Empty reply with an unanswered question, desktop`
@@ -123,6 +123,12 @@ line with a 44 px touch target. Spacing and color are illustrative.
 `empty-turn.spec.ts` (chromium) and `mobile-empty-turn.spec.ts` (mobile-chrome)
 cover AC-UI-EMPTY-TURN-NOTICE-001.18 through .20: an empty reply after a
 superseded question, the jump, reload, and removal after a normal reply.
+
+## Validation limits
+
+Physical-phone validation is unavailable in this environment. `mobile-chrome`
+emulation covers the phone layout but not touch behavior on a device. Before the
+issue is closed, a manual check on a physical phone remains an open gate.
 
 ## Work orders
 

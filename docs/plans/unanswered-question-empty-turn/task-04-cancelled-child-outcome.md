@@ -26,7 +26,8 @@ as completed.
 ## In scope
 
 - `cancelled` tool status and `interrupted` run state for an idle, cancelled
-  child with no background work.
+  child whose background work is reported empty. An absent background field is
+  unknown and claims no status.
 
 ## Out of scope
 
@@ -49,7 +50,7 @@ as completed.
 Write the tests first and confirm that they fail for the stated reason.
 
 ```bash
-(cd apps/backend && go test -trimpath ./internal/agentctl/server/adapter/transport/acpv2 -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/adapter/transport/acpv2 -count=1)
 git diff --check
 ```
 
@@ -81,7 +82,7 @@ adapter package passes after it.
   "attempt": 1,
   "observed": "2027-01-02T11:44:46Z: adapter package passes, including the cancelled, ended and background cases",
   "revision": "31c7efc151b36406d677225b1a6af69d54df1b8c plus uncommitted changes",
-  "digest": "d0aa6de99dab5e913a1740be9fc061896994411012fb6e019060e7ea74558f94",
+  "digest": "fab9f1ed2d43c2986c1675e2125bf16e3d666b7734693b3427ac01d7fb6f030b",
   "verdict": "pass",
   "evidence": [
    "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/go-acpv2.log"
@@ -89,6 +90,21 @@ adapter package passes after it.
   "sha256": {
    "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/go-acpv2.log": "7d0543a54552c6407e0c29e2c826fd3adc5e4187aff544738c279c3758496ade"
   }
+ },
+ {
+  "id": "cancelled-child",
+  "attempt": 2,
+  "observed": "2027-01-02: fixup rerun: adapter package passes with an absent background field now unknown rather than cancelled",
+  "revision": "31c7efc151b36406d677225b1a6af69d54df1b8c plus uncommitted changes",
+  "digest": "fab9f1ed2d43c2986c1675e2125bf16e3d666b7734693b3427ac01d7fb6f030b",
+  "verdict": "pass",
+  "evidence": [
+   "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/go-acpv2-attempt2.log"
+  ],
+  "sha256": {
+   "/home/worker/.kandev/tasks/task-id-9715748e-9ee_awlo53ml/.kandev-artifacts/unanswered-question/go-acpv2-attempt2.log": "50b94ac3f8ee1f511ecc666c59dd01a0a9fb90976cd0ef6e18d8a5160c520c9a"
+  },
+  "resolution": "Rerun after an absent background field became unknown instead of cancelled."
  }
 ]
 ```
