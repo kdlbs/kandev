@@ -48,16 +48,20 @@ Role definitions, hiding controls in the web UI, the Jira checks that are alread
 {
   "version": 1,
   "inputs": [
-    "apps/backend/internal/automation/service.go",
     "apps/backend/internal/automation/handlers.go",
-    "apps/backend/internal/automation/workspace_credential_grants.go",
+    "apps/backend/internal/automation/handlers_test.go",
+    "apps/backend/internal/automation/service.go",
     "apps/backend/internal/automation/service_test.go",
-    "apps/backend/internal/workflowsync/service.go",
-    "apps/backend/internal/workflowsync/handlers.go",
-    "apps/backend/internal/workflowsync/service_authorization_test.go",
-    "apps/backend/internal/workflowsync/handlers_test.go",
+    "apps/backend/internal/automation/workspace_credential_grants.go",
+    "apps/backend/internal/backendapp/adapters.go",
     "apps/backend/internal/backendapp/services.go",
-    "apps/backend/internal/task/service/service_access.go"
+    "apps/backend/internal/task/service/service_access.go",
+    "apps/backend/internal/workflowsync/handlers.go",
+    "apps/backend/internal/workflowsync/handlers_test.go",
+    "apps/backend/internal/workflowsync/service.go",
+    "apps/backend/internal/workflowsync/service_authorization_test.go",
+    "docs/public/team-access.md",
+    "docs/specs/tasks/requirements/workflow-sync-workspace-authz.md"
   ],
   "scenarios": [
     {
@@ -153,7 +157,9 @@ The [role scope mapping](../../specs/auth/requirements/roles-and-scopes.md) and 
     "revision": "5020d752b681457e7b6cefdb4736e34c5be2fe6e plus Task 01 working tree changes",
     "digest": "1870a96c1f69e70b575a5755ca80209f01310a6a422de3afe233efa33cd0ae34",
     "observed": "Automation changes and webhook secret reveal were refused without task.write; persisted automation, triggers and runs were unchanged.",
-    "evidence": ["/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization.md"],
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization.md"
+    ],
     "sha256": {
       "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization.md": "aa54dbbd6c701b5c603fc5e82b9e15d578ebf0e54fe6abae23ffb4aa6fd7a997"
     },
@@ -166,7 +172,9 @@ The [role scope mapping](../../specs/auth/requirements/roles-and-scopes.md) and 
     "revision": "5020d752b681457e7b6cefdb4736e34c5be2fe6e plus Task 01 working tree changes",
     "digest": "319889d11df7f571bd3b05fccf2bd0fec7705b8fef0891752814427445a77d81",
     "observed": "Automation changes and webhook secret reveal were refused without task.write; persisted automation, triggers and runs were unchanged.",
-    "evidence": ["/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization-attempt-2.md"],
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization-attempt-2.md"
+    ],
     "sha256": {
       "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization-attempt-2.md": "739a28a22ada3d8e57f45f8765ffc24493a23b49ad495bb8e18c24cc7b960db7"
     },
@@ -178,7 +186,9 @@ The [role scope mapping](../../specs/auth/requirements/roles-and-scopes.md) and 
     "revision": "5020d752b681457e7b6cefdb4736e34c5be2fe6e plus Task 01 working tree changes",
     "digest": "1870a96c1f69e70b575a5755ca80209f01310a6a422de3afe233efa33cd0ae34",
     "observed": "Workflow sync mutations and manual sync returned forbidden; HTTP handlers returned 403, called no provider and preserved configuration; a caller without read access retained 404.",
-    "evidence": ["/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization.md"],
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization.md"
+    ],
     "sha256": {
       "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization.md": "aa54dbbd6c701b5c603fc5e82b9e15d578ebf0e54fe6abae23ffb4aa6fd7a997"
     },
@@ -191,7 +201,9 @@ The [role scope mapping](../../specs/auth/requirements/roles-and-scopes.md) and 
     "revision": "5020d752b681457e7b6cefdb4736e34c5be2fe6e plus Task 01 working tree changes",
     "digest": "319889d11df7f571bd3b05fccf2bd0fec7705b8fef0891752814427445a77d81",
     "observed": "Workflow sync mutations and manual sync returned forbidden; HTTP handlers returned 403, called no provider and preserved configuration; a caller without read access retained 404.",
-    "evidence": ["/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization-attempt-2.md"],
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization-attempt-2.md"
+    ],
     "sha256": {
       "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization-attempt-2.md": "739a28a22ada3d8e57f45f8765ffc24493a23b49ad495bb8e18c24cc7b960db7"
     },
@@ -203,7 +215,9 @@ The [role scope mapping](../../specs/auth/requirements/roles-and-scopes.md) and 
     "revision": "5020d752b681457e7b6cefdb4736e34c5be2fe6e plus Task 01 working tree changes",
     "digest": "1870a96c1f69e70b575a5755ca80209f01310a6a422de3afe233efa33cd0ae34",
     "observed": "Reads remained available, collaborators could manage automations, and background workflow sync ran without a request identity.",
-    "evidence": ["/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization.md"],
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization.md"
+    ],
     "sha256": {
       "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization.md": "aa54dbbd6c701b5c603fc5e82b9e15d578ebf0e54fe6abae23ffb4aa6fd7a997"
     },
@@ -216,7 +230,54 @@ The [role scope mapping](../../specs/auth/requirements/roles-and-scopes.md) and 
     "revision": "5020d752b681457e7b6cefdb4736e34c5be2fe6e plus Task 01 working tree changes",
     "digest": "319889d11df7f571bd3b05fccf2bd0fec7705b8fef0891752814427445a77d81",
     "observed": "Reads remained available, collaborators could manage automations, and background workflow sync ran without a request identity.",
-    "evidence": ["/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization-attempt-2.md"],
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization-attempt-2.md"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization-attempt-2.md": "739a28a22ada3d8e57f45f8765ffc24493a23b49ad495bb8e18c24cc7b960db7"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S1",
+    "attempt": 3,
+    "resolution": "Refresh the evidence receipt to include all implementation files changed by this order.",
+    "revision": "Current implementation checkout at 55625c3 with all declared order inputs present.",
+    "digest": "980f245fa1f3d09f1d9f5505856cd2406f5072fb38f776949f50175a157a35ce",
+    "observed": "Automation changes and webhook secret reveal were refused without task.write; persisted automation, triggers and runs were unchanged.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization-attempt-2.md"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization-attempt-2.md": "739a28a22ada3d8e57f45f8765ffc24493a23b49ad495bb8e18c24cc7b960db7"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S2",
+    "attempt": 3,
+    "resolution": "Refresh the evidence receipt to include all implementation files changed by this order.",
+    "revision": "Current implementation checkout at 55625c3 with all declared order inputs present.",
+    "digest": "980f245fa1f3d09f1d9f5505856cd2406f5072fb38f776949f50175a157a35ce",
+    "observed": "Workflow sync mutations and manual sync returned forbidden; HTTP handlers returned 403, called no provider and preserved configuration; a caller without read access retained 404.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization-attempt-2.md"
+    ],
+    "sha256": {
+      "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization-attempt-2.md": "739a28a22ada3d8e57f45f8765ffc24493a23b49ad495bb8e18c24cc7b960db7"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "S3",
+    "attempt": 3,
+    "resolution": "Refresh the evidence receipt to include all implementation files changed by this order.",
+    "revision": "Current implementation checkout at 55625c3 with all declared order inputs present.",
+    "digest": "980f245fa1f3d09f1d9f5505856cd2406f5072fb38f776949f50175a157a35ce",
+    "observed": "Reads remained available, collaborators could manage automations, and background workflow sync ran without a request identity.",
+    "evidence": [
+      "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization-attempt-2.md"
+    ],
     "sha256": {
       "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization-attempt-2.md": "739a28a22ada3d8e57f45f8765ffc24493a23b49ad495bb8e18c24cc7b960db7"
     },

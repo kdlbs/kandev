@@ -3,13 +3,14 @@ status: draft
 system: auth
 requirements:
   - REQ-AUTH-ROLES-AND-SCOPES-002
+  - REQ-AUTH-ROLES-AND-SCOPES-003
 ---
 
 # Workspace maintainer
 
 ## Role and scope boundary
 
-`internal/authz` owns role normalization, maxima, scopes, and `CanManageTeamResource`. Organization units preserve the same role order in inherited membership resolution. `workspace.configure` owns ordinary workspace settings and workflow authoring; `team.config.manage` permits team-resource management attempts. Owner-only scopes remain unchanged. This satisfies AC-002.1 and AC-002.3; existing collaborator and viewer permission repairs are separate work.
+`internal/authz` owns role normalization, maxima, scopes, and `CanManageTeamResource`. Organization units preserve the same role order in inherited membership resolution. `workspace.configure` owns ordinary workspace settings and workflow authoring; `team.config.manage` permits team-resource management attempts. Owner-only scopes remain unchanged. This satisfies AC-002.1 and AC-002.3; [automation and workflow sync authority](#automation-and-workflow-sync-authority) covers the collaborator and viewer checks for those two services.
 
 ## Resource authority and persistence
 
@@ -24,6 +25,19 @@ Integration copies preflight source and destination authority before writes. Exi
 ## Runtime and automation
 
 Shared collaborator-use and selected-workspace Org policies include maintainers. Owner-only and admin-only policies retain their existing meaning. Execution continues to use the attributable caller or automation creator; no substitution of owner identity, new personal grant, or transcript bypass is introduced. Existing slot resolution, exposure recording, executor access, and future admission checks remain native owners. This satisfies AC-002.4.
+
+## Automation and workflow sync authority
+
+The automation and workflow sync services keep their read authorizer and gain a scope authorizer. Both are wired to `task/service.AuthorizeWorkspaceScope`, which returns not-found without read access and `ErrForbidden` when only the scope is missing.
+
+| Operation | Scope |
+| --- | --- |
+| Automation reads and history | `workspace.read` |
+| Automation create, update, delete, enable, disable, manual run, stop, trigger changes, run deletion, webhook secret, credential grants | `task.write` |
+| Workflow sync configuration read | `workspace.read` |
+| Workflow sync save, delete, manual sync | `workspace.configure` |
+
+Each check runs inside the service before storage or external effects. Manual runs use an authorized service entry point because `FireTrigger` also serves trusted schedulers and webhooks. Handlers map `ErrForbidden` to HTTP 403 or the WebSocket forbidden code. Calls without an identity, or with the synthetic identity, remain unscoped, so schedulers and pollers are unchanged. This satisfies AC-003.1 through AC-003.5.
 
 ## Settings and API
 
