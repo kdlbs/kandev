@@ -36,6 +36,7 @@ export type ChatInputToolbarProps = {
   taskId: string | null;
   taskTitle?: string;
   taskDescription: string;
+  isStarting?: boolean;
   isAgentBusy: boolean;
   canCancelAgent?: boolean;
   /** Whether the input has content to send (text, comments, or context) */
@@ -225,6 +226,7 @@ export const ChatInputToolbar = memo(function ChatInputToolbar(rawProps: ChatInp
         planContextEnabled={props.planContextEnabled}
         contextFiles={props.contextFiles}
         onToggleFile={props.onToggleFile ?? (() => {})}
+        isStarting={props.isStarting ?? false}
         isAgentBusy={props.isAgentBusy}
         canCancelAgent={props.canCancelAgent}
         hasContent={props.hasContent ?? false}

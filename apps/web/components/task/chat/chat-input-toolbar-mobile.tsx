@@ -2,7 +2,7 @@
 
 import type { TaskSessionMCPSelection } from "@/hooks/domains/session/use-task-session-mcp-selection";
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { PhoneComposerTools } from "./phone-composer-tools";
 import { IconAt } from "@tabler/icons-react";
@@ -46,6 +46,7 @@ export type MobileToolbarProps = {
   planContextEnabled: boolean;
   contextFiles: ContextFile[];
   onToggleFile: (file: ContextFile) => void;
+  isStarting: boolean;
   isAgentBusy: boolean;
   canCancelAgent?: boolean;
   hasContent: boolean;
@@ -296,6 +297,29 @@ function Submission(props: MobileToolbarProps & { standardPhone?: boolean }) {
 }
 
 function PhoneToolbar(props: MobileToolbarProps) {
+  return (
+    <ModelSelector
+      key={props.sessionId}
+      sessionId={props.sessionId}
+      showAgentIcon
+      includePhoneMode={!props.isStarting}
+      triggerClassName="phone-action w-full min-w-0 justify-start overflow-hidden px-1"
+      renderPhoneControls={(model, renderMode) => (
+        <PhoneToolbarRow toolbar={props} model={model} renderMode={renderMode} />
+      )}
+    />
+  );
+}
+
+function PhoneToolbarRow({
+  toolbar: props,
+  model,
+  renderMode,
+}: {
+  toolbar: MobileToolbarProps;
+  model: ReactNode;
+  renderMode?: (close: () => void) => ReactNode;
+}) {
   const modelSpace = useRef<HTMLDivElement>(null);
   const [compactUsage, setCompactUsage] = useState(false);
   useLayoutEffect(() => {
@@ -326,13 +350,7 @@ function PhoneToolbar(props: MobileToolbarProps) {
         )}
         <div ref={modelSpace} className="flex min-w-0 flex-[1_1_6rem] items-center">
           <div data-testid="toolbar-item-model" className="min-w-0 flex-1 empty:hidden">
-            <ModelSelector
-              key={props.sessionId}
-              sessionId={props.sessionId}
-              showAgentIcon
-              includePhoneMode
-              triggerClassName="phone-action w-full min-w-0 justify-start overflow-hidden px-1"
-            />
+            {model}
           </div>
           {!compactUsage && (
             <TokenUsageDisplay
@@ -343,7 +361,7 @@ function PhoneToolbar(props: MobileToolbarProps) {
           )}
         </div>
         <div className="ml-auto flex items-center">
-          <PhoneComposerTools key={props.sessionId} {...props} compactUsage={compactUsage} />
+          <PhoneComposerTools {...props} compactUsage={compactUsage} renderMode={renderMode} />
           <Submission
             standardPhone
             {...props}

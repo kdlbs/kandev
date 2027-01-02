@@ -1,5 +1,6 @@
 // @covers AC-UI-INBOX-TRIAGE-001.1, AC-UI-INBOX-TRIAGE-001.2, AC-UI-INBOX-TRIAGE-002.3
 import { test, expect } from "../../fixtures/test-base";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { waitForSessionState } from "../../helpers/session";
 import type { InboxPage } from "../../../lib/types/inbox";
 import { readInboxPRAttention } from "../../helpers/inbox-pr-attention";
@@ -156,21 +157,14 @@ test.describe("Inbox triage on mobile", () => {
     expect(quickAnswerBox, "quick answer should have a box").not.toBeNull();
     expect(quickAnswerBox!.height).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET_PX);
 
-    await failedRow.getByTestId("inbox-row-actions").click();
-    const menu = testPage.getByRole("menu");
+    const rowActions = failedRow.getByTestId("inbox-row-actions");
+    await rowActions.tap();
+    const menu = testPage.getByRole("menu", { name: "Row actions", exact: true });
     await expect(menu).toBeVisible();
     await prCapture.screenshot("phone-row-actions", {
       caption: "Phone Inbox row actions open as a bottom sheet",
     });
-    await testPage.evaluate(async () => {
-      const finiteAnimations = document.getAnimations().filter((animation) => {
-        const iterations = animation.effect?.getComputedTiming().iterations;
-        return Number.isFinite(iterations);
-      });
-      await Promise.all(
-        finiteAnimations.map((animation) => animation.finished.catch(() => undefined)),
-      );
-    });
+    await waitForFiniteAnimations(menu);
     const menuPosition = await menu.evaluate((element) => {
       const wrapper = element.closest<HTMLElement>("[data-radix-popper-content-wrapper]");
       if (!wrapper) throw new Error("row actions menu should have a Radix positioner");
@@ -202,14 +196,17 @@ test.describe("Inbox triage on mobile", () => {
     expect(snoozeBox, "snooze action should have a box").not.toBeNull();
     expect(snoozeBox!.height).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET_PX);
     await testPage.keyboard.press("Escape");
-    await expect(failedRow.getByTestId("inbox-row-actions")).toBeFocused();
+    await expect(rowActions).toBeFocused();
+    await expect(menu).toHaveCount(0);
 
     await testPage.setViewportSize({ width: 568, height: 320 });
-    await failedRow.getByTestId("inbox-row-actions").tap();
-    const landscapeMenu = testPage.getByRole("menu");
-    await expect(landscapeMenu).toBeVisible();
-    await landscapeMenu.getByRole("menuitem", { name: "Snooze" }).tap();
-    const snoozeOptions = testPage.getByRole("menu");
+    await rowActions.tap();
+    await expect(menu).toBeVisible();
+    await waitForFiniteAnimations(menu);
+    const snoozeTrigger = menu.getByRole("menuitem", { name: "Snooze", exact: true });
+    await snoozeTrigger.tap();
+    await expect(snoozeTrigger).toHaveAttribute("aria-expanded", "true");
+    const snoozeOptions = testPage.getByRole("menu", { name: "Snooze", exact: true });
     const lastSnoozeOption = snoozeOptions.getByRole("menuitem", { name: "24 hours" });
     await expect(lastSnoozeOption).toBeVisible();
     await expect(lastSnoozeOption).toBeInViewport();
