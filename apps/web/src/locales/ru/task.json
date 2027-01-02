@@ -4646,5 +4646,18 @@
   "prepareFailureEditPrepare": "Изменить скрипт подготовки",
   "prepareFailureEditShared": "Изменить скрипт настройки",
   "prepareFailureEditNamed": "Изменить «{{name}}»",
-  "prepareFailureEditRepository": "Изменить скрипт настройки"
+  "prepareFailureEditRepository": "Изменить скрипт настройки",
+  "archiveImpactTitle": "Незакоммиченные файлы в этой задаче",
+  "archiveImpactFiles_one": "{{repository}}: {{count}} файл",
+  "archiveImpactFiles_few": "{{repository}}: {{count}} файла",
+  "archiveImpactFiles_many": "{{repository}}: {{count}} файлов",
+  "archiveImpactFiles_other": "{{repository}}: {{count}} файла",
+  "archiveImpactUnknown": "{{repository}}: не удалось проверить",
+  "archiveBlockedSubtasks_one": "{{count}} подзадача использует это рабочее окружение и ещё не запущена. Она не сможет запуститься, пока задача в архиве.",
+  "archiveBlockedSubtasks_few": "{{count}} подзадачи используют это рабочее окружение и ещё не запущены. Они не смогут запуститься, пока задача в архиве.",
+  "archiveBlockedSubtasks_many": "{{count}} подзадач используют это рабочее окружение и ещё не запущены. Они не смогут запуститься, пока задача в архиве.",
+  "archiveBlockedSubtasks_other": "{{count}} подзадачи используют это рабочее окружение и ещё не запущены. Они не смогут запуститься, пока задача в архиве.",
+  "clarificationSessionRecoveryRequired": "Сессию агента нужно восстановить. Ваш ответ сохранён. Откройте задачу, восстановите сессию и повторите попытку.",
+  "clarificationSessionResuming": "Сессия ещё возобновляется. Ваш ответ сохранён. Повторите попытку чуть позже.",
+  "anotherQuestionWaiting": "Есть ещё один вопрос. Он откроется после текущего."
 }
