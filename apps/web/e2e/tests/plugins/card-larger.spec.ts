@@ -178,6 +178,12 @@ async function addBoardTasks(state: CardLargerState): Promise<void> {
 }
 
 async function verifyDialogGeometry(dialog: Locator): Promise<void> {
+  // Wait for the dialog open zoom/fade animation to finish before measuring boxes.
+  await dialog.evaluate((element) =>
+    Promise.allSettled(
+      element.getAnimations({ subtree: true }).map((animation) => animation.finished),
+    ),
+  );
   const frame = dialog.getByTestId("tasks-frame-scroll");
   const styles = await frame.evaluate((element) => {
     const style = getComputedStyle(element);
