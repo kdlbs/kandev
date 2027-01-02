@@ -219,8 +219,8 @@ func TestRecoverBranchStatus_RetainsMetadataWhenRecoveryRefDeleteFails(t *testin
 	runGit(t, wt.RepositoryPath, "update-ref", "refs/heads/"+wt.Branch, wantHead, zeroOID)
 	rejectRecoveryRefDelete(t, wt)
 
-	if status := mgr.RecoverBranchStatus(ctx, persisted); status != BranchStatusMissing {
-		t.Fatalf("recovery status = %q, want missing when cleanup is incomplete", status)
+	if status := mgr.RecoverBranchStatus(ctx, persisted); status != BranchStatusLocal {
+		t.Fatalf("recovery status = %q, want local after exact branch verification", status)
 	}
 	retained, err := store.GetWorktreeByID(ctx, wt.ID)
 	if err != nil {

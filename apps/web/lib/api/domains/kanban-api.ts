@@ -5,6 +5,8 @@ import type { RepositoryCheckoutOptions } from "@/lib/types/repository-checkout-
 import { fetchJson, type ApiRequestOptions } from "../client";
 import { getBackendConfig } from "@/lib/config";
 import type { TaskDeletePreflightResponse } from "./task-delete-preflight-api";
+import type { UnarchiveTaskResponse } from "./task-unarchive-api";
+export { getTaskArchivePreflight } from "./task-archive-preflight-api";
 export type {
   TaskDeletePreflightResponse,
   TaskDeletePreflightScope,
@@ -13,6 +15,12 @@ export type {
   TaskDeleteScopeLocation,
   TaskDeleteScopeRepository,
 } from "./task-delete-preflight-api";
+export type {
+  BranchRecovery,
+  UnarchiveTaskResponse,
+  UnarchiveWorkspaceRecovery,
+} from "./task-unarchive-api";
+export type { TaskArchivePreflightResponse } from "./task-archive-preflight-api";
 import type {
   WorkflowSnapshot,
   ListWorkflowsResponse,
@@ -635,22 +643,6 @@ export async function archiveTask(
     init: { method: "POST", ...(options?.init ?? {}) },
   });
 }
-
-export type BranchRecovery = {
-  task_id: string;
-  repository_id: string;
-  branch: string;
-  status: "local" | "remote" | "missing";
-};
-
-export type UnarchiveTaskResponse = {
-  success: boolean;
-  cascade_id: string;
-  unarchived_ids: string[];
-  skipped_ids: string[];
-  affected_group_ids: string[];
-  recovery: BranchRecovery[];
-};
 
 export async function unarchiveTask(taskId: string, options?: ApiRequestOptions) {
   return fetchJson<UnarchiveTaskResponse>(`/api/v1/tasks/${taskId}/unarchive`, {

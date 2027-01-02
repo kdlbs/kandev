@@ -2,9 +2,14 @@ package service
 
 import (
 	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository"
@@ -16,20 +21,36 @@ type stubWorktreeRecovery struct {
 	worktrees     []*worktree.Worktree
 	statuses      map[string]string // branch → status
 	exactStatuses map[string]string
+	probeCalls    int
+	exactCalls    int
 }
 
 func (s *stubWorktreeRecovery) OnTaskDeleted(context.Context, string) error { return nil }
 func (s *stubWorktreeRecovery) GetAllByTaskID(context.Context, string) ([]*worktree.Worktree, error) {
 	return s.worktrees, nil
 }
+func (s *stubWorktreeRecovery) ListBranchHistoryByTaskID(context.Context, string) ([]*worktree.Worktree, error) {
+	return s.worktrees, nil
+}
 func (s *stubWorktreeRecovery) BranchRecoveryStatus(_ context.Context, _, branch string) string {
+	s.probeCalls++
 	return s.statuses[branch]
 }
 func (s *stubWorktreeRecovery) RecoverBranchStatus(_ context.Context, wt *worktree.Worktree) string {
+	s.exactCalls++
 	if status := s.exactStatuses[wt.Branch]; status != "" {
 		return status
 	}
 	return s.statuses[wt.Branch]
+}
+
+type stubRepositoryNames struct {
+	repository.RepositoryEntityRepository
+	names map[string]string
+}
+
+func (s *stubRepositoryNames) GetRepository(_ context.Context, id string) (*models.Repository, error) {
+	return &models.Repository{ID: id, Name: s.names[id]}, nil
 }
 
 // stubTaskRepoRepo supplies repository reads used by branch recovery and task events.
@@ -138,6 +159,279 @@ func TestRecoverTaskBranches_MissingBranchReportsWithoutUpdate(t *testing.T) {
 	}
 }
 
+func TestRecoverTaskBranches_ReportsUnknownWhenRepositoryPathIsUnavailable(t *testing.T) {
+	wt := &stubWorktreeRecovery{
+		worktrees: []*worktree.Worktree{{
+			RepositoryID: "repo-1", Branch: "feature/unavailable",
+		}},
+		exactStatuses: map[string]string{"feature/unavailable": worktree.BranchStatusUnknown},
+	}
+	repos := &stubTaskRepoRepo{
+		repos: []*models.TaskRepository{{TaskID: "task-1", RepositoryID: "repo-1"}},
+	}
+	svc, _ := recoveryTestService(t, wt, repos)
+
+	out := svc.RecoverTaskBranches(context.Background(), "task-1")
+	if len(out) != 1 || out[0].Status != worktree.BranchStatusUnknown {
+		t.Fatalf("recovery = %+v, want one unknown result", out)
+	}
+	if len(repos.updated) != 0 {
+		t.Fatalf("checkout_branch updates = %+v, want no update", repos.updated)
+	}
+}
+
+func TestRecoverTaskBranches_OnlyRestoresLocalOrRemote(t *testing.T) {
+	statuses := map[string]string{
+		"feature/local":   worktree.BranchStatusLocal,
+		"feature/remote":  worktree.BranchStatusRemote,
+		"feature/missing": worktree.BranchStatusMissing,
+		"feature/changed": worktree.BranchStatusChanged,
+		"feature/unknown": worktree.BranchStatusUnknown,
+	}
+	wt := &stubWorktreeRecovery{exactStatuses: statuses, statuses: statuses}
+	repos := &stubTaskRepoRepo{}
+	for i, branch := range []string{"feature/local", "feature/remote", "feature/missing", "feature/changed", "feature/unknown"} {
+		repoID := "repo-" + branch[len("feature/"):]
+		wt.worktrees = append(wt.worktrees, &worktree.Worktree{
+			RepositoryID: repoID, RepositoryPath: "/repos/" + repoID, Branch: branch, BranchSlug: branch,
+			CreatedAt: time.Unix(int64(i+1), 0),
+		})
+		repos.repos = append(repos.repos, &models.TaskRepository{TaskID: "task-1", RepositoryID: repoID})
+	}
+	svc, _ := recoveryTestService(t, wt, repos)
+
+	out := svc.RecoverTaskBranches(context.Background(), "task-1")
+	if len(out) != len(statuses) {
+		t.Fatalf("recovery entries = %d, want %d", len(out), len(statuses))
+	}
+	if wt.exactCalls != len(statuses) || wt.probeCalls != 0 {
+		t.Fatalf("recovery probes = exact %d, simple %d; want one exact probe per branch", wt.exactCalls, wt.probeCalls)
+	}
+	if len(repos.updated) != 2 {
+		t.Fatalf("checkout_branch updates = %+v, want only local and remote", repos.updated)
+	}
+	updatedBranches := map[string]bool{}
+	for _, repo := range repos.updated {
+		updatedBranches[repo.CheckoutBranch] = true
+	}
+	if !updatedBranches["feature/local"] || !updatedBranches["feature/remote"] {
+		t.Fatalf("checkout_branch updates = %v, want local and remote", updatedBranches)
+	}
+}
+
+func TestRecoverTaskBranches_ReportsEachBranchIdentity(t *testing.T) {
+	old := time.Now().Add(-time.Hour)
+	recent := time.Now().Add(-time.Minute)
+	wt := &stubWorktreeRecovery{
+		worktrees: []*worktree.Worktree{
+			{RepositoryID: "repo-shared", RepositoryPath: "/repos/shared", Branch: "feature/api-old", BranchSlug: "", CreatedAt: old},
+			{RepositoryID: "repo-shared", RepositoryPath: "/repos/shared", Branch: "feature/api", BranchSlug: "", CreatedAt: recent},
+			{RepositoryID: "repo-shared", RepositoryPath: "/repos/shared", Branch: "feature/api-deleted", BranchSlug: "", Status: worktree.StatusDeleted, CreatedAt: recent.Add(time.Hour)},
+			{RepositoryID: "repo-shared", RepositoryPath: "/repos/shared", Branch: "feature/ui", BranchSlug: "ui", CreatedAt: recent},
+			{RepositoryID: "repo-shared", RepositoryPath: "/repos/shared", Branch: "feature/detached", BranchSlug: "detached", Status: models.TaskEnvironmentRepoStatusDetached, CreatedAt: recent},
+			{RepositoryID: "repo-single", RepositoryPath: "/repos/single", Branch: "feature/web-old", BranchSlug: "web", CreatedAt: old},
+			{RepositoryID: "repo-single", RepositoryPath: "/repos/single", Branch: "feature/web", BranchSlug: "web", CreatedAt: recent},
+		},
+		exactStatuses: map[string]string{
+			"feature/api": worktree.BranchStatusLocal,
+			"feature/ui":  worktree.BranchStatusRemote,
+			"feature/web": worktree.BranchStatusRemote,
+		},
+	}
+	repos := &stubTaskRepoRepo{repos: []*models.TaskRepository{
+		{TaskID: "task-1", RepositoryID: "repo-shared", CheckoutBranch: "feature/api"},
+		{TaskID: "task-1", RepositoryID: "repo-shared", CheckoutBranch: "feature/ui"},
+		{TaskID: "task-1", RepositoryID: "repo-single"},
+	}}
+	svc, _ := recoveryTestService(t, wt, repos)
+	svc.repoEntities = &stubRepositoryNames{names: map[string]string{"repo-shared": "api", "repo-single": "web"}}
+
+	out := svc.RecoverTaskBranches(context.Background(), "task-1")
+	if len(out) != 3 {
+		t.Fatalf("recovery entries = %+v, want one result per attachment identity", out)
+	}
+	want := []BranchRecovery{
+		{TaskID: "task-1", RepositoryID: "repo-shared", RepositoryName: "api", Branch: "feature/api", Status: worktree.BranchStatusLocal},
+		{TaskID: "task-1", RepositoryID: "repo-shared", RepositoryName: "api", Branch: "feature/ui", Status: worktree.BranchStatusRemote},
+		{TaskID: "task-1", RepositoryID: "repo-single", RepositoryName: "web", Branch: "feature/web", Status: worktree.BranchStatusRemote},
+	}
+	for i := range want {
+		if out[i] != want[i] {
+			t.Errorf("recovery[%d] = %+v, want %+v", i, out[i], want[i])
+		}
+	}
+	if len(repos.updated) != 1 || repos.updated[0].RepositoryID != "repo-single" || repos.updated[0].CheckoutBranch != "feature/web" {
+		t.Fatalf("checkout_branch updates = %+v, want only the singly attached repository", repos.updated)
+	}
+}
+
+func TestRecoverTaskBranches_AfterArchiveCleanup(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	const taskID = "task-branch-history"
+	if err := svc.tasks.CreateTask(ctx, &models.Task{
+		ID: taskID, WorkspaceID: "ws-1", WorkflowID: "wf-1", WorkflowStepID: "step-1", Title: "branch history",
+	}); err != nil {
+		t.Fatalf("seed task: %v", err)
+	}
+
+	store, err := worktree.NewSQLiteStore(repo.DBX(), repo.DBX())
+	if err != nil {
+		t.Fatalf("new worktree store: %v", err)
+	}
+	manager, err := worktree.NewManager(worktree.Config{TasksBasePath: t.TempDir()}, store, logger.Default())
+	if err != nil {
+		t.Fatalf("new worktree manager: %v", err)
+	}
+	svc.SetWorktreeCleanup(manager)
+	if _, err := repo.DB().ExecContext(ctx, `
+		INSERT INTO workspaces (id, name, created_at, updated_at)
+		VALUES ('ws-1', 'Workspace', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+	`); err != nil {
+		t.Fatalf("seed workspace: %v", err)
+	}
+
+	type repositorySeed struct {
+		id     string
+		name   string
+		path   string
+		branch string
+	}
+	repositories := []repositorySeed{
+		{id: "repo-history-a", name: "api", path: initRecoveryGitRepo(t, "feature/new"), branch: "feature/new"},
+		{id: "repo-history-b", name: "web", path: initRecoveryGitRepo(t, "feature/web"), branch: "feature/web"},
+		{id: "repo-history-detached", name: "detached", path: initRecoveryGitRepo(t, "feature/detached"), branch: "feature/detached"},
+	}
+	gitInRecoveryTest(t, repositories[0].path, "branch", "feature/old")
+	for _, repository := range repositories {
+		if _, err := repo.DB().ExecContext(ctx, `
+			INSERT INTO repositories (id, workspace_id, name, source_type, local_path, created_at, updated_at)
+			VALUES (?, 'ws-1', ?, 'local', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+		`, repository.id, repository.name, repository.path); err != nil {
+			t.Fatalf("seed repository %s: %v", repository.id, err)
+		}
+	}
+	const environmentID = "env-history"
+	const sessionID = "session-history"
+	if _, err := repo.DB().ExecContext(ctx, `
+		INSERT INTO task_environments (id, task_id, executor_type, status, workspace_path, created_at, updated_at)
+		VALUES (?, ?, 'worktree', 'ready', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+	`, environmentID, taskID, filepath.Join(t.TempDir(), environmentID)); err != nil {
+		t.Fatalf("seed environment: %v", err)
+	}
+	if _, err := repo.DB().ExecContext(ctx, `
+		INSERT INTO task_sessions (id, task_id, state, task_environment_id, started_at, updated_at)
+		VALUES (?, ?, 'COMPLETED', ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+	`, sessionID, taskID, environmentID); err != nil {
+		t.Fatalf("seed session: %v", err)
+	}
+
+	compactHead := gitInRecoveryTest(t, repositories[1].path, "rev-parse", repositories[1].branch)
+	gitInRecoveryTest(t, repositories[1].path, "branch", "-D", repositories[1].branch)
+	branchRows := []struct {
+		id, repositoryID, branch, slug, recoveryHead string
+		createdAt                                    time.Time
+	}{
+		{"wt-history-old-empty", repositories[0].id, "feature/old", "", "", time.Now().Add(-time.Hour)},
+		{"wt-history-new-named", repositories[0].id, repositories[0].branch, "primary", "", time.Now().Add(-time.Minute)},
+		{"wt-history-web", repositories[1].id, repositories[1].branch, "web", compactHead, time.Now()},
+		{"wt-history-detached", repositories[2].id, repositories[2].branch, "detached", "", time.Now()},
+	}
+	for _, branch := range branchRows {
+		repositoryPath := repositories[0].path
+		switch branch.repositoryID {
+		case repositories[1].id:
+			repositoryPath = repositories[1].path
+		case repositories[2].id:
+			repositoryPath = repositories[2].path
+		}
+		if err := store.CreateWorktree(ctx, &worktree.Worktree{
+			ID: branch.id, SessionID: sessionID, TaskID: taskID, TaskEnvironmentID: environmentID,
+			RepositoryID: branch.repositoryID, RepositoryPath: repositoryPath,
+			Path: filepath.Join(t.TempDir(), branch.id), Branch: branch.branch, BranchSlug: branch.slug,
+			BranchOwner: worktree.BranchOwnerManaged, RecoveryHeadSHA: branch.recoveryHead,
+			Status: worktree.StatusActive, CreatedAt: branch.createdAt, UpdatedAt: branch.createdAt,
+		}); err != nil {
+			t.Fatalf("seed branch record %s: %v", branch.id, err)
+		}
+		if _, err := repo.DB().ExecContext(ctx, `
+			UPDATE task_environment_repos SET status = ?, deleted_at = CURRENT_TIMESTAMP WHERE worktree_id = ?
+		`, worktree.StatusDeleted, branch.id); err != nil {
+			t.Fatalf("mark branch record %s deleted: %v", branch.id, err)
+		}
+	}
+
+	repos := &stubTaskRepoRepo{repos: []*models.TaskRepository{
+		{TaskID: taskID, RepositoryID: repositories[0].id},
+		{TaskID: taskID, RepositoryID: repositories[1].id},
+	}}
+	svc.taskRepos = repos
+
+	inventory, err := store.GetWorktreesByTaskID(ctx, taskID)
+	if err != nil {
+		t.Fatalf("get active worktree inventory: %v", err)
+	}
+	if len(inventory) != 0 {
+		t.Fatalf("active inventory = %+v, want deleted worktrees excluded", inventory)
+	}
+
+	out := svc.RecoverTaskBranches(ctx, taskID)
+	if len(out) != 2 {
+		t.Fatalf("recovery = %+v, want one branch result for each attached repository", out)
+	}
+	if out[0].RepositoryID != repositories[0].id || out[0].Branch != repositories[0].branch || out[0].Status != worktree.BranchStatusLocal {
+		t.Errorf("newer branch recovery = %+v, want local branch %s", out[0], repositories[0].branch)
+	}
+	if out[1].RepositoryID != repositories[1].id || out[1].Branch != repositories[1].branch || out[1].Status != worktree.BranchStatusLocal {
+		t.Errorf("web branch recovery = %+v, want local branch %s", out[1], repositories[1].branch)
+	}
+	if len(repos.updated) != 2 {
+		t.Fatalf("checkout_branch updates = %+v, want both attached repositories restored", repos.updated)
+	}
+	for _, updated := range repos.updated {
+		if updated.CheckoutBranch == "" {
+			t.Errorf("checkout_branch was not restored for %s", updated.RepositoryID)
+		}
+	}
+
+	history, err := store.ListBranchHistoryByTaskID(ctx, taskID)
+	if err != nil {
+		t.Fatalf("list branch history after recovery: %v", err)
+	}
+	if len(history) != 4 {
+		t.Fatalf("retained branch history = %d rows, want 4 including detached repository and old empty-slug row", len(history))
+	}
+}
+
+func initRecoveryGitRepo(t *testing.T, branch string) string {
+	t.Helper()
+	repositoryPath := filepath.Join(t.TempDir(), "repo")
+	if err := os.MkdirAll(repositoryPath, 0o755); err != nil {
+		t.Fatalf("create repository directory: %v", err)
+	}
+	gitInRecoveryTest(t, repositoryPath, "init", "--initial-branch=main")
+	gitInRecoveryTest(t, repositoryPath, "config", "user.name", "Kandev Test")
+	gitInRecoveryTest(t, repositoryPath, "config", "user.email", "test@example.com")
+	if err := os.WriteFile(filepath.Join(repositoryPath, "README.md"), []byte("branch recovery\n"), 0o644); err != nil {
+		t.Fatalf("write repository file: %v", err)
+	}
+	gitInRecoveryTest(t, repositoryPath, "add", "README.md")
+	gitInRecoveryTest(t, repositoryPath, "commit", "-m", "initial")
+	gitInRecoveryTest(t, repositoryPath, "branch", branch)
+	return repositoryPath
+}
+
+func gitInRecoveryTest(t *testing.T, repositoryPath string, args ...string) string {
+	t.Helper()
+	command := exec.Command("git", args...)
+	command.Dir = repositoryPath
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, output)
+	}
+	return strings.TrimSpace(string(output))
+}
+
 func TestRecoverTaskBranches_UsesExactCompactedHeadRecovery(t *testing.T) {
 	wt := &stubWorktreeRecovery{
 		worktrees: []*worktree.Worktree{{
@@ -186,8 +480,8 @@ func TestRecoverTaskBranches_PicksNewestWorktreePerRepo(t *testing.T) {
 	recent := time.Now().Add(-time.Minute)
 	wt := &stubWorktreeRecovery{
 		worktrees: []*worktree.Worktree{
-			{RepositoryID: "repo-1", RepositoryPath: "/repos/one", Branch: "feature/first-session", CreatedAt: old},
-			{RepositoryID: "repo-1", RepositoryPath: "/repos/one", Branch: "feature/latest-session", CreatedAt: recent},
+			{RepositoryID: "repo-1", RepositoryPath: "/repos/one", Branch: "feature/first-session", BranchSlug: "session", CreatedAt: old},
+			{RepositoryID: "repo-1", RepositoryPath: "/repos/one", Branch: "feature/latest-session", BranchSlug: "session", CreatedAt: recent},
 		},
 		statuses: map[string]string{
 			"feature/first-session":  worktree.BranchStatusLocal,

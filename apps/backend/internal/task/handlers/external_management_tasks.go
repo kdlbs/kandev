@@ -333,10 +333,16 @@ func (h *TaskHandlers) UnarchiveTask(c *gin.Context, workspaceID, taskID string)
 	}
 	unarchiveCtx, cancel := archivecascade.ContinuationContext(c.Request.Context())
 	defer cancel()
+	h.setExternalUnarchiveResponseDeadline(c, unarchiveCtx)
 	outcome, err := h.handoffSvc.UnarchiveTaskTreeForExternalManagement(
 		unarchiveCtx, taskID,
 		h.externalTaskLifecycleAuthorizer(taskID, workspaceID, binding),
 	)
+	if errors.Is(err, service.ErrTaskNotArchived) {
+		response := externalTaskUnarchiveResponse(&service.CascadeOutcome{}, nil, nil, true)
+		c.JSON(http.StatusOK, response)
+		return
+	}
 	if outcome == nil {
 		h.writeExternalTaskMutationError(c, err)
 		return
@@ -373,6 +379,17 @@ func (h *TaskHandlers) UnarchiveTask(c *gin.Context, workspaceID, taskID string)
 	}
 	h.logExternalTaskManagement(identity, binding, workspaceID, taskID, "unarchiveTask", result)
 	c.JSON(status, response)
+}
+
+func (h *TaskHandlers) setExternalUnarchiveResponseDeadline(c *gin.Context, ctx context.Context) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return
+	}
+	deadline = deadline.Add(h.detachedRecoveryTimeout() + archiveResponseWriteGrace)
+	if err := http.NewResponseController(c.Writer).SetWriteDeadline(deadline); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		h.logger.Warn("failed to set external unarchive response write deadline", zap.Error(securityutil.SanitizeError(err)))
+	}
 }
 
 // PreflightTaskDelete implements POST /workspaces/{workspace_id}/tasks/{task_id}/delete-preflight.
@@ -567,6 +584,8 @@ func (h *TaskHandlers) externalTaskProjection(c *gin.Context, task *models.Task)
 
 func (h *TaskHandlers) writeExternalTaskMutationError(c *gin.Context, err error) {
 	switch {
+	case errors.Is(err, service.ErrArchiveCleanupStillRunning):
+		writeExternalError(c, http.StatusServiceUnavailable, "task restore is unavailable")
 	case errors.Is(err, repoerrors.ErrTaskVersionConflict):
 		writeExternalErrorWithCode(c, http.StatusConflict, "task changed since it was read", "task_version_conflict")
 	case CompletionGateCode(err) != "":

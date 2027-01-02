@@ -31,6 +31,8 @@ export function buildTaskSwitcherProps(args: {
   collapsedSubtaskParents: TaskSwitcherComponentProps["collapsedSubtaskParentIds"];
   toggleSubtaskCollapsed: TaskSwitcherComponentProps["onToggleSubtasks"];
   sidebarActions: ReturnType<typeof useSidebarActions>;
+  onUnarchiveTask: TaskSwitcherComponentProps["onUnarchiveTask"];
+  unarchivingTaskIds: TaskSwitcherComponentProps["unarchivingTaskIds"];
   taskLinkHandlers: ReturnType<typeof useSidebarTaskLinking>;
   pinnedTaskIds: TaskSwitcherComponentProps["pinnedTaskIds"];
   togglePinnedTask: TaskSwitcherComponentProps["onTogglePin"];
@@ -73,6 +75,7 @@ export function buildTaskSwitcherProps(args: {
     onRenameTask: args.sidebarActions.handleRenameTask,
     onCreateSubtask: args.sidebarActions.handleCreateSubtask,
     onArchiveTask: args.sidebarActions.handleArchiveTask,
+    onUnarchiveTask: args.onUnarchiveTask,
     onDeleteTask: args.sidebarActions.handleDeleteTask,
     onDetachTask: args.sidebarActions.handleDetachTask,
     ...args.taskLinkHandlers,
@@ -83,6 +86,7 @@ export function buildTaskSwitcherProps(args: {
     onNestTask: args.handleNestTask,
     pinnedTaskIds: args.pinnedTaskIds,
     deletingTaskId: args.sidebarActions.deletingTaskId,
+    unarchivingTaskIds: args.unarchivingTaskIds,
     isLoading:
       args.isLoadingWorkflow || (args.workspaceContextPending && args.totalTaskCount === 0),
     loadError: resolveSidebarLoadError(args),

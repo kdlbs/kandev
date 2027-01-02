@@ -125,6 +125,12 @@ type Store interface {
 	CountActiveWorktreeReferences(ctx context.Context, worktreeID string, excludeSessionIDs []string) (int, error)
 }
 
+// BranchHistoryStore exposes worktree rows retained after branch cleanup.
+// Ordinary worktree inventory queries intentionally omit these tombstones.
+type BranchHistoryStore interface {
+	ListBranchHistoryByTaskID(ctx context.Context, taskID string) ([]*Worktree, error)
+}
+
 // RecoverySelectionSnapshotReader reads the complete selected environment
 // identity and active repository inventory used to reject stale preflight.
 type RecoverySelectionSnapshotReader interface {

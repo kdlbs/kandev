@@ -69,8 +69,8 @@ func TestUnarchiveTaskTree_NotArchivedErrors(t *testing.T) {
 	tasks.addTask("root", "", "ws-1")
 	svc := newCascadeService(t, tasks, newCascadeWSGroupRepo())
 
-	if _, err := svc.UnarchiveTaskTree(context.Background(), "root"); err == nil {
-		t.Fatal("expected error when unarchiving a non-archived task")
+	if _, err := svc.UnarchiveTaskTree(context.Background(), "root"); !errors.Is(err, ErrTaskNotArchived) {
+		t.Fatalf("UnarchiveTaskTree error = %v, want task not archived", err)
 	}
 }
 

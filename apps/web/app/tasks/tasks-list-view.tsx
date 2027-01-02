@@ -4,6 +4,7 @@ import type { TasksListArchiveMode } from "@/lib/tasks/tasks-list-query";
 import type { DeleteTaskParams } from "@/lib/api/domains/kanban-api";
 
 import { useMemo, useRef, useState } from "react";
+import type { RefObject } from "react";
 import type { PaginationState } from "@tanstack/react-table";
 import { Button } from "@kandev/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
@@ -63,6 +64,7 @@ export type TasksListViewProps = TasksListReadFeedbackProps & {
   isLoading: boolean;
   handleRowClick: (task: Task) => void;
   deletingTaskId: string | null;
+  unarchivingTaskIds?: ReadonlySet<string>;
   handleArchive: (taskId: string, opts?: { cascade?: boolean }) => Promise<void>;
   handleUnarchive: (taskId: string) => Promise<void>;
   handleDelete: (taskId: string, opts?: DeleteTaskParams) => Promise<void>;
@@ -91,6 +93,7 @@ export function TasksListView({
   isLoading,
   handleRowClick,
   deletingTaskId,
+  unarchivingTaskIds = new Set(),
   handleArchive,
   handleUnarchive,
   handleDelete,
@@ -135,6 +138,7 @@ export function TasksListView({
             tasksListGroup={tasksListGroup}
             isLoading={isLoading}
             deletingTaskId={deletingTaskId}
+            unarchivingTaskIds={unarchivingTaskIds}
             onArchive={handleArchive}
             onUnarchive={handleUnarchive}
             onDelete={handleDelete}
@@ -179,6 +183,7 @@ function TaskRows({
   tasksListGroup,
   isLoading,
   deletingTaskId,
+  unarchivingTaskIds,
   onArchive,
   onUnarchive,
   onDelete,
@@ -195,6 +200,7 @@ function TaskRows({
   tasksListGroup: string;
   isLoading: boolean;
   deletingTaskId: string | null;
+  unarchivingTaskIds: ReadonlySet<string>;
   onArchive: (taskId: string, opts?: { cascade?: boolean }) => Promise<void>;
   onUnarchive: (taskId: string) => Promise<void>;
   onDelete: (taskId: string, opts?: DeleteTaskParams) => Promise<void>;
@@ -245,6 +251,7 @@ function TaskRows({
           key={section.key}
           section={section}
           deletingTaskId={deletingTaskId}
+          unarchivingTaskIds={unarchivingTaskIds}
           onArchive={onArchive}
           onUnarchive={onUnarchive}
           onDelete={onDelete}
@@ -309,6 +316,7 @@ function TaskListRow({
   parentTasks,
   showTaskDetails,
   deletingTaskId,
+  unarchivingTaskIds,
   onArchive,
   onUnarchive,
   onDelete,
@@ -320,6 +328,7 @@ function TaskListRow({
   parentTasks: Task[];
   showTaskDetails: boolean;
   deletingTaskId: string | null;
+  unarchivingTaskIds: ReadonlySet<string>;
   onArchive: (taskId: string, opts?: { cascade?: boolean }) => Promise<void>;
   onUnarchive: (taskId: string) => Promise<void>;
   onDelete: (taskId: string, opts?: DeleteTaskParams) => Promise<void>;
@@ -367,6 +376,7 @@ function TaskListRow({
           onArchiveOpenChange={setShowArchiveConfirm}
           onArchive={onArchive}
           onUnarchive={onUnarchive}
+          unarchivingTaskIds={unarchivingTaskIds}
           onDelete={onDelete}
         />
       </div>
@@ -380,6 +390,7 @@ function TaskListSectionView({
   parentTasks,
   showTaskDetails,
   deletingTaskId,
+  unarchivingTaskIds,
   onArchive,
   onUnarchive,
   onDelete,
@@ -390,6 +401,7 @@ function TaskListSectionView({
   parentTasks: Task[];
   showTaskDetails: boolean;
   deletingTaskId: string | null;
+  unarchivingTaskIds: ReadonlySet<string>;
   onArchive: (taskId: string, opts?: { cascade?: boolean }) => Promise<void>;
   onUnarchive: (taskId: string) => Promise<void>;
   onDelete: (taskId: string, opts?: DeleteTaskParams) => Promise<void>;
@@ -420,6 +432,7 @@ function TaskListSectionView({
             parentTasks={parentTasks}
             showTaskDetails={showTaskDetails}
             deletingTaskId={deletingTaskId}
+            unarchivingTaskIds={unarchivingTaskIds}
             onArchive={onArchive}
             onUnarchive={onUnarchive}
             onDelete={onDelete}
@@ -431,17 +444,17 @@ function TaskListSectionView({
   );
 }
 
-// Holds its own in-flight state so rapid clicks can't fire duplicate
-// unarchive POSTs (each producing a toast + refetch).
 function UnarchiveRowAction({
   taskId,
   onUnarchive,
+  pendingTaskIds,
 }: {
   taskId: string;
   onUnarchive: (taskId: string) => Promise<void>;
+  pendingTaskIds: ReadonlySet<string>;
 }) {
   const { t } = useTranslation();
-  const [isPending, setIsPending] = useState(false);
+  const isPending = pendingTaskIds.has(taskId);
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -452,14 +465,7 @@ function UnarchiveRowAction({
             className="cursor-pointer"
             data-testid="tasks-list-unarchive"
             disabled={isPending}
-            onClick={async () => {
-              setIsPending(true);
-              try {
-                await onUnarchive(taskId);
-              } finally {
-                setIsPending(false);
-              }
-            }}
+            onClick={() => void onUnarchive(taskId)}
           >
             {isPending ? (
               <IconLoader className="h-4 w-4 animate-spin" />
@@ -475,6 +481,33 @@ function UnarchiveRowAction({
   );
 }
 
+function ArchiveRowAction({
+  anchorRef,
+  onOpenChange,
+}: {
+  anchorRef: RefObject<HTMLButtonElement | null>;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          ref={anchorRef}
+          variant="ghost"
+          size="icon"
+          className="cursor-pointer"
+          onClick={() => onOpenChange(true)}
+        >
+          <IconArchive className="h-4 w-4 text-muted-foreground" />
+          <span className="sr-only">{t("tasks:archiveTask")}</span>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{t("tasks:archive")}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 function TaskRowActions({
   task,
   isArchived,
@@ -485,6 +518,7 @@ function TaskRowActions({
   onArchiveOpenChange,
   onArchive,
   onUnarchive,
+  unarchivingTaskIds,
   onDelete,
 }: {
   task: Task;
@@ -496,6 +530,7 @@ function TaskRowActions({
   onArchiveOpenChange: (open: boolean) => void;
   onArchive: (taskId: string, opts?: { cascade?: boolean }) => Promise<void>;
   onUnarchive: (taskId: string) => Promise<void>;
+  unarchivingTaskIds: ReadonlySet<string>;
   onDelete: (taskId: string, opts?: DeleteTaskParams) => Promise<void>;
 }) {
   const { t } = useTranslation();
@@ -508,23 +543,15 @@ function TaskRowActions({
       onClick={(event) => event.stopPropagation()}
     >
       {!isArchived && (!showArchiveConfirm || isFinePointer) && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              ref={archiveAnchorRef}
-              variant="ghost"
-              size="icon"
-              className="cursor-pointer"
-              onClick={() => onArchiveOpenChange(true)}
-            >
-              <IconArchive className="h-4 w-4 text-muted-foreground" />
-              <span className="sr-only">{t("tasks:archiveTask")}</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t("tasks:archive")}</TooltipContent>
-        </Tooltip>
+        <ArchiveRowAction anchorRef={archiveAnchorRef} onOpenChange={onArchiveOpenChange} />
       )}
-      {isArchived && <UnarchiveRowAction taskId={task.id} onUnarchive={onUnarchive} />}
+      {isArchived && (
+        <UnarchiveRowAction
+          taskId={task.id}
+          onUnarchive={onUnarchive}
+          pendingTaskIds={unarchivingTaskIds}
+        />
+      )}
       <Tooltip>
         <TooltipTrigger asChild>
           <span tabIndex={isDeleting ? 0 : -1} className="inline-flex">

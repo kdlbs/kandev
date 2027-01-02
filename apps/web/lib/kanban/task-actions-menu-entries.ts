@@ -3,6 +3,7 @@ import {
   buildGroupedMenuEntries,
   buildDeleteEntry,
   resolvePluginMenuContext,
+  buildUnarchiveEntry,
   type KanbanCardMenuEntry,
 } from "@/components/kanban-card-menu-items";
 import { buildKanbanCardMenuEntries } from "@/components/kanban-card-menu-builder";
@@ -32,10 +33,12 @@ export function buildTaskActionsMenuEntries(
 function buildArchivedTaskActionsMenuEntries({
   disabled,
   isDeleting,
+  isUnarchiving,
+  onUnarchive,
   onDelete,
   pluginMenuContext,
 }: BuildKanbanCardMenuEntriesArgs): KanbanCardMenuEntry[] {
-  const isProcessing = Boolean(disabled || isDeleting);
+  const isProcessing = Boolean(disabled || isDeleting || isUnarchiving);
   const pluginEntries = buildPrimaryPluginEntries({
     disabled: isProcessing,
     context: resolvePluginMenuContext(pluginMenuContext),
@@ -44,7 +47,10 @@ function buildArchivedTaskActionsMenuEntries({
     { key: "plugins", entries: pluginEntries },
     {
       key: "remove",
-      entries: [buildDeleteEntry({ isDeleting, isProcessing, onDelete })],
+      entries: [
+        buildUnarchiveEntry({ isUnarchiving, isProcessing, onUnarchive }),
+        buildDeleteEntry({ isDeleting, isProcessing, onDelete }),
+      ],
     },
   ]);
 }

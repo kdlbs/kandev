@@ -21,7 +21,17 @@ import (
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
-const projectArchiveCleanupRetryInterval = 100 * time.Millisecond
+const (
+	archiveCleanupCancellationRetryInterval = 100 * time.Millisecond
+	taskUnarchiveCleanupWaitTimeout         = 20 * time.Second
+)
+
+// ErrTaskNotArchived identifies an unarchive request for an active task.
+var ErrTaskNotArchived = errors.New("task is not archived")
+
+// ErrArchiveCleanupStillRunning identifies an archive cleanup that outlived
+// the bounded unarchive wait.
+var ErrArchiveCleanupStillRunning = errors.New("archive cleanup is still running")
 
 type workspaceEnvironmentRepository interface {
 	taskEnvironmentOwnerTransferer
@@ -1766,6 +1776,12 @@ func (s *HandoffService) unarchiveTaskTree(
 	projectLifecycle bool,
 ) (*CascadeOutcome, error) {
 	deadline := archivecascade.ArchiveDeadline(ctx)
+	if !projectLifecycle {
+		waitDeadline := time.Now().Add(taskUnarchiveCleanupWaitTimeout)
+		if waitDeadline.Before(deadline) {
+			deadline = waitDeadline
+		}
+	}
 	unarchiveCtx, cancelUnarchive := context.WithDeadline(ctx, deadline)
 	defer cancelUnarchive()
 	if err := s.authorizeTask(unarchiveCtx, rootID); err != nil {
@@ -1789,6 +1805,9 @@ func (s *HandoffService) unarchiveTaskTree(
 	if root.AgentProjectID != "" && root.ParentID == "" && !projectLifecycle {
 		return nil, ErrAgentProjectCoordinatorActionRequired
 	}
+	if root.ArchivedAt == nil {
+		return nil, ErrTaskNotArchived
+	}
 	operationCtx, cancelOperation := archivecascade.ContinuationContextUntil(ctx, deadline)
 	defer cancelOperation()
 	if root.ArchivedByCascadeID == "" {
@@ -1798,7 +1817,7 @@ func (s *HandoffService) unarchiveTaskTree(
 		if err != nil {
 			return nil, err
 		}
-		return s.unarchiveManualRoot(operationCtx, root, expectedWorkspaces[rootID], projectLifecycle)
+		return s.unarchiveManualRoot(operationCtx, root, expectedWorkspaces[rootID])
 	}
 	return s.unarchiveCascadeTree(ctx, operationCtx, rootID, root.ArchivedByCascadeID, authorize, projectLifecycle)
 }
@@ -1819,9 +1838,7 @@ func (s *HandoffService) unarchiveCascadeTree(
 	if err != nil {
 		return nil, err
 	}
-	cancelledCleanupOperations, err := s.cancelCascadeArchiveCleanup(
-		operationCtx, recoveryCtx, all, cascadeID, projectLifecycle,
-	)
+	cancelledCleanupOperations, err := s.cancelCascadeArchiveCleanup(operationCtx, recoveryCtx, all, cascadeID)
 	if err != nil {
 		return out, err
 	}
@@ -1860,19 +1877,12 @@ func (s *HandoffService) cancelCascadeArchiveCleanup(
 	recoveryCtx context.Context,
 	all []string,
 	cascadeID string,
-	projectLifecycle bool,
 ) ([]string, error) {
 	operations := make([]string, 0, len(all))
 	seen := make(map[string]struct{}, len(all))
 	for _, id := range all {
 		operationID := string(models.TaskResourceCleanupTriggerCascadeArchive) + ":" + cascadeID + ":" + id
-		var cancelled []string
-		var err error
-		if projectLifecycle {
-			cancelled, err = s.cancelProjectArchiveResourceCleanup(ctx, id, operationID)
-		} else {
-			cancelled, err = s.cancelArchiveResourceCleanup(ctx, id, operationID)
-		}
+		cancelled, err := s.waitAndCancelArchiveResourceCleanup(ctx, id, operationID)
 		for _, cancelledID := range cancelled {
 			if cancelledID == "" {
 				continue
@@ -1909,6 +1919,9 @@ func (s *HandoffService) restoreCascadeArchivedTasks(
 		if err != nil {
 			if errors.Is(err, taskrepo.ErrArchiveCleanupInProgress) {
 				err = fmt.Errorf("%w: %w", ErrCleanupCancellationRace, err)
+				if len(out.ArchivedTaskIDs) == 0 {
+					err = fmt.Errorf("%w: %w", ErrArchiveCleanupStillRunning, err)
+				}
 			}
 			mutationErr = fmt.Errorf("unarchive %s: %w", id, err)
 			break
@@ -2042,20 +2055,15 @@ func (s *HandoffService) unarchiveManualRoot(
 	ctx context.Context,
 	root *models.Task,
 	expectedWorkspaceID string,
-	projectLifecycle bool,
 ) (*CascadeOutcome, error) {
 	if root.ArchivedAt == nil {
-		return nil, errors.New("task is not archived")
+		return nil, ErrTaskNotArchived
 	}
 	out := &CascadeOutcome{}
 	var restorationErrors []error
 	var cancelledCleanupOperations []string
 	var cancelErr error
-	if projectLifecycle {
-		cancelledCleanupOperations, cancelErr = s.cancelProjectArchiveResourceCleanup(ctx, root.ID, "")
-	} else {
-		cancelledCleanupOperations, cancelErr = s.cancelArchiveResourceCleanup(ctx, root.ID, "")
-	}
+	cancelledCleanupOperations, cancelErr = s.waitAndCancelArchiveResourceCleanup(ctx, root.ID, "")
 	if cancelErr != nil {
 		return out, errors.Join(fmt.Errorf("cancel archive cleanup %s: %w", root.ID, cancelErr),
 			s.restoreCancelledCleanupOperations(ctx, cancelledCleanupOperations))
@@ -2064,6 +2072,7 @@ func (s *HandoffService) unarchiveManualRoot(
 	if err != nil {
 		if errors.Is(err, taskrepo.ErrArchiveCleanupInProgress) {
 			err = fmt.Errorf("%w: %w", ErrCleanupCancellationRace, err)
+			err = fmt.Errorf("%w: %w", ErrArchiveCleanupStillRunning, err)
 		}
 		return out, errors.Join(fmt.Errorf("unarchive %s: %w", root.ID, err),
 			s.restoreCancelledCleanupOperations(ctx, cancelledCleanupOperations))
@@ -2142,18 +2151,18 @@ func (s *HandoffService) restoreCancelledCleanupOperations(ctx context.Context, 
 	return errors.Join(errs...)
 }
 
-func (s *HandoffService) cancelProjectArchiveResourceCleanup(
+func (s *HandoffService) waitAndCancelArchiveResourceCleanup(
 	ctx context.Context,
 	taskID, operationID string,
 ) ([]string, error) {
-	ticker := time.NewTicker(projectArchiveCleanupRetryInterval)
+	ticker := time.NewTicker(archiveCleanupCancellationRetryInterval)
 	defer ticker.Stop()
 	var cancelledOperations []string
 	seen := make(map[string]struct{})
 	var lastRace error
 	for {
 		if err := ctx.Err(); err != nil {
-			return cancelledOperations, errors.Join(lastRace, err)
+			return cancelledOperations, archiveCleanupWaitError(lastRace, err)
 		}
 		cancelled, err := s.cancelArchiveResourceCleanup(ctx, taskID, operationID)
 		for _, id := range cancelled {
@@ -2167,12 +2176,22 @@ func (s *HandoffService) cancelProjectArchiveResourceCleanup(
 			return cancelledOperations, err
 		}
 		lastRace = err
+		if waitErr := ctx.Err(); waitErr != nil {
+			return cancelledOperations, archiveCleanupWaitError(lastRace, waitErr)
+		}
 		select {
 		case <-ctx.Done():
-			return cancelledOperations, errors.Join(lastRace, ctx.Err())
+			return cancelledOperations, archiveCleanupWaitError(lastRace, ctx.Err())
 		case <-ticker.C:
 		}
 	}
+}
+
+func archiveCleanupWaitError(lastRace, contextErr error) error {
+	if !errors.Is(contextErr, context.DeadlineExceeded) || lastRace == nil {
+		return errors.Join(lastRace, contextErr)
+	}
+	return errors.Join(fmt.Errorf("%w: %w", ErrArchiveCleanupStillRunning, lastRace), contextErr)
 }
 
 func (s *HandoffService) cancelArchiveResourceCleanup(ctx context.Context, taskID, operationID string) ([]string, error) {
@@ -2180,7 +2199,10 @@ func (s *HandoffService) cancelArchiveResourceCleanup(ctx context.Context, taskI
 		return canceller.CancelArchiveTaskResourceCleanupWithOperations(ctx, taskID)
 	}
 	if coordinator, ok := s.resourceCleaner.(taskResourceCleanupCoordinator); ok && operationID != "" {
-		return []string{operationID}, coordinator.CancelPreparedTaskResourceCleanup(ctx, operationID)
+		if err := coordinator.CancelPreparedTaskResourceCleanup(ctx, operationID); err != nil {
+			return nil, err
+		}
+		return []string{operationID}, nil
 	}
 	canceller, ok := s.resourceCleaner.(archiveTaskResourceCleanupCanceller)
 	if !ok {

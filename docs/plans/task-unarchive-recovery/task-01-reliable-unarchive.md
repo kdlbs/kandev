@@ -1,0 +1,611 @@
+---
+id: "01-reliable-unarchive"
+specification_version: 1
+title: "Make unarchive wait for cleanup and report the real result"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-TASKS-UNARCHIVE-001
+acceptance_criteria:
+  - AC-TASKS-UNARCHIVE-001.1
+  - AC-TASKS-UNARCHIVE-001.2
+  - AC-TASKS-UNARCHIVE-001.3
+  - AC-TASKS-UNARCHIVE-001.4
+  - AC-TASKS-UNARCHIVE-001.5
+  - AC-TASKS-UNARCHIVE-001.7
+system_design:
+  - ../../specs/tasks/system-design/task-unarchive.md
+---
+
+
+# Task 01: Make unarchive wait for cleanup and report the real result
+
+## Summary
+
+An ordinary unarchive waits for running archive cleanup, with a 20-second limit. The web endpoint then reports the state that the task really has.
+
+## In scope
+
+- The shared wait in `HandoffService`, with one deadline per request.
+- `ErrTaskNotArchived`, `ErrArchiveCleanupStillRunning`, and the response table in the design.
+- Response write deadlines on the web and external handlers.
+
+## Out of scope
+
+- Web client changes (order 03).
+- Branch status values (order 02).
+- Agent project wait duration.
+
+## Acceptance
+
+- A restore that starts during cleanup completes without a second request.
+- On timeout no task changes, and cancelled cleanup is scheduled again.
+- External status codes and fields do not change.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/task/service/handoff_cascade.go",
+    "apps/backend/internal/task/service/handoff_cascade_test.go",
+    "apps/backend/internal/task/service/handoff_unarchive_test.go",
+    "apps/backend/internal/task/service/handoff_unarchive_wait_test.go",
+    "apps/backend/internal/task/service/resource_cleanup_jobs_test.go",
+    "apps/backend/internal/task/service/resource_cleanup_archive_reclaim_test.go",
+    "apps/backend/internal/task/handlers/task_http_handlers.go",
+    "apps/backend/internal/task/handlers/task_http_unarchive.go",
+    "apps/backend/internal/task/handlers/errors.go",
+    "apps/backend/internal/task/handlers/external_management_tasks.go",
+    "apps/backend/internal/task/handlers/task_http_unarchive_workspace_test.go",
+    "apps/backend/internal/task/handlers/external_management_resources_test.go"
+  ],
+  "scenarios": [
+    {
+      "id": "wait",
+      "ac": ["AC-TASKS-UNARCHIVE-001.1"],
+      "owner": "01-reliable-unarchive",
+      "setup": "an archived ordinary task and a three-task cascade, with cleanup held by a test barrier",
+      "action": "unarchive, then release the barrier",
+      "expected": "each task stays archived until release, then becomes active",
+      "check": "TestUnarchiveTaskTreeWaitsForRunningArchiveCleanup",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early"
+    },
+    {
+      "id": "timeout",
+      "ac": ["AC-TASKS-UNARCHIVE-001.2"],
+      "owner": "01-reliable-unarchive",
+      "setup": "cleanup that does not stop, and a short injected limit",
+      "action": "unarchive a cascade whose second member is blocked",
+      "expected": "409 archive_cleanup_in_progress; all tasks archived; the first member has its cleanup job again",
+      "check": "TestUnarchiveTaskTreeCleanupTimeoutRestoresJobs and TestHTTPUnarchiveCleanupStillRunning",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early"
+    },
+    {
+      "id": "follow-up",
+      "ac": ["AC-TASKS-UNARCHIVE-001.3", "AC-TASKS-UNARCHIVE-001.4"],
+      "owner": "01-reliable-unarchive",
+      "setup": "one failing step that leaves the root active, and one membership failure that archives it again",
+      "action": "unarchive",
+      "expected": "200 with follow_up_incomplete, then 503 unarchive_not_restored; unarchived_ids lists only active tasks",
+      "check": "TestHTTPUnarchiveReportsActualState",
+      "surfaces": []
+    },
+    {
+      "id": "idempotent",
+      "ac": ["AC-TASKS-UNARCHIVE-001.5"],
+      "owner": "01-reliable-unarchive",
+      "setup": "an active task",
+      "action": "unarchive",
+      "expected": "200 already_active, no event and no changed row",
+      "check": "TestHTTPUnarchiveAlreadyActive and the updated TestUnarchiveTaskTree_NotArchivedErrors",
+      "surfaces": []
+    },
+    {
+      "id": "external",
+      "ac": ["AC-TASKS-UNARCHIVE-001.7"],
+      "owner": "01-reliable-unarchive",
+      "setup": "the same timeout and follow-up failures through the external API",
+      "action": "unarchive",
+      "expected": "documented 503 responses and the current fields",
+      "check": "TestExternalUnarchiveKeepsContract and check-external-openapi",
+      "surfaces": []
+    }
+  ]
+}
+```
+
+## Verification
+
+- wait (AC-TASKS-UNARCHIVE-001.1): an archived ordinary task and a three-task cascade, with cleanup held by a test barrier; unarchive, then release the barrier; expect each task stays archived until release, then becomes active. Check: TestUnarchiveTaskTreeWaitsForRunningArchiveCleanup.
+- timeout (AC-TASKS-UNARCHIVE-001.2): cleanup that does not stop, and a short injected limit; unarchive a cascade whose second member is blocked; expect 409 archive_cleanup_in_progress; all tasks archived; the first member has its cleanup job again. Check: TestUnarchiveTaskTreeCleanupTimeoutRestoresJobs and TestHTTPUnarchiveCleanupStillRunning.
+- follow-up (AC-TASKS-UNARCHIVE-001.3, AC-TASKS-UNARCHIVE-001.4): one failing step that leaves the root active, and one membership failure that archives it again; unarchive; expect 200 with follow_up_incomplete, then 503 unarchive_not_restored; unarchived_ids lists only active tasks. Check: TestHTTPUnarchiveReportsActualState.
+- idempotent (AC-TASKS-UNARCHIVE-001.5): an active task; unarchive; expect 200 already_active, no event and no changed row. Check: TestHTTPUnarchiveAlreadyActive and the updated TestUnarchiveTaskTree_NotArchivedErrors.
+- external (AC-TASKS-UNARCHIVE-001.7): the same timeout and follow-up failures through the external API; unarchive; expect documented 503 responses and the current fields. Check: TestExternalUnarchiveKeepsContract and check-external-openapi.
+
+```bash
+for name in $(env | sed -n 's/^\(KANDEV_[A-Z0-9_]*\)=.*/\1/p'); do unset "$name"; done
+go -C apps/backend test -c -trimpath -gcflags='-c=3 -N -l' -o /tmp/task-service.test ./internal/task/service
+(cd apps/backend/internal/task/service && /tmp/task-service.test -test.run 'Unarchive|CleanupCancellation|ArchiveReclaim')
+go -C apps/backend test -trimpath ./internal/task/handlers -run 'Unarchive|Archive' -count=1
+make -C apps/backend check-external-openapi
+```
+
+## Files likely touched
+
+- `apps/backend/internal/task/service/handoff_cascade.go`
+- `apps/backend/internal/task/service/handoff_cascade_test.go`
+- `apps/backend/internal/task/service/handoff_unarchive_test.go`
+- `apps/backend/internal/task/service/handoff_unarchive_wait_test.go`
+- `apps/backend/internal/task/service/resource_cleanup_jobs_test.go`
+- `apps/backend/internal/task/service/resource_cleanup_archive_reclaim_test.go`
+- `apps/backend/internal/task/handlers/task_http_unarchive.go`
+- `apps/backend/internal/task/handlers/errors.go`
+- `apps/backend/internal/task/handlers/external_management_tasks.go`
+- `apps/backend/internal/task/handlers/task_http_unarchive_workspace_test.go`
+- `apps/backend/internal/task/handlers/external_management_resources_test.go`
+
+## Dependencies
+
+None.
+
+## Risks
+
+- The cascade lock is held for up to 20 seconds. A second archive, unarchive, or delete of that task waits.
+- The `internal/task/service` test build needs about 7 GB. Run nothing beside it.
+
+## Parallelism
+
+`sequential`
+
+## Inputs
+
+- Design: [task-unarchive.md](../../specs/tasks/system-design/task-unarchive.md).
+- `handoff_cascade.go`: `unarchiveTaskTree`, `cancelCascadeArchiveCleanup`, `unarchiveManualRoot`, `cancelProjectArchiveResourceCleanup`, `preserveCascadeAfterMembershipFailure`.
+- `handoff_cascade_test.go`: `TestUnarchiveAgentProjectTreeRetriesWhileArchiveCleanupRuns`, the pattern for the wait test.
+- `resource_cleanup_jobs_test.go`: `TestUnarchiveRefusesClaimedArchiveCleanup` asserts the immediate refusal and must use the short limit.
+- `task_http_handlers.go`: `httpArchiveTask`, the pattern for the write deadline.
+
+## Resume
+
+```json
+{
+  "progress": "Implementation and scenario verification are complete against the current linked inputs.",
+  "files": "All scoped work-order inputs and tests are implemented.",
+  "evidence": "Current pass receipts, evidence hashes, and required UI captures are recorded in Results.",
+  "remaining": "No implementation work remains; the ready-for-review PR is the remaining delivery action.",
+  "next": "Run the final implementation handoff check, then commit, push, and open the ready PR."
+}
+```
+
+## Results
+
+```json
+[
+  {
+    "id": "wait",
+    "attempt": 1,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "5a2c2b3504656dc9b6a64718b0634818bb493460ff8b4b200a89962968e934cb",
+    "observed": "Ordinary unarchive and a three-task cascade stayed archived while cleanup held the barrier, then restored all tasks after release.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-service.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-service.log": "34eb2cd5b6775c0502f2ff28e55adc4eb7cb7a13c167a80d57d4bf8f96d99f34"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "timeout",
+    "attempt": 1,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "5a2c2b3504656dc9b6a64718b0634818bb493460ff8b4b200a89962968e934cb",
+    "observed": "A cleanup timeout left the cascade archived and requeued canceled cleanup; the web handler returned 409 archive_cleanup_in_progress.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-service.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-handlers.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-service.log": "34eb2cd5b6775c0502f2ff28e55adc4eb7cb7a13c167a80d57d4bf8f96d99f34",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-handlers.log": "3e2d6dd231dd2d6f1ba363ef5e29764cdefa3f0d353834eb27ff5c5a8937ae72"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "follow-up",
+    "attempt": 1,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "5a2c2b3504656dc9b6a64718b0634818bb493460ff8b4b200a89962968e934cb",
+    "observed": "Post-commit readback returned active tasks with follow_up_incomplete, and tasks restored to archived state returned 503 unarchive_not_restored.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-handlers.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-handlers.log": "3e2d6dd231dd2d6f1ba363ef5e29764cdefa3f0d353834eb27ff5c5a8937ae72"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "idempotent",
+    "attempt": 1,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "5a2c2b3504656dc9b6a64718b0634818bb493460ff8b4b200a89962968e934cb",
+    "observed": "An already-active task returned 200 already_active without a changed row or event.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-service.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-handlers.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-service.log": "34eb2cd5b6775c0502f2ff28e55adc4eb7cb7a13c167a80d57d4bf8f96d99f34",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-handlers.log": "3e2d6dd231dd2d6f1ba363ef5e29764cdefa3f0d353834eb27ff5c5a8937ae72"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "external",
+    "attempt": 1,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "5a2c2b3504656dc9b6a64718b0634818bb493460ff8b4b200a89962968e934cb",
+    "observed": "External unarchive retained its documented 503 response shape and the OpenAPI contract check passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-handlers.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-openapi.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-handlers.log": "3e2d6dd231dd2d6f1ba363ef5e29764cdefa3f0d353834eb27ff5c5a8937ae72",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-openapi.log": "2d21a8996ebaf0552df1c6ea21f4b379b826862f68ca3b521f10bf185828bca2"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "wait",
+    "attempt": 2,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "0db3af63c8ba63e4d9901258484eda8f158cdf5a1bf0eab0ca47c84c6820f48c",
+    "observed": "Ordinary unarchive and a three-task cascade stayed archived while cleanup held the barrier, then restored all tasks after release.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-service-resumed.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-service-resumed.log": "4a03e897a8c32ba119ffef0ccd20def6e2608f866d988f5c476ed31fbff4292d"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the stale receipt by rerunning the exact verification against the current work order and shared plan inputs."
+  },
+  {
+    "id": "timeout",
+    "attempt": 2,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "0db3af63c8ba63e4d9901258484eda8f158cdf5a1bf0eab0ca47c84c6820f48c",
+    "observed": "A cleanup timeout left the cascade archived and requeued canceled cleanup; the web handler returned 409 archive_cleanup_in_progress.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-service-resumed.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-handlers-resumed.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-service-resumed.log": "4a03e897a8c32ba119ffef0ccd20def6e2608f866d988f5c476ed31fbff4292d",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-handlers-resumed.log": "23dab9f4f9b4f0ea37dbebcb0f9128e48245c9d9ec6c62823c70bcf894b63a93"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the stale receipt by rerunning the exact verification against the current work order and shared plan inputs."
+  },
+  {
+    "id": "follow-up",
+    "attempt": 2,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "0db3af63c8ba63e4d9901258484eda8f158cdf5a1bf0eab0ca47c84c6820f48c",
+    "observed": "Post-commit readback returned active tasks with follow_up_incomplete, and tasks restored to archived state returned 503 unarchive_not_restored.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-handlers-resumed.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-handlers-resumed.log": "23dab9f4f9b4f0ea37dbebcb0f9128e48245c9d9ec6c62823c70bcf894b63a93"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the stale receipt by rerunning the exact verification against the current work order and shared plan inputs."
+  },
+  {
+    "id": "idempotent",
+    "attempt": 2,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "0db3af63c8ba63e4d9901258484eda8f158cdf5a1bf0eab0ca47c84c6820f48c",
+    "observed": "An already-active task returned 200 already_active without a changed row or event.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-service-resumed.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-handlers-resumed.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-service-resumed.log": "4a03e897a8c32ba119ffef0ccd20def6e2608f866d988f5c476ed31fbff4292d",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-handlers-resumed.log": "23dab9f4f9b4f0ea37dbebcb0f9128e48245c9d9ec6c62823c70bcf894b63a93"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the stale receipt by rerunning the exact verification against the current work order and shared plan inputs."
+  },
+  {
+    "id": "external",
+    "attempt": 2,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "0db3af63c8ba63e4d9901258484eda8f158cdf5a1bf0eab0ca47c84c6820f48c",
+    "observed": "External unarchive retained its documented 503 response shape and the OpenAPI contract check passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-handlers-resumed.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-openapi-resumed.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-handlers-resumed.log": "23dab9f4f9b4f0ea37dbebcb0f9128e48245c9d9ec6c62823c70bcf894b63a93",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270101/order-01-openapi-resumed.log": "2d21a8996ebaf0552df1c6ea21f4b379b826862f68ca3b521f10bf185828bca2"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the stale receipt by rerunning the exact verification against the current work order and shared plan inputs."
+  },
+  {
+    "id": "wait",
+    "command": "service-focused unarchive and cleanup tests",
+    "observed": "The ordinary task and three-task cascade stayed archived while cleanup held the barrier, then became active after the barrier released.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/service-focused-green.log"
+    ],
+    "attempt": 3,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "707dba582dc4fce99343bbb90e6cd7a6105a1e496d0f3ab176674f7e3a0185a8",
+    "verdict": "pass",
+    "resolution": "Reran this scenario against the current work order and shared design inputs after the recovery contract updates.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/service-focused-green.log": "e32776c8ba703d56ebca964913ad7f2a541787b83228eae264ae586a59ce8e4e"
+    }
+  },
+  {
+    "id": "timeout",
+    "command": "service and handler focused unarchive tests",
+    "observed": "A cleanup timeout left the cascade archived, requeued canceled cleanup, and returned 409 archive_cleanup_in_progress.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/service-focused-green.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-focused-green.log"
+    ],
+    "attempt": 3,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "707dba582dc4fce99343bbb90e6cd7a6105a1e496d0f3ab176674f7e3a0185a8",
+    "verdict": "pass",
+    "resolution": "Reran this scenario against the current work order and shared design inputs after the recovery contract updates.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-focused-green.log": "3cc656874c2a872e08bff85c56d46758a1b522ddbbfe17080e1cfc704f3f29e5",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/service-focused-green.log": "e32776c8ba703d56ebca964913ad7f2a541787b83228eae264ae586a59ce8e4e"
+    }
+  },
+  {
+    "id": "follow-up",
+    "command": "handler focused archive and unarchive tests",
+    "observed": "Readback returned active IDs with follow_up_incomplete; a failed membership restore returned 503 unarchive_not_restored.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-focused-green.log"
+    ],
+    "attempt": 3,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "707dba582dc4fce99343bbb90e6cd7a6105a1e496d0f3ab176674f7e3a0185a8",
+    "verdict": "pass",
+    "resolution": "Reran this scenario against the current work order and shared design inputs after the recovery contract updates.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-focused-green.log": "3cc656874c2a872e08bff85c56d46758a1b522ddbbfe17080e1cfc704f3f29e5"
+    }
+  },
+  {
+    "id": "idempotent",
+    "command": "service and handler focused unarchive tests",
+    "observed": "An active task returned 200 already_active without a changed row or an unarchive event.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/service-focused-green.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-focused-green.log"
+    ],
+    "attempt": 3,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "707dba582dc4fce99343bbb90e6cd7a6105a1e496d0f3ab176674f7e3a0185a8",
+    "verdict": "pass",
+    "resolution": "Reran this scenario against the current work order and shared design inputs after the recovery contract updates.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-focused-green.log": "3cc656874c2a872e08bff85c56d46758a1b522ddbbfe17080e1cfc704f3f29e5",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/service-focused-green.log": "e32776c8ba703d56ebca964913ad7f2a541787b83228eae264ae586a59ce8e4e"
+    }
+  },
+  {
+    "id": "external",
+    "command": "handler focused tests and make -C apps/backend check-external-openapi",
+    "observed": "External unarchive retained its documented 503 response fields, and the OpenAPI contract check passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-focused-green.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/openapi-focused-green.log"
+    ],
+    "attempt": 3,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "707dba582dc4fce99343bbb90e6cd7a6105a1e496d0f3ab176674f7e3a0185a8",
+    "verdict": "pass",
+    "resolution": "Reran this scenario against the current work order and shared design inputs after the recovery contract updates.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-focused-green.log": "3cc656874c2a872e08bff85c56d46758a1b522ddbbfe17080e1cfc704f3f29e5",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/openapi-focused-green.log": "2d21a8996ebaf0552df1c6ea21f4b379b826862f68ca3b521f10bf185828bca2"
+    }
+  },
+  {
+    "id": "wait",
+    "command": "service-focused unarchive and cleanup tests",
+    "observed": "The ordinary task and three-task cascade stayed archived while cleanup held the barrier, then became active after the barrier released.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/service-final.log"
+    ],
+    "attempt": 4,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "5d1fba0f89c7c3086185dde6b0a783ee19a39ece2533a177f28b12082394c126",
+    "verdict": "pass",
+    "resolution": "Reran the affected checks after the plan formatter canonicalized the scenario blocks; implementation files were unchanged.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/service-final.log": "b848a4be999069984bb1c5f14b4cffba443445011478c549f764d663fe4c3b74"
+    }
+  },
+  {
+    "id": "timeout",
+    "command": "service and handler focused unarchive tests",
+    "observed": "A cleanup timeout left the cascade archived, requeued canceled cleanup, and returned 409 archive_cleanup_in_progress.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/service-final.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-final.log"
+    ],
+    "attempt": 4,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "5d1fba0f89c7c3086185dde6b0a783ee19a39ece2533a177f28b12082394c126",
+    "verdict": "pass",
+    "resolution": "Reran the affected checks after the plan formatter canonicalized the scenario blocks; implementation files were unchanged.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-final.log": "e34200241f405f7cef9fb3a8f1b2e07c1d17d8c9f733e454767cb9b5eba6bb1c",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/service-final.log": "b848a4be999069984bb1c5f14b4cffba443445011478c549f764d663fe4c3b74"
+    }
+  },
+  {
+    "id": "follow-up",
+    "command": "handler focused archive and unarchive tests",
+    "observed": "Readback returned active IDs with follow_up_incomplete; a failed membership restore returned 503 unarchive_not_restored.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-final.log"
+    ],
+    "attempt": 4,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "5d1fba0f89c7c3086185dde6b0a783ee19a39ece2533a177f28b12082394c126",
+    "verdict": "pass",
+    "resolution": "Reran the affected checks after the plan formatter canonicalized the scenario blocks; implementation files were unchanged.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-final.log": "e34200241f405f7cef9fb3a8f1b2e07c1d17d8c9f733e454767cb9b5eba6bb1c"
+    }
+  },
+  {
+    "id": "idempotent",
+    "command": "service and handler focused unarchive tests",
+    "observed": "An active task returned 200 already_active without a changed row or an unarchive event.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/service-final.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-final.log"
+    ],
+    "attempt": 4,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "5d1fba0f89c7c3086185dde6b0a783ee19a39ece2533a177f28b12082394c126",
+    "verdict": "pass",
+    "resolution": "Reran the affected checks after the plan formatter canonicalized the scenario blocks; implementation files were unchanged.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-final.log": "e34200241f405f7cef9fb3a8f1b2e07c1d17d8c9f733e454767cb9b5eba6bb1c",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/service-final.log": "b848a4be999069984bb1c5f14b4cffba443445011478c549f764d663fe4c3b74"
+    }
+  },
+  {
+    "id": "external",
+    "command": "handler focused tests and make -C apps/backend check-external-openapi",
+    "observed": "External unarchive retained its documented 503 response fields, and the OpenAPI contract check passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-final.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/openapi-final.log"
+    ],
+    "attempt": 4,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "5d1fba0f89c7c3086185dde6b0a783ee19a39ece2533a177f28b12082394c126",
+    "verdict": "pass",
+    "resolution": "Reran the affected checks after the plan formatter canonicalized the scenario blocks; implementation files were unchanged.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-final.log": "e34200241f405f7cef9fb3a8f1b2e07c1d17d8c9f733e454767cb9b5eba6bb1c",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/openapi-final.log": "2d21a8996ebaf0552df1c6ea21f4b379b826862f68ca3b521f10bf185828bca2"
+    }
+  },
+  {
+    "id": "wait",
+    "attempt": 5,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "196fb40966f4e31b2a043a1ec02cad7d561d8fac0db187c9cfe1528a07ab193c",
+    "command": "Focused scenario checks listed in this work order; see hashed evidence logs.",
+    "observed": "The ordinary task and full cascade remained archived while cleanup held the barrier, then restored after release.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-service.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-service.log": "96ac87ce118fb0555a6af644f6721e7c473166e3dbdec4c176069d377be77132"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran this scenario against the current linked design and work-order contract; all assertions passed."
+  },
+  {
+    "id": "timeout",
+    "attempt": 5,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "196fb40966f4e31b2a043a1ec02cad7d561d8fac0db187c9cfe1528a07ab193c",
+    "command": "Focused scenario checks listed in this work order; see hashed evidence logs.",
+    "observed": "The timeout left the cascade archived, requeued canceled cleanup, and returned 409 archive_cleanup_in_progress.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-service.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-handlers.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-handlers.log": "44bafb0f39094fd269a452bfa0cf1447727e70111692b77b883c8f38e89d50a3",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-service.log": "96ac87ce118fb0555a6af644f6721e7c473166e3dbdec4c176069d377be77132"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran this scenario against the current linked design and work-order contract; all assertions passed."
+  },
+  {
+    "id": "follow-up",
+    "attempt": 5,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "196fb40966f4e31b2a043a1ec02cad7d561d8fac0db187c9cfe1528a07ab193c",
+    "command": "Focused scenario checks listed in this work order; see hashed evidence logs.",
+    "observed": "The response reflected the actual partial state: follow_up_incomplete for an active root and unarchive_not_restored when membership failed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-service.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-handlers.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-handlers.log": "44bafb0f39094fd269a452bfa0cf1447727e70111692b77b883c8f38e89d50a3",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-service.log": "96ac87ce118fb0555a6af644f6721e7c473166e3dbdec4c176069d377be77132"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran this scenario against the current linked design and work-order contract; all assertions passed."
+  },
+  {
+    "id": "idempotent",
+    "attempt": 5,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "196fb40966f4e31b2a043a1ec02cad7d561d8fac0db187c9cfe1528a07ab193c",
+    "command": "Focused scenario checks listed in this work order; see hashed evidence logs.",
+    "observed": "Already-active unarchive returned already_active without changing the row or emitting an event.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-service.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-handlers.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-handlers.log": "44bafb0f39094fd269a452bfa0cf1447727e70111692b77b883c8f38e89d50a3",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-service.log": "96ac87ce118fb0555a6af644f6721e7c473166e3dbdec4c176069d377be77132"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran this scenario against the current linked design and work-order contract; all assertions passed."
+  },
+  {
+    "id": "external",
+    "attempt": 5,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "196fb40966f4e31b2a043a1ec02cad7d561d8fac0db187c9cfe1528a07ab193c",
+    "command": "Focused scenario checks listed in this work order; see hashed evidence logs.",
+    "observed": "The external API retained its documented timeout and follow-up status codes and fields; the OpenAPI check passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-handlers.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-openapi.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-handlers.log": "44bafb0f39094fd269a452bfa0cf1447727e70111692b77b883c8f38e89d50a3",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-openapi.log": "2d21a8996ebaf0552df1c6ea21f4b379b826862f68ca3b521f10bf185828bca2"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran this scenario against the current linked design and work-order contract; all assertions passed."
+  }
+]
+```

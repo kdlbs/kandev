@@ -35,6 +35,27 @@ func TestBranchRecoveryErrorPreservesTypedCauseAndDetails(t *testing.T) {
 	require.Contains(t, recoveryErr.Error(), "continue on a new branch")
 }
 
+func TestBranchRecoveryBaseBranchPerAttachment(t *testing.T) {
+	index := branchRecoveryBaseBranchIndex{
+		byAttachment: map[branchRecoveryBaseBranchKey]string{
+			{repositoryID: "repo-shared", branchSlug: "feature-one"}: "main-one",
+			{repositoryID: "repo-shared", branchSlug: "feature-two"}: "main-two",
+		},
+		singleAttachment: map[string]string{},
+	}
+	rows := []*models.TaskEnvironmentRepo{
+		{RepositoryID: "repo-shared", BranchSlug: "feature-one", WorktreeID: "wt-one", WorktreeBranch: "feature/one"},
+		{RepositoryID: "repo-shared", BranchSlug: "feature-two", WorktreeID: "wt-two", WorktreeBranch: "feature/two"},
+		{RepositoryID: "repo-shared", BranchSlug: "unmatched", WorktreeID: "wt-unmatched", WorktreeBranch: "feature/other"},
+	}
+
+	snapshots := branchRecoveryRepoSnapshots(rows, index)
+	require.Len(t, snapshots, 3)
+	require.Equal(t, "main-one", snapshots[0].BaseBranch)
+	require.Equal(t, "main-two", snapshots[1].BaseBranch)
+	require.Empty(t, snapshots[2].BaseBranch)
+}
+
 func TestPersistBranchRecoveryWarningsIsIdempotent(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)

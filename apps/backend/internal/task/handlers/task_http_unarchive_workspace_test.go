@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
+	orchmodels "github.com/kandev/kandev/internal/office/models"
 	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/service"
@@ -18,11 +20,12 @@ import (
 
 type unarchiveWorkspaceRepo struct {
 	mockRepository
-	archived bool
+	archived  bool
+	cascadeID string
 }
 
 func (r *unarchiveWorkspaceRepo) GetTask(context.Context, string) (*models.Task, error) {
-	task := &models.Task{ID: "task-1", WorkspaceID: "workspace-1"}
+	task := &models.Task{ID: "task-1", WorkspaceID: "workspace-1", ArchivedByCascadeID: r.cascadeID}
 	if r.archived {
 		now := time.Now().UTC()
 		task.ArchivedAt = &now
@@ -32,7 +35,70 @@ func (r *unarchiveWorkspaceRepo) GetTask(context.Context, string) (*models.Task,
 
 func (r *unarchiveWorkspaceRepo) UnarchiveTask(context.Context, string) (bool, error) {
 	r.archived = false
+	r.cascadeID = ""
 	return true, nil
+}
+
+func (r *unarchiveWorkspaceRepo) UnarchiveTaskByCascade(_ context.Context, taskID, cascadeID string) (bool, error) {
+	if taskID != "task-1" || !r.archived || r.cascadeID != cascadeID {
+		return false, nil
+	}
+	r.archived = false
+	r.cascadeID = ""
+	return true, nil
+}
+
+func (r *unarchiveWorkspaceRepo) ArchiveTaskIfActive(_ context.Context, taskID, cascadeID string) (bool, error) {
+	if taskID != "task-1" || r.archived {
+		return false, nil
+	}
+	r.archived = true
+	r.cascadeID = cascadeID
+	return true, nil
+}
+
+func (r *unarchiveWorkspaceRepo) GetTasksByIDs(ctx context.Context, ids []string) ([]*models.Task, error) {
+	tasks := make([]*models.Task, 0, len(ids))
+	for _, id := range ids {
+		if id != "task-1" {
+			continue
+		}
+		task, err := r.GetTask(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, task)
+	}
+	return tasks, nil
+}
+
+func (r *unarchiveWorkspaceRepo) ListStructuralChildrenLimited(
+	context.Context,
+	string,
+	int,
+) ([]*models.Task, error) {
+	return []*models.Task{}, nil
+}
+
+func (r *unarchiveWorkspaceRepo) ListChildrenLimited(context.Context, string, int) ([]*models.Task, error) {
+	return []*models.Task{}, nil
+}
+
+func (r *unarchiveWorkspaceRepo) ListChildrenIncludingArchivedLimited(
+	context.Context,
+	string,
+	int,
+) ([]*models.Task, error) {
+	return []*models.Task{}, nil
+}
+
+func (r *unarchiveWorkspaceRepo) ListChildrenIncludingArchivedByCascadeLimited(
+	context.Context,
+	string,
+	string,
+	int,
+) ([]*models.Task, error) {
+	return []*models.Task{}, nil
 }
 
 type recordingWorkspaceRestorer struct {
@@ -50,6 +116,10 @@ type branchFirstWorktreeCleanup struct {
 
 func (c *branchFirstWorktreeCleanup) OnTaskDeleted(context.Context, string) error { return nil }
 func (c *branchFirstWorktreeCleanup) GetAllByTaskID(context.Context, string) ([]*worktree.Worktree, error) {
+	close(c.called)
+	return nil, nil
+}
+func (c *branchFirstWorktreeCleanup) ListBranchHistoryByTaskID(context.Context, string) ([]*worktree.Worktree, error) {
 	close(c.called)
 	return nil, nil
 }
@@ -87,7 +157,7 @@ func (r *recordingWorkspaceRestorer) RestoreTask(_ context.Context, taskID strin
 func TestHTTPUnarchiveReportsWorkspaceRestoreFailureWithoutBlocking(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := &unarchiveWorkspaceRepo{archived: true}
-	taskSvc := service.NewService(service.Repos{}, nil, newTestLogger(t), service.RepositoryDiscoveryConfig{})
+	taskSvc := service.NewService(service.Repos{Tasks: repo}, nil, newTestLogger(t), service.RepositoryDiscoveryConfig{})
 	handler := &TaskHandlers{
 		service: taskSvc, handoffSvc: service.NewHandoffService(repo, nil, nil, nil, nil, nil),
 		logger: newTestLogger(t),
@@ -123,7 +193,7 @@ func TestHTTPUnarchiveReportsWorkspaceRestoreFailureWithoutBlocking(t *testing.T
 func TestHTTPUnarchiveBoundsDetachedWorkspaceRecovery(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := &unarchiveWorkspaceRepo{archived: true}
-	taskSvc := service.NewService(service.Repos{}, nil, newTestLogger(t), service.RepositoryDiscoveryConfig{})
+	taskSvc := service.NewService(service.Repos{Tasks: repo}, nil, newTestLogger(t), service.RepositoryDiscoveryConfig{})
 	handler := &TaskHandlers{
 		service: taskSvc, handoffSvc: service.NewHandoffService(repo, nil, nil, nil, nil, nil),
 		logger: newTestLogger(t), unarchiveRecoveryTimeout: 20 * time.Millisecond,
@@ -161,7 +231,7 @@ func TestHTTPUnarchiveBoundsDetachedWorkspaceRecovery(t *testing.T) {
 func TestHTTPUnarchiveRecoversBranchesBeforeWorkspaceIO(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := &unarchiveWorkspaceRepo{archived: true}
-	taskSvc := service.NewService(service.Repos{}, nil, newTestLogger(t), service.RepositoryDiscoveryConfig{})
+	taskSvc := service.NewService(service.Repos{Tasks: repo}, nil, newTestLogger(t), service.RepositoryDiscoveryConfig{})
 	branchCleanup := &branchFirstWorktreeCleanup{called: make(chan struct{})}
 	taskSvc.SetWorktreeCleanup(branchCleanup)
 	restorer := &orderingWorkspaceRestorer{branchCalled: branchCleanup.called}
@@ -180,4 +250,161 @@ func TestHTTPUnarchiveRecoversBranchesBeforeWorkspaceIO(t *testing.T) {
 	if restorer.wrongOrder {
 		t.Fatal("workspace recovery ran before branch recovery")
 	}
+}
+
+type blockingUnarchiveCleanup struct{}
+
+func (blockingUnarchiveCleanup) CleanupTaskResources(context.Context, string, bool) {}
+
+func (blockingUnarchiveCleanup) CancelArchiveTaskResourceCleanup(ctx context.Context, _ string) error {
+	<-ctx.Done()
+	return service.ErrCleanupCancellationRace
+}
+
+type unarchiveWorkspaceGroupLookupError struct {
+	service.WorkspaceGroupRepo
+}
+
+func (unarchiveWorkspaceGroupLookupError) GetWorkspaceGroupForTask(
+	context.Context,
+	string,
+) (*orchmodels.WorkspaceGroup, error) {
+	return nil, errors.New("workspace group lookup failed")
+}
+
+type unarchiveWorkspaceGroupRestoreError struct {
+	service.WorkspaceGroupRepo
+}
+
+func (unarchiveWorkspaceGroupRestoreError) GetWorkspaceGroupForTask(
+	context.Context,
+	string,
+) (*orchmodels.WorkspaceGroup, error) {
+	return &orchmodels.WorkspaceGroup{ID: "group-1"}, nil
+}
+
+func (unarchiveWorkspaceGroupRestoreError) RestoreWorkspaceGroupMemberByCascade(
+	context.Context,
+	string,
+	string,
+) error {
+	return errors.New("membership restore failed")
+}
+
+func (unarchiveWorkspaceGroupRestoreError) GetWorkspaceGroup(
+	_ context.Context,
+	id string,
+) (*orchmodels.WorkspaceGroup, error) {
+	return &orchmodels.WorkspaceGroup{ID: id, CleanupStatus: orchmodels.WorkspaceCleanupStatusActive}, nil
+}
+
+func TestHTTPUnarchiveCleanupStillRunning(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := &unarchiveWorkspaceRepo{archived: true}
+	taskSvc := service.NewService(service.Repos{Tasks: repo}, nil, newTestLogger(t), service.RepositoryDiscoveryConfig{})
+	handoff := service.NewHandoffService(repo, nil, nil, nil, nil, nil)
+	handoff.SetTaskResourceCleaner(blockingUnarchiveCleanup{})
+	handler := &TaskHandlers{service: taskSvc, handoffSvc: handoff, logger: newTestLogger(t)}
+	requestCtx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest("POST", "/api/v1/tasks/task-1/unarchive", nil).WithContext(requestCtx)
+	ctx.Params = gin.Params{{Key: "id", Value: "task-1"}}
+
+	handler.httpUnarchiveTask(ctx)
+
+	if recorder.Code != http.StatusConflict || !repo.archived {
+		t.Fatalf("unarchive response code=%d archived=%v body=%s", recorder.Code, repo.archived, recorder.Body.String())
+	}
+	var response struct {
+		ErrorCode string `json:"error_code"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if response.ErrorCode != "archive_cleanup_in_progress" {
+		t.Fatalf("error code = %q, want archive_cleanup_in_progress", response.ErrorCode)
+	}
+}
+
+func TestHTTPUnarchiveAlreadyActive(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repo := &unarchiveWorkspaceRepo{}
+	taskSvc := service.NewService(service.Repos{Tasks: repo}, nil, newTestLogger(t), service.RepositoryDiscoveryConfig{})
+	handler := &TaskHandlers{
+		service: taskSvc, handoffSvc: service.NewHandoffService(repo, nil, nil, nil, nil, nil),
+		logger: newTestLogger(t),
+	}
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest("POST", "/api/v1/tasks/task-1/unarchive", nil)
+	ctx.Params = gin.Params{{Key: "id", Value: "task-1"}}
+
+	handler.httpUnarchiveTask(ctx)
+
+	var response struct {
+		Success       bool     `json:"success"`
+		AlreadyActive bool     `json:"already_active"`
+		UnarchivedIDs []string `json:"unarchived_ids"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if recorder.Code != http.StatusOK || !response.Success || !response.AlreadyActive || len(response.UnarchivedIDs) != 0 {
+		t.Fatalf("already-active response code=%d body=%s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestHTTPUnarchiveReportsActualState(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	t.Run("active after follow-up failure", func(t *testing.T) {
+		repo := &unarchiveWorkspaceRepo{archived: true}
+		taskSvc := service.NewService(service.Repos{Tasks: repo}, nil, newTestLogger(t), service.RepositoryDiscoveryConfig{})
+		handoff := service.NewHandoffService(repo, nil, nil, nil, unarchiveWorkspaceGroupLookupError{}, nil)
+		handler := &TaskHandlers{service: taskSvc, handoffSvc: handoff, logger: newTestLogger(t)}
+		recorder := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(recorder)
+		ctx.Request = httptest.NewRequest("POST", "/api/v1/tasks/task-1/unarchive", nil)
+		ctx.Params = gin.Params{{Key: "id", Value: "task-1"}}
+
+		handler.httpUnarchiveTask(ctx)
+
+		var response struct {
+			Success            bool     `json:"success"`
+			FollowUpIncomplete bool     `json:"follow_up_incomplete"`
+			UnarchivedIDs      []string `json:"unarchived_ids"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+			t.Fatalf("decode response: %v", err)
+		}
+		if recorder.Code != http.StatusOK || !response.Success || !response.FollowUpIncomplete ||
+			len(response.UnarchivedIDs) != 1 || response.UnarchivedIDs[0] != "task-1" {
+			t.Fatalf("active follow-up response code=%d body=%s", recorder.Code, recorder.Body.String())
+		}
+	})
+	t.Run("archived after failed membership restore", func(t *testing.T) {
+		repo := &unarchiveWorkspaceRepo{archived: true, cascadeID: "cascade-1"}
+		taskSvc := service.NewService(service.Repos{Tasks: repo}, nil, newTestLogger(t), service.RepositoryDiscoveryConfig{})
+		handoff := service.NewHandoffService(repo, nil, nil, nil, unarchiveWorkspaceGroupRestoreError{}, nil)
+		handler := &TaskHandlers{service: taskSvc, handoffSvc: handoff, logger: newTestLogger(t)}
+		recorder := httptest.NewRecorder()
+		ctx, _ := gin.CreateTestContext(recorder)
+		ctx.Request = httptest.NewRequest("POST", "/api/v1/tasks/task-1/unarchive", nil)
+		ctx.Params = gin.Params{{Key: "id", Value: "task-1"}}
+
+		handler.httpUnarchiveTask(ctx)
+
+		var response struct {
+			ErrorCode     string   `json:"error_code"`
+			UnarchivedIDs []string `json:"unarchived_ids"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+			t.Fatalf("decode response: %v", err)
+		}
+		if recorder.Code != http.StatusServiceUnavailable || response.ErrorCode != "unarchive_not_restored" ||
+			len(response.UnarchivedIDs) != 0 || !repo.archived {
+			t.Fatalf("archived follow-up response code=%d archived=%v body=%s", recorder.Code, repo.archived, recorder.Body.String())
+		}
+	})
 }

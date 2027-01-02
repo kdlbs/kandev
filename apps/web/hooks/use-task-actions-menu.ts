@@ -21,6 +21,7 @@ import { buildTaskActionsMenuEntries } from "@/lib/kanban/task-actions-menu-entr
 import { requestTaskWorkspaceMove } from "@/lib/kanban/task-workspace-move-request";
 import { useAppStoreApi } from "@/components/state-provider";
 import type { DeleteTaskParams } from "@/lib/api/domains/kanban-api";
+import { useUnarchiveTask } from "@/hooks/use-unarchive-task";
 
 export type TaskActionsMenuBoardRow = {
   id: string;
@@ -82,11 +83,13 @@ type ComputeEntriesArgs = {
   moveTargets: KanbanCardMoveTargets;
   disabled: boolean;
   isDeleting?: boolean;
+  isUnarchiving?: boolean;
   isArchiving?: boolean;
   isDetaching: boolean;
   editDialog: ReturnType<typeof useTaskMenuEditDialogState>;
   dialogs: ReturnType<typeof useTaskMenuDialogState>;
   requestArchiveConfirmation: () => void;
+  onUnarchive?: () => void;
   requestDetachConfirmation: () => void;
   linkHandlers: ReturnType<typeof buildLinkHandlers>;
   pluginLinkActions: ReturnType<typeof useTaskPluginLinkActions>;
@@ -108,6 +111,58 @@ function useTaskPrioritySelector(taskId: string | null) {
   );
 }
 
+function taskActionPendingState(args: {
+  taskId: string | null;
+  pendingUnarchiveTaskIds: ReadonlySet<string>;
+  isArchiving?: boolean;
+  isDeleting?: boolean;
+  isDetaching: boolean;
+}) {
+  const isUnarchiving = args.taskId !== null && args.pendingUnarchiveTaskIds.has(args.taskId);
+  return {
+    isUnarchiving,
+    disabled: Boolean(args.isArchiving || args.isDeleting || args.isDetaching || isUnarchiving),
+  };
+}
+
+function taskUnarchiveHandler(
+  taskId: string | null,
+  unarchive: ReturnType<typeof useUnarchiveTask>["unarchive"],
+) {
+  if (!taskId) return undefined;
+  return () => void unarchive(taskId);
+}
+
+function useTaskActionHandlers(
+  taskId: string | null,
+  detachTask: ReturnType<typeof useDetachTask>["detachTask"],
+  dialogs: ReturnType<typeof useTaskMenuDialogState>,
+  moveTasks: ReturnType<typeof useTaskWorkflowMove>,
+  workflowId: string | null,
+) {
+  const handleDetachConfirm = useCallback(async () => {
+    if (!taskId) return;
+    try {
+      await detachTask(taskId);
+      dialogs.setShowDetachConfirm(false);
+    } catch (error) {
+      console.error("Failed to detach task:", error);
+    }
+  }, [detachTask, dialogs, taskId]);
+
+  const onMoveToStep = useCallback(
+    (stepId: string) => {
+      if (!taskId || !workflowId) return;
+      void moveTasks([taskId], workflowId, stepId, "step").catch(() => {
+        // useTaskWorkflowMove already shows the failure toast.
+      });
+    },
+    [moveTasks, taskId, workflowId],
+  );
+
+  return { handleDetachConfirm, onMoveToStep };
+}
+
 function computeTaskActionsMenuEntries(args: ComputeEntriesArgs) {
   if (args.taskId == null) return [];
   const { boardRow, moveTargets, editDialog, dialogs } = args;
@@ -119,12 +174,14 @@ function computeTaskActionsMenuEntries(args: ComputeEntriesArgs) {
     disabled: args.disabled,
     isDeleting: args.isDeleting,
     isArchiving: args.isArchiving,
+    isUnarchiving: args.isUnarchiving,
     isDetaching: args.isDetaching,
     parentTaskId: boardRow?.parentTaskId,
     currentPriority: boardRow?.priority,
     onSelectPriority: args.onSelectPriority,
     onEdit: boardRow ? () => editDialog.setShowEditDialog(true) : undefined,
     onArchive: args.requestArchiveConfirmation,
+    onUnarchive: args.onUnarchive,
     onDelete: () => dialogs.setShowDeleteConfirm(true),
     onDetach: boardRow?.parentTaskId ? args.requestDetachConfirmation : undefined,
     ...args.linkHandlers,
@@ -253,10 +310,24 @@ export function useTaskActionsMenu({
   const moveTargets = useTaskActionsMenuMoveTargets(taskId ?? "", steps);
   const moveTasks = useTaskWorkflowMove();
   const store = useAppStoreApi();
+  const { pendingTaskIds: pendingUnarchiveTaskIds, unarchive } = useUnarchiveTask();
+  const actionHandlers = useTaskActionHandlers(
+    taskId,
+    detachTask,
+    dialogs,
+    moveTasks,
+    moveTargets.currentWorkflowId,
+  );
 
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  const disabled = Boolean(isArchiving || isDeleting || isDetaching);
+  const { isUnarchiving, disabled } = taskActionPendingState({
+    taskId,
+    pendingUnarchiveTaskIds,
+    isArchiving,
+    isDeleting,
+    isDetaching,
+  });
 
   const {
     closeDialogs,
@@ -264,26 +335,6 @@ export function useTaskActionsMenu({
     requestArchiveConfirmation,
     requestChangeWorkflow,
   } = useSubjectScopedDialogs(taskId, dialogs, editDialog);
-
-  const handleDetachConfirm = useCallback(async () => {
-    if (!taskId) return;
-    try {
-      await detachTask(taskId);
-      dialogs.setShowDetachConfirm(false);
-    } catch (error) {
-      console.error("Failed to detach task:", error);
-    }
-  }, [detachTask, dialogs, taskId]);
-
-  const onMoveToStep = useCallback(
-    (stepId: string) => {
-      if (!taskId || !moveTargets.currentWorkflowId) return;
-      void moveTasks([taskId], moveTargets.currentWorkflowId, stepId, "step").catch(() => {
-        // useTaskWorkflowMove already shows the failure toast.
-      });
-    },
-    [moveTasks, moveTargets.currentWorkflowId, taskId],
-  );
 
   const pluginMenuContext: PluginTaskMenuContext = {
     workspaceId: workspaceId ?? "",
@@ -304,14 +355,16 @@ export function useTaskActionsMenu({
     disabled,
     isDeleting,
     isArchiving,
+    isUnarchiving,
     isDetaching,
     editDialog,
     dialogs,
     requestArchiveConfirmation,
+    onUnarchive: taskUnarchiveHandler(taskId, unarchive),
     requestDetachConfirmation,
     linkHandlers,
     pluginLinkActions,
-    onMoveToStep,
+    onMoveToStep: actionHandlers.onMoveToStep,
     onChangeWorkflow: requestChangeWorkflow,
     onChangeWorkspace: workspaceMoveRequest(store, taskId, workspaceId),
     pluginMenuContext,
@@ -330,7 +383,7 @@ export function useTaskActionsMenu({
     ...dialogsRest,
     ...editDialogRest,
     isDetaching,
-    handleDetachConfirm,
+    handleDetachConfirm: actionHandlers.handleDetachConfirm,
     triggerRef,
     currentWorkflowId: moveTargets.currentWorkflowId,
     stepsByWorkflowId: moveTargets.stepsByWorkflowId,

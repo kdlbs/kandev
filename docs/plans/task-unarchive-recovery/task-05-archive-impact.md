@@ -1,0 +1,494 @@
+---
+id: "05-archive-impact"
+specification_version: 1
+title: "Show what an archive will lose or block"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-TASKS-ARCHIVE-CONFIRMATION-002
+acceptance_criteria:
+  - AC-TASKS-ARCHIVE-CONFIRMATION-002.1
+  - AC-TASKS-ARCHIVE-CONFIRMATION-002.2
+  - AC-TASKS-ARCHIVE-CONFIRMATION-002.3
+  - AC-TASKS-ARCHIVE-CONFIRMATION-002.4
+  - AC-TASKS-ARCHIVE-CONFIRMATION-002.5
+  - AC-TASKS-ARCHIVE-CONFIRMATION-002.6
+  - AC-TASKS-ARCHIVE-CONFIRMATION-002.7
+system_design:
+  - ../../specs/tasks/system-design/archive-confirmation.md
+---
+
+
+
+# Task 05: Show what an archive will lose or block
+
+## Summary
+
+The archive confirmation lists repositories with uncommitted files and the subtasks that cannot start. It never waits for these details.
+
+## In scope
+
+- The `archive-preflight` read and its service method.
+- One predicate for subtasks that depend on the parent workspace.
+- The shared details component in every single-task confirmation, and all locales.
+
+## Out of scope
+
+- Bulk archive and cascade details.
+- Unpushed commits, which archive does not lose.
+- New consent.
+
+## Acceptance
+
+- One unreadable worktree does not hide the others.
+- Archive is usable while the request is pending or after it fails.
+- The response has no paths or file names.
+
+## UI mocks
+
+UI-04 shows the desktop dialog and UI-05 the phone sheet (002.1, 002.3, 002.5, 002.7). Required: details below the cleanup warning and above the subtask choice, one line per affected worktree, with the branch in parentheses when the response has one (the mock shows single-worktree repositories only), and unchanged actions. Spacing and icons are illustrative.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/task/service/archive_preflight.go",
+    "apps/backend/internal/task/service/archive_preflight_test.go",
+    "apps/backend/internal/task/service/handoff_workspace_orphan.go",
+    "apps/backend/internal/task/service/service_tasks.go",
+    "apps/backend/internal/task/handlers/task_archive_preflight.go",
+    "apps/backend/internal/task/handlers/task_archive_preflight_test.go",
+    "apps/backend/internal/task/handlers/task_handlers.go",
+    "apps/web/lib/api/domains/kanban-api.ts",
+    "apps/web/lib/api/domains/task-archive-preflight-api.ts",
+    "apps/web/hooks/use-archive-preflight.ts",
+    "apps/web/hooks/use-archive-preflight.test.ts",
+    "apps/web/components/task/task-archive-impact.tsx",
+    "apps/web/components/task/task-archive-impact.test.tsx",
+    "apps/web/components/task/task-archive-confirmation.tsx",
+    "apps/web/components/task/task-archive-confirm-dialog.tsx",
+    "apps/web/e2e/tests/task/archive-impact.spec.ts",
+    "apps/web/e2e/tests/task/mobile-archive-impact.spec.ts",
+    "apps/web/src/locales/en/task.json",
+    "apps/web/src/locales/fr/task.json",
+    "apps/web/src/locales/ja/task.json",
+    "apps/web/src/locales/ko/task.json",
+    "apps/web/src/locales/pseudo/task.json",
+    "apps/web/src/locales/pt-pt/task.json",
+    "apps/web/src/locales/zh-cn/task.json",
+    "apps/web/src/locales/zh-hk/task.json",
+    "apps/web/src/locales/zh-tw/task.json",
+    "apps/web/components/task-preview-panel.test.tsx",
+    "apps/web/components/task/chat/pr-archive-banners.test.tsx",
+    "apps/web/components/task/task-archive-confirm-dialog.test.tsx",
+    "apps/web/components/task/task-archive-confirmation.test.tsx",
+    "apps/web/components/task/task-management-surface.test.tsx"
+  ],
+  "scenarios": [
+    {
+      "id": "service",
+      "ac": [
+        "AC-TASKS-ARCHIVE-CONFIRMATION-002.1",
+        "AC-TASKS-ARCHIVE-CONFIRMATION-002.2",
+        "AC-TASKS-ARCHIVE-CONFIRMATION-002.3",
+        "AC-TASKS-ARCHIVE-CONFIRMATION-002.5"
+      ],
+      "owner": "05-archive-impact",
+      "setup": "dirty, clean, shared, and unreadable worktrees, two branches of one repository, and started and unstarted subtasks",
+      "action": "read the preflight",
+      "expected": "dirty counts, one unknown entry, no clean or shared entry, and the same subtasks that archive marks",
+      "check": "TestArchivePreflight",
+      "surfaces": []
+    },
+    {
+      "id": "route",
+      "ac": [
+        "AC-TASKS-ARCHIVE-CONFIRMATION-002.6"
+      ],
+      "owner": "05-archive-impact",
+      "setup": "a user with access and one without",
+      "action": "GET the route",
+      "expected": "200 no-store without paths or file names, then 404; worktree status is unchanged",
+      "check": "TestHTTPArchivePreflight",
+      "surfaces": []
+    },
+    {
+      "id": "non-blocking",
+      "ac": [
+        "AC-TASKS-ARCHIVE-CONFIRMATION-002.4"
+      ],
+      "owner": "05-archive-impact",
+      "setup": "pending, failed, empty, and late responses, and a changed task",
+      "action": "open, close, and reopen the confirmation",
+      "expected": "Archive follows the subtask count only, and no old details appear",
+      "check": "use-archive-preflight.test.ts and task-archive-impact.test.tsx",
+      "surfaces": []
+    },
+    {
+      "id": "confirmations",
+      "ac": [
+        "AC-TASKS-ARCHIVE-CONFIRMATION-002.1",
+        "AC-TASKS-ARCHIVE-CONFIRMATION-002.5",
+        "AC-TASKS-ARCHIVE-CONFIRMATION-002.7"
+      ],
+      "owner": "05-archive-impact",
+      "setup": "a task with two repositories, one with uncommitted files, and one unstarted subtask that uses its workspace",
+      "action": "open the confirmation, select and clear the subtask option, then cancel",
+      "expected": "the repository, file count, and subtask statement; the statement hides while selected; no horizontal scroll",
+      "check": "archive-impact.spec.ts and mobile-archive-impact.spec.ts",
+      "surfaces": [
+        "desktop/archive-dialog",
+        "phone/archive-sheet"
+      ]
+    }
+  ]
+}
+```
+
+## Verification
+
+- service (AC-TASKS-ARCHIVE-CONFIRMATION-002.1, AC-TASKS-ARCHIVE-CONFIRMATION-002.2, AC-TASKS-ARCHIVE-CONFIRMATION-002.3, AC-TASKS-ARCHIVE-CONFIRMATION-002.5): dirty, clean, shared, and unreadable worktrees, two branches of one repository, and started and unstarted subtasks; read the preflight; expect dirty counts, one unknown entry, no clean or shared entry, and the same subtasks that archive marks. Check: TestArchivePreflight.
+- route (AC-TASKS-ARCHIVE-CONFIRMATION-002.6): a user with access and one without; GET the route; expect 200 no-store without paths or file names, then 404; worktree status is unchanged. Check: TestHTTPArchivePreflight.
+- non-blocking (AC-TASKS-ARCHIVE-CONFIRMATION-002.4): pending, failed, empty, and late responses, and a changed task; open, close, and reopen the confirmation; expect Archive follows the subtask count only, and no old details appear. Check: use-archive-preflight.test.ts and task-archive-impact.test.tsx.
+- confirmations (AC-TASKS-ARCHIVE-CONFIRMATION-002.1, AC-TASKS-ARCHIVE-CONFIRMATION-002.5, AC-TASKS-ARCHIVE-CONFIRMATION-002.7): a task with two repositories, one with uncommitted files, and one unstarted subtask that uses its workspace; open the confirmation, select and clear the subtask option, then cancel; expect the repository, file count, and subtask statement; the statement hides while selected; no horizontal scroll. Check: archive-impact.spec.ts and mobile-archive-impact.spec.ts.
+
+```bash
+(cd apps && pnpm install --frozen-lockfile)
+for name in $(env | sed -n 's/^\(KANDEV_[A-Z0-9_]*\)=.*/\1/p'); do unset "$name"; done
+go -C apps/backend test -c -trimpath -gcflags='-c=3 -N -l' -o /tmp/task-service.test ./internal/task/service
+(cd apps/backend/internal/task/service && /tmp/task-service.test -test.run 'ArchivePreflight|Orphan')
+go -C apps/backend test -trimpath ./internal/task/handlers -run 'ArchivePreflight' -count=1
+(cd apps/web && CHOKIDAR_USEPOLLING=true pnpm test -- hooks/use-archive-preflight.test.ts components/task/task-archive-impact.test.tsx)
+(cd apps/web && pnpm run typecheck && pnpm run i18n:pseudo && pnpm run i18n:check)
+make build-backend build-web-e2e
+(cd apps/web && pnpm e2e:run --project chromium tests/task/archive-impact.spec.ts)
+(cd apps/web && pnpm e2e:run --project mobile-chrome tests/task/mobile-archive-impact.spec.ts)
+```
+
+## Files likely touched
+
+- `apps/backend/internal/task/service/archive_preflight.go`
+- `apps/backend/internal/task/service/archive_preflight_test.go`
+- `apps/backend/internal/task/service/handoff_workspace_orphan.go`
+- `apps/backend/internal/task/service/service_tasks.go`
+- `apps/backend/internal/task/handlers/task_archive_preflight.go`
+- `apps/backend/internal/task/handlers/task_archive_preflight_test.go`
+- `apps/backend/internal/task/handlers/task_handlers.go`
+- `apps/web/lib/api/domains/kanban-api.ts`
+- `apps/web/hooks/use-archive-preflight.ts`
+- `apps/web/hooks/use-archive-preflight.test.ts`
+- `apps/web/components/task/task-archive-impact.tsx`
+- `apps/web/components/task/task-archive-impact.test.tsx`
+- `apps/web/components/task/task-archive-confirmation.tsx`
+- `apps/web/components/task/task-archive-confirm-dialog.tsx`
+- `apps/web/e2e/tests/task/archive-impact.spec.ts`
+- `apps/web/e2e/tests/task/mobile-archive-impact.spec.ts`
+- `apps/web/src/locales/en/task.json`
+- `apps/web/src/locales/fr/task.json`
+- `apps/web/src/locales/ja/task.json`
+- `apps/web/src/locales/ko/task.json`
+- `apps/web/src/locales/pseudo/task.json`
+- `apps/web/src/locales/pt-pt/task.json`
+- `apps/web/src/locales/zh-cn/task.json`
+- `apps/web/src/locales/zh-hk/task.json`
+- `apps/web/src/locales/zh-tw/task.json`
+
+## Dependencies
+
+None.
+
+## Risks
+
+- `git status` can be slow in large repositories. The five-second limit then gives "could not be checked".
+- Ignored files are not counted, although archive deletes them. The generic warning still covers them.
+
+## Parallelism
+
+`sequential`
+
+## Inputs
+
+- Design: [archive-confirmation.md](../../specs/tasks/system-design/archive-confirmation.md).
+- `service_tasks.go`: `filterSharedWorktreesForTaskCleanup`, which reuses its input slice. Pass a copy.
+- `manager_cleanup_dirty.go`: `InspectDirtyWorktrees`.
+- `handoff_workspace_orphan.go`: `markOrphanedInheritParentChild`; `service_tasks.go` has a second copy of the rule.
+- `task_http_handlers.go`: `httpTaskSubtaskCount`, the access-check pattern.
+- `use-subtask-count.ts`: the pattern for discarding stale results.
+
+## Resume
+
+```json
+{
+  "progress": "Implementation and scenario verification are complete against the current linked inputs.",
+  "files": "All scoped work-order inputs and tests are implemented.",
+  "evidence": "Current pass receipts, evidence hashes, and required UI captures are recorded in Results.",
+  "remaining": "No implementation work remains; the ready-for-review PR is the remaining delivery action.",
+  "next": "Run the final implementation handoff check, then commit, push, and open the ready PR."
+}
+```
+
+## Results
+
+```json
+[
+  {
+    "id": "service",
+    "command": "service focused archive preflight and orphan tests",
+    "observed": "Archive preflight reported dirty counts for each affected worktree including the lone dirty entry in a two-branch repository, one unreadable entry, and the same blocked-subtask count as archive.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/service-focused-green.log"
+    ],
+    "attempt": 1,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "0bbf357235b31a6b8f467111624706f1d765684fa74bf8853652a0a6685602c0",
+    "verdict": "pass",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/service-focused-green.log": "e32776c8ba703d56ebca964913ad7f2a541787b83228eae264ae586a59ce8e4e"
+    }
+  },
+  {
+    "id": "route",
+    "command": "handler focused archive preflight and unarchive tests",
+    "observed": "The authorized preflight route returned 200 with no-store and no paths or filenames; an unauthorized request returned 404 and the route left worktree state unchanged.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-focused-green.log"
+    ],
+    "attempt": 1,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "0bbf357235b31a6b8f467111624706f1d765684fa74bf8853652a0a6685602c0",
+    "verdict": "pass",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-focused-green.log": "3cc656874c2a872e08bff85c56d46758a1b522ddbbfe17080e1cfc704f3f29e5"
+    }
+  },
+  {
+    "id": "non-blocking",
+    "command": "focused archive-preflight hook and component web tests",
+    "observed": "Pending, failed, empty, late, and changed-task responses did not block Archive; stale impact details were cleared when the confirmation closed or reopened.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/web-focused-green.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/web-typecheck-final-rerun.log"
+    ],
+    "attempt": 1,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "0bbf357235b31a6b8f467111624706f1d765684fa74bf8853652a0a6685602c0",
+    "verdict": "pass",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/web-focused-green.log": "6f64b5f94b3d16f0ce02bf7cef3cda0bad185c405b631d6148eeda6b02acca4f",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/web-typecheck-final-rerun.log": "d0ed09c97be8ae181a6aea34ee2ac12a304270fdb426d5c0f34706cff356ef7f"
+    }
+  },
+  {
+    "id": "confirmations",
+    "command": "managed Chromium and mobile-chrome archive impact E2E cases",
+    "observed": "Desktop and phone confirmations listed the affected repository and dirty-file count plus the blocked subtask; selecting the cascade option hid the warning, and neither viewport had horizontal overflow.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/integrated-chromium.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/integrated-mobile-chrome.log"
+    ],
+    "review": {
+      "desktop/archive-dialog": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/kdlbs-kandev/apps/web/.pr-assets-history/run.xvzvlyMb/assets/archive-impact-desktop-archive-confirmation-shows-repository-impact-and-blocked-subtasks--desktop-archive-impact.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Repository impact and blocked-subtask information is grouped above the cascade option and primary action.",
+        "visual_verdict": "pass",
+        "visual": "The dialog keeps the names, count, warning, checkbox, and actions readable and visible, following UI-04’s structure."
+      },
+      "phone/archive-sheet": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/archive-impact-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Impact details precede the cascade choice and primary action, so the user can decide from one sheet.",
+        "visual_verdict": "pass",
+        "visual": "The content scrolls within the sheet while Archive and Cancel remain visible; repository names, counts, and the blocked-subtask message remain legible as in UI-05."
+      }
+    },
+    "attempt": 1,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "0bbf357235b31a6b8f467111624706f1d765684fa74bf8853652a0a6685602c0",
+    "verdict": "pass",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/integrated-chromium.log": "2f4aa8c3af59aa580f398dfde92ee805bfed8e8b6ed957b51111df3dcc29832f",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/integrated-mobile-chrome.log": "47eaf99eda36c02e0de8d86e485eb85ce40b9879ed0860c28847f782971c79ca",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/kdlbs-kandev/apps/web/.pr-assets-history/run.xvzvlyMb/assets/archive-impact-desktop-archive-confirmation-shows-repository-impact-and-blocked-subtasks--desktop-archive-impact.png": "4d2a77e3bc89e9283e4eb0adbc0306279284139808d51681b63c90a0b932eb63",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/archive-impact-phone.png": "e1619feaa37077706d02703e2c9b51df9829d2ce0688861ab715f11eb0668c6a"
+    }
+  },
+  {
+    "id": "service",
+    "command": "service focused archive preflight and orphan tests",
+    "observed": "Archive preflight reported dirty counts for each affected worktree including the lone dirty entry in a two-branch repository, one unreadable entry, and the same blocked-subtask count as archive.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/service-final.log"
+    ],
+    "attempt": 2,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "a0c848a510289ab79e82f6c6ddad3a566dac6e4f292c7f6b82707c0f27d7384a",
+    "verdict": "pass",
+    "resolution": "Reran the affected checks after the plan formatter canonicalized the scenario blocks; implementation files were unchanged.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/service-final.log": "b848a4be999069984bb1c5f14b4cffba443445011478c549f764d663fe4c3b74"
+    }
+  },
+  {
+    "id": "route",
+    "command": "handler focused archive preflight and unarchive tests",
+    "observed": "The authorized preflight route returned 200 with no-store and no paths or filenames; an unauthorized request returned 404 and the route left worktree state unchanged.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-final.log"
+    ],
+    "attempt": 2,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "a0c848a510289ab79e82f6c6ddad3a566dac6e4f292c7f6b82707c0f27d7384a",
+    "verdict": "pass",
+    "resolution": "Reran the affected checks after the plan formatter canonicalized the scenario blocks; implementation files were unchanged.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/handlers-final.log": "e34200241f405f7cef9fb3a8f1b2e07c1d17d8c9f733e454767cb9b5eba6bb1c"
+    }
+  },
+  {
+    "id": "non-blocking",
+    "command": "focused archive-preflight hook and component web tests",
+    "observed": "Pending, failed, empty, late, and changed-task responses did not block Archive; stale impact details were cleared when the confirmation closed or reopened.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/web-unit-final.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/typecheck-final.log"
+    ],
+    "attempt": 2,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "a0c848a510289ab79e82f6c6ddad3a566dac6e4f292c7f6b82707c0f27d7384a",
+    "verdict": "pass",
+    "resolution": "Reran the affected checks after the plan formatter canonicalized the scenario blocks; implementation files were unchanged.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/typecheck-final.log": "d0ed09c97be8ae181a6aea34ee2ac12a304270fdb426d5c0f34706cff356ef7f",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/web-unit-final.log": "3cceb512f6fc4ffecd76ebd2545d6a3688b2426b9a46b23bc0de0fc7262014dd"
+    }
+  },
+  {
+    "id": "confirmations",
+    "command": "managed Chromium and mobile-chrome archive impact E2E cases",
+    "observed": "Desktop and phone confirmations listed the affected repository and dirty-file count plus the blocked subtask; selecting the cascade option hid the warning, and neither viewport had horizontal overflow.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/integrated-chromium-final.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/integrated-mobile-chrome-final.log"
+    ],
+    "review": {
+      "desktop/archive-dialog": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/kdlbs-kandev/apps/web/.pr-assets-history/run.1pZN0upp/assets/archive-impact-desktop-archive-confirmation-shows-repository-impact-and-blocked-subtasks--desktop-archive-impact.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Repository impact and blocked-subtask information is grouped above the cascade option and primary action.",
+        "visual_verdict": "pass",
+        "visual": "The dialog keeps the names, count, warning, checkbox, and actions readable and visible, following UI-04’s structure."
+      },
+      "phone/archive-sheet": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/archive-impact-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Impact details precede the cascade choice and primary action, so the user can decide from one sheet.",
+        "visual_verdict": "pass",
+        "visual": "The content scrolls within the sheet while Archive and Cancel remain visible; repository names, counts, and the blocked-subtask message remain legible as in UI-05."
+      }
+    },
+    "attempt": 2,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "a0c848a510289ab79e82f6c6ddad3a566dac6e4f292c7f6b82707c0f27d7384a",
+    "verdict": "pass",
+    "resolution": "Reran the affected checks after the plan formatter canonicalized the scenario blocks; implementation files were unchanged.",
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/integrated-chromium-final.log": "2731aa052fe3959b12de61dd7a6f0b10004a20c8b5b03d840c1c3ebb448ac6a3",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/integrated-mobile-chrome-final.log": "a283c5325da1082e854c5647193c0653917964172bcd37330bf2b35264da527d",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/kdlbs-kandev/apps/web/.pr-assets-history/run.1pZN0upp/assets/archive-impact-desktop-archive-confirmation-shows-repository-impact-and-blocked-subtasks--desktop-archive-impact.png": "4d2a77e3bc89e9283e4eb0adbc0306279284139808d51681b63c90a0b932eb63",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/archive-impact-phone.png": "e1619feaa37077706d02703e2c9b51df9829d2ce0688861ab715f11eb0668c6a"
+    }
+  },
+  {
+    "id": "service",
+    "attempt": 3,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "effa64eba1ffe22d55119a279d578d092bfbe44f1e409b5cb0e7c599ee233485",
+    "command": "Focused scenario checks listed in this work order; see hashed evidence logs.",
+    "observed": "Archive preflight reported dirty counts for each affected worktree including the lone dirty entry in a two-branch repository, one unreadable entry, and the same blocked-subtask count as archive.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-service.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-service.log": "96ac87ce118fb0555a6af644f6721e7c473166e3dbdec4c176069d377be77132"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran this scenario against the current contributor inputs and linked design; all assertions passed."
+  },
+  {
+    "id": "route",
+    "attempt": 3,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "effa64eba1ffe22d55119a279d578d092bfbe44f1e409b5cb0e7c599ee233485",
+    "command": "Focused scenario checks listed in this work order; see hashed evidence logs.",
+    "observed": "The authorized preflight route returned 200 with no-store and no paths or filenames; an unauthorized request returned 404 and the route left worktree state unchanged.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-handlers.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-handlers.log": "44bafb0f39094fd269a452bfa0cf1447727e70111692b77b883c8f38e89d50a3"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran this scenario against the current contributor inputs and linked design; all assertions passed."
+  },
+  {
+    "id": "non-blocking",
+    "attempt": 3,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "effa64eba1ffe22d55119a279d578d092bfbe44f1e409b5cb0e7c599ee233485",
+    "command": "Focused scenario checks listed in this work order; see hashed evidence logs.",
+    "observed": "Pending, failed, empty, late, and changed-task responses did not block Archive; stale impact details were cleared when the confirmation closed or reopened. Archive call sites and dependent PR archive banners remained covered by their focused tests.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-web-unit.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/pr-archive-banners-recheck.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/order-recheck-web-unit.log": "e3593f605e54c9400e70ab49f64b51c5518168224465b0d9dacf24d356aace4c",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/pr-archive-banners-recheck.log": "033dc7e051a938a3d39cfbf8e3d60b0c19a8732b48240bc7a85b6ba2a5384b34"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran this scenario against the current contributor inputs and linked design; all assertions passed."
+  },
+  {
+    "id": "confirmations",
+    "attempt": 3,
+    "revision": "87889d6ca89b71799e2ae66aa1874bded5d3dfb5+dirty",
+    "digest": "effa64eba1ffe22d55119a279d578d092bfbe44f1e409b5cb0e7c599ee233485",
+    "command": "Focused scenario checks listed in this work order; see hashed evidence logs.",
+    "observed": "Desktop and phone archive confirmation scenarios show repository impact and blocked-subtask details, hide the subtask warning when selected, and remain within their surfaces.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/integrated-desktop-recheck.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/integrated-phone-recheck.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/desktop-archive-impact-final.png": "4d2a77e3bc89e9283e4eb0adbc0306279284139808d51681b63c90a0b932eb63",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/integrated-desktop-recheck.log": "f1c2a414ae8157c66412a4d7190fcc4ed872277499f4bd90ac71cd0746f52691",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/integrated-phone-recheck.log": "428c4b79e8dc90b46296acb87e9aed8f8e67a2250651c8f4ae5512ff3a7c7d95",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/phone-archive-impact-final.png": "e1619feaa37077706d02703e2c9b51df9829d2ce0688861ab715f11eb0668c6a"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran this scenario against the current contributor inputs and linked design; all assertions passed.",
+    "review": {
+      "desktop/archive-dialog": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/desktop-archive-impact-final.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Repository impact and blocked-subtask information is grouped above the cascade option and primary action.",
+        "visual_verdict": "pass",
+        "visual": "The dialog keeps the names, count, warning, checkbox, and actions readable and visible, following UI-04’s structure."
+      },
+      "phone/archive-sheet": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/task-unarchive-recovery-20270102/phone-archive-impact-final.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Impact details precede the cascade choice and primary action, so the user can decide from one sheet.",
+        "visual_verdict": "pass",
+        "visual": "The content scrolls within the sheet while Archive and Cancel remain visible; repository names, counts, and the blocked-subtask message remain legible as in UI-05."
+      }
+    }
+  }
+]
+```

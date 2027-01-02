@@ -3,6 +3,7 @@
 import {
   IconAlertCircleOff,
   IconArchive,
+  IconArchiveOff,
   IconHierarchy3,
   IconLoader,
   IconPencil,
@@ -49,6 +50,37 @@ export function TaskArchiveItem({
     <ContextMenuItem disabled={disabled} onSelect={() => onArchiveTask(taskId)}>
       <IconArchive className="mr-2 h-4 w-4" />
       {t("task:archive")}
+    </ContextMenuItem>
+  );
+}
+
+export function TaskUnarchiveItem({
+  task,
+  disabled,
+  isUnarchiving,
+  actingOnSelection,
+  onUnarchiveTask,
+}: {
+  task: Pick<TaskSwitcherItem, "id" | "isArchived">;
+  disabled?: boolean;
+  isUnarchiving?: boolean;
+  actingOnSelection: boolean;
+  onUnarchiveTask?: (taskId: string) => void;
+}) {
+  const { t } = useTranslation();
+  if (!task.isArchived || actingOnSelection || !onUnarchiveTask) return null;
+  return (
+    <ContextMenuItem
+      data-testid="task-context-unarchive"
+      disabled={disabled || isUnarchiving}
+      onSelect={() => onUnarchiveTask(task.id)}
+    >
+      {isUnarchiving ? (
+        <IconLoader className="mr-2 h-4 w-4 animate-spin" />
+      ) : (
+        <IconArchiveOff className="mr-2 h-4 w-4" />
+      )}
+      {t("task:unarchive")}
     </ContextMenuItem>
   );
 }

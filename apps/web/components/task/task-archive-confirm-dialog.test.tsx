@@ -6,11 +6,13 @@ import { defaultState } from "@/lib/state/default-state";
 import { expectCompactWarning } from "./task-confirm-dialog.test-helpers";
 
 const mockGetSubtaskCount = vi.fn();
+const mockGetTaskArchivePreflight = vi.fn();
 const ARCHIVE_CONFIRM_TEST_ID = "archive-confirm";
 const CLEANUP_EFFECTS_TEST_ID = "task-cleanup-effects";
 
 vi.mock("@/lib/api", () => ({
   getSubtaskCount: (...args: unknown[]) => mockGetSubtaskCount(...args),
+  getTaskArchivePreflight: (...args: unknown[]) => mockGetTaskArchivePreflight(...args),
 }));
 
 import { TaskArchiveConfirmDialog } from "./task-archive-confirm-dialog";
@@ -75,6 +77,8 @@ function DisableArchiveConfirmationButton() {
 beforeEach(() => {
   mockGetSubtaskCount.mockReset();
   mockGetSubtaskCount.mockResolvedValue({ count: 0 });
+  mockGetTaskArchivePreflight.mockReset();
+  mockGetTaskArchivePreflight.mockResolvedValue({ repositories: [], blocked_subtasks: 0 });
 });
 
 afterEach(cleanup);
@@ -481,4 +485,36 @@ describe("TaskArchiveConfirmDialog still-working guard", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(screen.queryByTestId(WARNING_TESTID)).toBeNull();
   });
+});
+
+describe("TaskArchiveConfirmDialog archive impact preflight", () => {
+  it.each(["pending", "failed"] as const)(
+    "keeps Archive available while the impact request is %s",
+    async (status) => {
+      if (status === "pending") {
+        mockGetTaskArchivePreflight.mockReturnValue(new Promise(() => undefined));
+      } else {
+        mockGetTaskArchivePreflight.mockRejectedValue(new Error("preflight unavailable"));
+      }
+      const onConfirm = vi.fn();
+      renderDialog(
+        <TaskArchiveConfirmDialog
+          open
+          onOpenChange={() => {}}
+          taskTitle="My task"
+          taskId="task-1"
+          executorType="worktree"
+          confirmTestId={ARCHIVE_CONFIRM_TEST_ID}
+          onConfirm={onConfirm}
+        />,
+      );
+
+      await waitFor(() => expect(mockGetTaskArchivePreflight).toHaveBeenCalledWith("task-1"));
+      const confirm = screen.getByTestId(ARCHIVE_CONFIRM_TEST_ID);
+      await waitFor(() => expect((confirm as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(confirm);
+      await waitFor(() => expect(onConfirm).toHaveBeenCalledWith({ cascade: false }));
+      expect(onConfirm).toHaveBeenCalledOnce();
+    },
+  );
 });

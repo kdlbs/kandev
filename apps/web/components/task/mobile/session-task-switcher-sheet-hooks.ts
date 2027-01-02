@@ -17,6 +17,7 @@ import {
   type TaskActionOptions,
 } from "@/hooks/use-task-actions";
 import { useTaskDetachDialog } from "@/hooks/use-detach-task";
+import { useUnarchiveTask } from "@/hooks/use-unarchive-task";
 import { useNestTaskByDrag } from "@/hooks/use-nest-task";
 import { usePendingTaskRemovalIds, useTaskRemoval } from "@/hooks/use-task-removal";
 import { workspaceModeFromMetadata } from "@/lib/kanban/map-task";
@@ -754,9 +755,10 @@ export function useSheetActions(
     navigate?: (taskId: string, sessionId?: string) => void;
     pageTasks?: readonly TaskSwitcherItem[];
     surfaceOpen?: boolean;
+    refreshTasks?: () => void;
   } = {},
 ) {
-  const { navigate, pageTasks = [], surfaceOpen = true } = options;
+  const { navigate, pageTasks = [], surfaceOpen = true, refreshTasks } = options;
   const router = useRouter();
   const {
     actionError,
@@ -785,6 +787,7 @@ export function useSheetActions(
   );
   const { runTaskRemoval, loadTaskSessionsForTask } = useTaskRemoval({ store });
   const deleteActions = useSheetDeleteActions(store, runTaskRemoval, actionErrorHandlers);
+  const unarchiveActions = useSheetUnarchiveActions(refreshTasks);
   const detachActions = useTaskDetachDialog(store, pageTasks);
   const handleNestTask = useSheetNestTask(pageTasks);
   const handleSelectTask = useCallback(
@@ -834,6 +837,7 @@ export function useSheetActions(
   return {
     handleSelectTask,
     ...archiveActions,
+    ...unarchiveActions,
     handleWorkspaceChange,
     handleTaskCreated,
     handleNestTask,
@@ -842,4 +846,15 @@ export function useSheetActions(
     actionError,
     clearActionError,
   };
+}
+
+function useSheetUnarchiveActions(refreshTasks?: () => void) {
+  const { pendingTaskIds: unarchivingTaskIds, unarchive } = useUnarchiveTask();
+  const handleUnarchiveTask = useCallback(
+    (taskId: string) => {
+      void unarchive(taskId, () => refreshTasks?.());
+    },
+    [refreshTasks, unarchive],
+  );
+  return { handleUnarchiveTask, unarchivingTaskIds };
 }

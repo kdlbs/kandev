@@ -46,6 +46,7 @@ export type MobileTaskListProps = {
   onRenameTask?: (taskId: string, currentTitle: string) => void;
   onCreateSubtask?: (taskId: string, taskTitle: string) => void;
   onArchiveTask: (taskId: string, opts?: { cascade?: boolean }) => void;
+  onUnarchiveTask?: (taskId: string) => void;
   onDeleteTask: (taskId: string) => Promise<void> | void;
   onDetachTask: (taskId: string) => Promise<void> | void;
   onNestTask?: (taskId: string, parentTaskId: string) => void;
@@ -56,6 +57,7 @@ export type MobileTaskListProps = {
   onLinkLinearIssue?: (taskId: string, taskTitle?: string) => void;
   onLinkSentryIssue?: (taskId: string, taskTitle?: string) => void;
   deletingTaskId: string | null;
+  unarchivingTaskIds?: ReadonlySet<string>;
   isLoading?: boolean;
   loadError?: string | null;
   onRetryLoad?: () => void;

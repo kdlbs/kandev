@@ -15,8 +15,10 @@ import {
 import { Checkbox } from "@kandev/ui/checkbox";
 import { useAppStore } from "@/components/state-provider";
 import { useSubtaskCountState, type SubtaskCountResult } from "@/hooks/use-subtask-count";
+import { useArchivePreflight, type ArchivePreflightResult } from "@/hooks/use-archive-preflight";
 import { useTaskInFlight } from "@/hooks/use-task-in-flight";
 import { ArchiveHeading, ArchiveCleanup } from "./task-archive-content";
+import { TaskArchiveImpact } from "./task-archive-impact";
 import { getBulkArchiveCleanupSummary } from "./task-cleanup-summary";
 import { TaskCleanupConsequences } from "./task-cleanup-consequences";
 import { StillWorkingWarning } from "./task-still-working-warning";
@@ -55,9 +57,66 @@ type TaskArchiveConfirmDialogProps = {
   confirmTestId?: string;
   /** Preflight result supplied by the local confirmation adapter. */
   subtaskClassification?: SubtaskCountResult;
+  /** Archive impact supplied by the local confirmation adapter. */
+  archivePreflight?: ArchivePreflightResult;
 };
 
 type ArchiveOpenMode = "pending" | "confirm" | "bypass";
+
+function resolvedArchiveSubtaskCount(classification: SubtaskCountResult): number {
+  return classification.status === "resolved" ? classification.total : 0;
+}
+
+function ArchiveDialogTitle({
+  isBulkOperation,
+  count,
+  taskTitle,
+}: {
+  isBulkOperation?: boolean;
+  count: number;
+  taskTitle?: string;
+}) {
+  const { t } = useTranslation();
+  return isBulkOperation ? (
+    t("task:archiveTasksTitle", { count })
+  ) : (
+    <ArchiveHeading taskTitle={taskTitle} />
+  );
+}
+
+function ArchiveDialogDescription({
+  isBulkOperation,
+  count,
+  executorTypes,
+  targetKey,
+  executorType,
+  preflight,
+  cascade,
+}: {
+  isBulkOperation?: boolean;
+  count: number;
+  executorTypes: Array<string | null | undefined>;
+  targetKey: string;
+  executorType?: string | null;
+  preflight: ArchivePreflightResult;
+  cascade: boolean;
+}) {
+  const { t } = useTranslation();
+  if (!isBulkOperation) {
+    return (
+      <div>
+        <ArchiveCleanup key={targetKey} executorType={executorType} />
+        <TaskArchiveImpact preflight={preflight} showBlockedSubtasks={!cascade} />
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-3">
+      <p data-testid="task-confirmation-outcome">{t("task:archiveTasksConfirm", { count })}</p>
+      <TaskCleanupConsequences summary={getBulkArchiveCleanupSummary(executorTypes)} />
+    </div>
+  );
+}
 
 function shouldRestoreFocus(confirmed: boolean, restoreFocusOnConfirm?: boolean): boolean {
   return !confirmed || restoreFocusOnConfirm === true;
@@ -205,14 +264,13 @@ export function TaskArchiveConfirmDialog({
   onConfirm,
   confirmTestId,
   subtaskClassification,
+  archivePreflight,
 }: TaskArchiveConfirmDialogProps) {
   const { t } = useTranslation();
   const confirmTaskArchive = useAppStore((state) => state.userSettings?.confirmTaskArchive ?? true);
   const safeCount = count ?? 0;
-  const title = isBulkOperation ? (
-    t("task:archiveTasksTitle", { count: safeCount })
-  ) : (
-    <ArchiveHeading taskTitle={taskTitle} />
+  const title = (
+    <ArchiveDialogTitle isBulkOperation={isBulkOperation} count={safeCount} taskTitle={taskTitle} />
   );
   const confirmedRef = useRef(false);
   const restoreFocus = () => {
@@ -232,8 +290,13 @@ export function TaskArchiveConfirmDialog({
     taskIds,
   );
   const classification = subtaskClassification ?? fetchedSubtaskClassification;
+  const fetchedArchivePreflight = useArchivePreflight(
+    open && requiresConfirmation && !isBulkOperation && !archivePreflight,
+    taskId,
+  );
+  const preflight = archivePreflight ?? fetchedArchivePreflight;
   const archiveDisabled = isArchiveActionDisabled(isArchiving, classification);
-  const subtaskCount = classification.status === "resolved" ? classification.total : 0;
+  const subtaskCount = resolvedArchiveSubtaskCount(classification);
   const { targetKey, cascade, setCascade } = useArchiveScope(
     taskId,
     taskIds,
@@ -254,17 +317,16 @@ export function TaskArchiveConfirmDialog({
 
   if (!requiresConfirmation) return null;
 
-  const description = isBulkOperation ? (
-    <div className="space-y-3">
-      <p data-testid="task-confirmation-outcome">
-        {t("task:archiveTasksConfirm", { count: safeCount })}
-      </p>
-      <TaskCleanupConsequences summary={getBulkArchiveCleanupSummary(executorTypes)} />
-    </div>
-  ) : (
-    <div>
-      <ArchiveCleanup key={targetKey} executorType={executorType} />
-    </div>
+  const description = (
+    <ArchiveDialogDescription
+      isBulkOperation={isBulkOperation}
+      count={safeCount}
+      executorTypes={executorTypes}
+      targetKey={targetKey}
+      executorType={executorType}
+      preflight={preflight}
+      cascade={cascade}
+    />
   );
   const options = (
     <ArchiveOptions

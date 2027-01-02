@@ -7,8 +7,10 @@ import { ActionConfirmPopover } from "@/components/confirmation/action-confirm-p
 import { InlineConfirmActions } from "@/components/confirmation/inline-confirm-actions";
 import { useConfirmationBoundary } from "@/components/confirmation/mobile-action-confirmation";
 import { useSubtaskCountState, type SubtaskCountResult } from "@/hooks/use-subtask-count";
+import { useArchivePreflight, type ArchivePreflightResult } from "@/hooks/use-archive-preflight";
 import { useTaskInFlight } from "@/hooks/use-task-in-flight";
 import { ArchiveHeading, ArchiveCleanup } from "./task-archive-content";
+import { TaskArchiveImpact } from "./task-archive-impact";
 import { StillWorkingWarning } from "./task-still-working-warning";
 import { TaskArchiveConfirmDialog } from "./task-archive-confirm-dialog";
 
@@ -47,6 +49,7 @@ export type TaskArchiveConfirmationProps = {
 function ArchiveConfirmCopy({
   taskTitle,
   executorType,
+  preflight,
   isInFlight,
   isArchiving,
   onCancel,
@@ -56,6 +59,7 @@ function ArchiveConfirmCopy({
 }: {
   taskTitle?: string;
   executorType?: string | null;
+  preflight: ArchivePreflightResult;
   isInFlight: boolean;
   isArchiving?: boolean;
   onCancel: () => void;
@@ -71,6 +75,7 @@ function ArchiveConfirmCopy({
       </strong>
       <ArchiveCleanup executorType={executorType} />
       {isInFlight && <StillWorkingWarning />}
+      <TaskArchiveImpact preflight={preflight} showBlockedSubtasks />
     </span>
   );
   return (
@@ -99,6 +104,7 @@ function ArchiveConfirmPopover({
   restoreFocusOnConfirm = false,
   taskTitle,
   executorType,
+  preflight,
   isInFlight,
   isArchiving,
   onOpenChange,
@@ -112,6 +118,7 @@ function ArchiveConfirmPopover({
   restoreFocusOnConfirm?: boolean;
   taskTitle?: string;
   executorType?: string | null;
+  preflight: ArchivePreflightResult;
   isInFlight: boolean;
   isArchiving?: boolean;
   onOpenChange: (open: boolean) => void;
@@ -133,6 +140,7 @@ function ArchiveConfirmPopover({
         <span className="block max-h-[max(6rem,calc(100dvh-10rem))] space-y-2 overflow-y-auto overscroll-contain">
           <ArchiveCleanup executorType={executorType} />
           {isInFlight && <StillWorkingWarning />}
+          <TaskArchiveImpact preflight={preflight} showBlockedSubtasks />
         </span>
       }
       cancelLabel={t("common:cancel")}
@@ -202,6 +210,7 @@ type ArchiveDialogProps = Pick<
   | "restoreFocusOnConfirm"
 > & {
   subtaskClassification: SubtaskCountResult;
+  archivePreflight: ArchivePreflightResult;
 };
 
 function ArchiveDialog({ subtaskClassification, ...props }: ArchiveDialogProps) {
@@ -233,6 +242,7 @@ function ArchiveConfirmationContent({
   inline,
   renderInline = (content) => content,
   subtaskClassification,
+  archivePreflight,
   ...dialogProps
 }: ArchiveConfirmationContentProps) {
   const { t } = useTranslation();
@@ -250,6 +260,7 @@ function ArchiveConfirmationContent({
         {...dialogProps}
         focusReturnRef={focusReturnRef}
         subtaskClassification={subtaskClassification}
+        archivePreflight={archivePreflight}
       />
     );
   }
@@ -279,6 +290,7 @@ function ArchiveConfirmationContent({
         key={dialogProps.taskId}
         taskTitle={dialogProps.taskTitle}
         executorType={dialogProps.executorType}
+        preflight={archivePreflight}
         isInFlight={taskIsInFlight}
         isArchiving={dialogProps.isArchiving}
         onCancel={() => dialogProps.onOpenChange(false)}
@@ -299,6 +311,7 @@ function ArchiveConfirmationContent({
       restoreFocusOnConfirm={dialogProps.restoreFocusOnConfirm}
       taskTitle={dialogProps.taskTitle}
       executorType={dialogProps.executorType}
+      preflight={archivePreflight}
       isInFlight={taskIsInFlight}
       isArchiving={dialogProps.isArchiving}
       onOpenChange={dialogProps.onOpenChange}
@@ -306,6 +319,39 @@ function ArchiveConfirmationContent({
       confirmTestId={dialogProps.confirmTestId ?? DEFAULT_CONFIRM_TEST_ID}
     />
   );
+}
+
+function useArchiveConfirmationState({
+  open,
+  taskId,
+  taskIds,
+  isBulkOperation,
+  isInFlight,
+  onOpenChange,
+}: Pick<
+  TaskArchiveConfirmationProps,
+  "open" | "taskId" | "taskIds" | "isBulkOperation" | "isInFlight" | "onOpenChange"
+>) {
+  const boundary = useConfirmationBoundary(
+    open,
+    taskId ?? taskIds?.join(",") ?? "archive",
+    onOpenChange,
+  );
+  const confirmTaskArchive = useAppStore((state) => state.userSettings?.confirmTaskArchive ?? true);
+  const classification = useSubtaskCountState(open && confirmTaskArchive, taskId, taskIds);
+  const archivePreflight = useArchivePreflight(
+    open && !boundary.changed && confirmTaskArchive && !isBulkOperation,
+    taskId,
+  );
+  const storeInFlight = useTaskInFlight(taskId, taskIds, open && confirmTaskArchive);
+
+  return {
+    ...boundary,
+    confirmTaskArchive,
+    classification,
+    archivePreflight,
+    taskIsInFlight: Boolean(isInFlight) || storeInFlight,
+  };
 }
 
 export function TaskArchiveConfirmation({
@@ -330,25 +376,24 @@ export function TaskArchiveConfirmation({
   renderInline,
   forceDialog = false,
 }: TaskArchiveConfirmationProps) {
-  const { isFinePointer, isMobile, changed } = useConfirmationBoundary(
+  const state = useArchiveConfirmationState({
     open,
-    taskId ?? taskIds?.join(",") ?? "archive",
+    taskId,
+    taskIds,
+    isBulkOperation,
+    isInFlight,
     onOpenChange,
-  );
-  const confirmTaskArchive = useAppStore((state) => state.userSettings?.confirmTaskArchive ?? true);
-  const classification = useSubtaskCountState(open && confirmTaskArchive, taskId, taskIds);
-  const storeInFlight = useTaskInFlight(taskId, taskIds, open && confirmTaskArchive);
-  const taskIsInFlight = Boolean(isInFlight) || storeInFlight;
+  });
 
-  if (!open || changed) return null;
+  if (!open || state.changed) return null;
 
   return (
     <ArchiveConfirmationContent
-      confirmTaskArchive={confirmTaskArchive}
+      confirmTaskArchive={state.confirmTaskArchive}
       forceDialog={forceDialog}
-      isFinePointer={isFinePointer}
-      isMobile={isMobile}
-      taskIsInFlight={taskIsInFlight}
+      isFinePointer={state.isFinePointer}
+      isMobile={state.isMobile}
+      taskIsInFlight={state.taskIsInFlight}
       anchorRef={anchorRef}
       focusReturnRef={focusReturnRef}
       restoreFocusOnConfirm={restoreFocusOnConfirm}
@@ -367,7 +412,8 @@ export function TaskArchiveConfirmation({
       executorTypes={executorTypes}
       onConfirm={onConfirm}
       confirmTestId={confirmTestId}
-      subtaskClassification={classification}
+      subtaskClassification={state.classification}
+      archivePreflight={state.archivePreflight}
     />
   );
 }
