@@ -53,7 +53,7 @@
   "startup.page.interrupted": "Замер не завершён",
   "startup.page.lastKnown": "Последние данные",
   "startup.page.progressUnavailable": "Для этого этапа нельзя измерить прогресс.",
-  "startup.page.stalled": "Без изменений уже {{duration}}",
+  "startup.page.stalled": "Без изменений: {{duration}}",
   "startup.page.timings": "Время запуска по этапам",
   "startup.page.title": "Запуск Kandev",
   "startup.page.waiting": "Kandev запускается и пока недоступен.",

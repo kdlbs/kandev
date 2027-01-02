@@ -20,7 +20,7 @@
   "page.interrupted": "Замер не завершён",
   "page.lastKnown": "Последние данные",
   "page.progressUnavailable": "Для этого этапа нельзя измерить прогресс.",
-  "page.stalled": "Без изменений уже {{duration}}",
+  "page.stalled": "Без изменений: {{duration}}",
   "page.timings": "Время запуска по этапам",
   "page.title": "Запуск Kandev",
   "page.waiting": "Kandev запускается и пока недоступен.",
