@@ -315,7 +315,8 @@ test.describe.serial("private chat card solo phone", () => {
           state.last?.status === "restored",
         "Undo on the removed phone row must restore the card through its browser trial",
       );
-      expect(restored.canUndo).toBe(false);
+      // createSoloChat publishes in one call before applyDraft replaces it, so History retains it.
+      expect(restored.canUndo).toBe(true);
       await expect(row).toContainText("Only phone card", { timeout: 30_000 });
 
       await row.tap();
