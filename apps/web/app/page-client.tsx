@@ -30,12 +30,13 @@ export function PageClient({ workspaceId, initialTaskId, initialSessionId }: Pag
   const hasBoardGraphFocus = Boolean(searchParams.get(BOARD_GRAPH_FOCUS_PARAM));
   const { isMobile } = useResponsiveBreakpoint();
   const { preferredView } = useTaskListingView();
+  const workbenchEnabled = useAppStore((state) => state.features?.workbench ?? false);
   const startupPage = useAppStore((state) => state.userSettings.startupPage);
   const startPageId = useAppStore((state) =>
     selectWorkspaceStartPageId(state, workspaceId ?? state.workspaces.activeId),
   );
   const startupIntent = readStartupHomeIntent(searchParams, initialTaskId, initialSessionId);
-  const skipWorkspaceStart = searchParams.get("workspaceStart") === "home";
+  const skipWorkspaceStart = workbenchEnabled && searchParams.get("workspaceStart") === "home";
   const resolvedIntent = skipWorkspaceStart ? "overview" : startupIntent;
   const [recentTasks, setRecentTasks] = useState<ReturnType<typeof getRecentTasks> | null>(null);
   const { href: redirectHref, openingLastTask: startupOpeningLastTask } = resolveHomeStartup({
