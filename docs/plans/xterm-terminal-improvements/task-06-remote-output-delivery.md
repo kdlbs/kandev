@@ -1,0 +1,210 @@
+---
+id: "06-remote-output-delivery"
+title: "Deliver output bursts without disconnects"
+status: done
+specification_version: 1
+wave: 1
+depends_on: []
+plan: "plan.md"
+requirements:
+  - REQ-TASKS-TERMINAL-OUTPUT-001
+acceptance_criteria:
+  - AC-TASKS-TERMINAL-OUTPUT-001.1
+  - AC-TASKS-TERMINAL-OUTPUT-001.2
+  - AC-TASKS-TERMINAL-OUTPUT-001.3
+  - AC-TASKS-TERMINAL-OUTPUT-001.4
+  - AC-TASKS-TERMINAL-OUTPUT-001.5
+  - AC-TASKS-TERMINAL-OUTPUT-001.6
+  - AC-TASKS-TERMINAL-OUTPUT-001.7
+system_design:
+  - ../../specs/tasks/system-design/terminal-output-delivery.md
+---
+
+# Task 06: Deliver output bursts without disconnects
+
+## Summary
+
+Each viewer gets a byte-bounded queue. Remote agent terminals stay connected, and remote shells, Quick Terminals, and login terminals stop losing bytes unnoticed.
+
+## In scope
+
+- `ptyoutput.Queue` and its use in the three producers and their streams.
+- Atomic replay and subscription for shell and login sessions.
+- A relay without a second buffer, and a separate notice channel.
+
+## Out of scope
+
+- Local task terminals.
+- Retention sizes.
+- Repainting after dropped output.
+
+## Acceptance
+
+- A viewer inside the limit receives identical bytes.
+- Beyond the limit it stays connected and receives the end of the output.
+- A stalled viewer does not delay the process or a second viewer.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/common/ptyoutput/queue.go",
+    "apps/backend/internal/common/ptyoutput/queue_test.go",
+    "apps/backend/internal/agentctl/server/process/interactive_subscriptions.go",
+    "apps/backend/internal/agentctl/server/process/interactive_subscriptions_test.go",
+    "apps/backend/internal/agentctl/server/process/interactive_lifecycle.go",
+    "apps/backend/internal/agentctl/server/process/interactive_runner.go",
+    "apps/backend/internal/agentctl/server/process/passthrough.go",
+    "apps/backend/internal/agentctl/server/process/passthrough_control.go",
+    "apps/backend/internal/agentctl/server/process/passthrough_terminal.go",
+    "apps/backend/internal/agentctl/server/process/passthrough_retention_test.go",
+    "apps/backend/internal/agentctl/server/process/provider_replacement_test.go",
+    "apps/backend/internal/agentctl/server/shell/session.go",
+    "apps/backend/internal/agentctl/server/shell/session_test.go",
+    "apps/backend/internal/agentctl/server/api/shell_terminal.go",
+    "apps/backend/internal/agentctl/server/api/shell_terminal_test.go",
+    "apps/backend/internal/agentctl/server/api/passthrough_stream.go",
+    "apps/backend/internal/agentctl/server/api/passthrough_test.go",
+    "apps/backend/internal/agentctl/server/api/provider_conformance_test.go",
+    "apps/backend/internal/agentctl/server/api/workspace.go",
+    "apps/backend/internal/agent/loginpty/manager.go",
+    "apps/backend/internal/agent/loginpty/manager_test.go",
+    "apps/backend/internal/agent/loginpty/stream_keepalive_test.go",
+    "apps/backend/internal/agent/loginpty/handlers.go",
+    "apps/backend/internal/agent/loginpty/handlers_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_ssh_passthrough_test.go"
+  ],
+  "scenarios": [
+    {
+      "id": "queue-contract",
+      "ac": [
+        "AC-TASKS-TERMINAL-OUTPUT-001.1",
+        "AC-TASKS-TERMINAL-OUTPUT-001.2",
+        "AC-TASKS-TERMINAL-OUTPUT-001.3",
+        "AC-TASKS-TERMINAL-OUTPUT-001.5"
+      ],
+      "setup": "A queue below, at, and above 4 MiB, with split UTF-8 and control sequences.",
+      "action": "Push, read, overflow, and close with the race detector on.",
+      "expected": "Bytes are identical below the limit. Above it the newest 2 MiB or less starts at a safe boundary. Remaining data arrives before the end.",
+      "check": "Run the ptyoutput tests with -race.",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early",
+      "owner": "06-remote-output-delivery"
+    },
+    {
+      "id": "slow-viewers",
+      "ac": [
+        "AC-TASKS-TERMINAL-OUTPUT-001.1",
+        "AC-TASKS-TERMINAL-OUTPUT-001.2",
+        "AC-TASKS-TERMINAL-OUTPUT-001.4",
+        "AC-TASKS-TERMINAL-OUTPUT-001.6",
+        "AC-TASKS-TERMINAL-OUTPUT-001.7"
+      ],
+      "setup": "A PTY that prints 30 MB, with one reading and one stalled viewer, for agent, shell, and login sessions.",
+      "action": "Let it finish, then resume the stalled viewer. Connect another viewer during output. Replace the agent PTY.",
+      "expected": "Both viewers stay connected and see the last line. The reading viewer has every byte. Replay and live output meet without a gap or repeat.",
+      "check": "Run the process, shell, api, and loginpty tests with -race.",
+      "surfaces": [],
+      "owner": "06-remote-output-delivery"
+    }
+  ]
+}
+```
+
+## Verification
+
+```bash
+(cd apps/backend && go test -race ./internal/common/ptyoutput/...)
+(cd apps/backend && go test -race ./internal/agentctl/server/process ./internal/agentctl/server/shell ./internal/agentctl/server/api ./internal/agent/loginpty)
+```
+
+## Files likely touched
+
+The files listed under `inputs`.
+
+## Dependencies
+
+None.
+
+## Risks
+
+- The relay must not wait while it holds the owner lock, and cancelling it must end the wait. An old agentctl on a retained runtime keeps the old behavior.
+
+## Parallelism
+
+`sequential`
+
+## Inputs
+
+- [Terminal output delivery requirements](../../specs/tasks/requirements/terminal-output-delivery.md) and [design](../../specs/tasks/system-design/terminal-output-delivery.md).
+- `interactive_subscriptions.go`: `SubscribeOutput`, `bufferAndPublishOutput`.
+- `passthrough_terminal.go`: `followTerminal`, `publishTerminal`, `TerminalNotice`.
+- `shell/session.go` and `loginpty/manager.go`: `broadcast`, `Subscribe`.
+
+## Results
+
+```json
+[
+  {
+    "id": "queue-contract",
+    "attempt": 1,
+    "revision": "a4b67fd3f9748b7ea909ab8f5db2b9c5680eb140",
+    "digest": "dc53136fb0f27834b83b050abbc8924674994997e80340953af93ac232d8ebd5",
+    "observed": "Race-enabled queue checks passed for byte preservation, overflow, safe trimming, and close behavior.",
+    "evidence": [
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-impl-20270102-01/go-workorder-checks.log"
+    ],
+    "sha256": {
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-impl-20270102-01/go-workorder-checks.log": "95ab7e7c35f27b55b53c1902ba44dfdb46ae016e81efcae5f23f175893b16140"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "slow-viewers",
+    "attempt": 1,
+    "revision": "a4b67fd3f9748b7ea909ab8f5db2b9c5680eb140",
+    "digest": "dc53136fb0f27834b83b050abbc8924674994997e80340953af93ac232d8ebd5",
+    "observed": "Race-enabled producer checks passed for remote agent, shell, and login PTYs, including slow viewers and replay/live registration. The local task-terminal direct-output handoff race remains existing behavior outside this order scope.",
+    "evidence": [
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-impl-20270102-01/go-workorder-checks.log"
+    ],
+    "sha256": {
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-impl-20270102-01/go-workorder-checks.log": "95ab7e7c35f27b55b53c1902ba44dfdb46ae016e81efcae5f23f175893b16140"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "queue-contract",
+    "attempt": 2,
+    "revision": "e9ae7d27688a89ee3a88bc1c28153b3807f197ef",
+    "digest": "dc53136fb0f27834b83b050abbc8924674994997e80340953af93ac232d8ebd5",
+    "observed": "Race-enabled queue checks pass for byte preservation, overflow, safe trimming and close behavior.",
+    "evidence": [
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-impl-20270102-01/go-workorder-checks.log"
+    ],
+    "sha256": {
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-impl-20270102-01/go-workorder-checks.log": "f4f513907e188a335a51c2423decd7e5c39bd150c3210c4799c22dd3a4ac3eee"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto current origin/main and reran the applicable focused tests and browser or Go checks."
+  },
+  {
+    "id": "slow-viewers",
+    "attempt": 2,
+    "revision": "e9ae7d27688a89ee3a88bc1c28153b3807f197ef",
+    "digest": "dc53136fb0f27834b83b050abbc8924674994997e80340953af93ac232d8ebd5",
+    "observed": "Race-enabled producer checks pass for remote agent, shell and login PTYs, including slow viewers and replay/live registration. The local task-terminal direct-output handoff race remains existing behavior outside this order scope.",
+    "evidence": [
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-impl-20270102-01/go-workorder-checks.log"
+    ],
+    "sha256": {
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-impl-20270102-01/go-workorder-checks.log": "f4f513907e188a335a51c2423decd7e5c39bd150c3210c4799c22dd3a4ac3eee"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto current origin/main and reran the applicable focused tests and browser or Go checks."
+  }
+]
+```

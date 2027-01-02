@@ -1,0 +1,132 @@
+---
+id: "04-key-bar-focus"
+title: "Focus the visible phone terminal"
+status: done
+specification_version: 1
+wave: 1
+depends_on: []
+plan: "plan.md"
+requirements:
+  - REQ-CLI-MOBILE-PASSTHROUGH-NAV-001
+acceptance_criteria:
+  - AC-CLI-MOBILE-PASSTHROUGH-NAV-001.12
+system_design:
+  - ../../specs/cli/system-design/mobile-passthrough-navigation.md
+---
+
+# Task 04: Focus the visible phone terminal
+
+## Summary
+
+Key-bar taps focus the terminal on screen, not the first one in the document.
+
+## In scope
+
+- A focus registration in `mobile-active-terminal.ts`, set by the visible `TerminalSlot`.
+- Removal of the document-wide lookup in `refocus-xterm.ts`.
+
+## Out of scope
+
+- Key order, layout, and key bytes.
+
+## Acceptance
+
+- With several terminals, only the visible one gets focus, also during a reconnect.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/web/lib/terminal/mobile-active-terminal.ts",
+    "apps/web/lib/terminal/mobile-active-terminal.test.ts",
+    "apps/web/lib/terminal/refocus-xterm.ts",
+    "apps/web/lib/terminal/refocus-xterm.test.ts",
+    "apps/web/components/task/mobile/mobile-terminal-pane.tsx",
+    "apps/web/components/task/mobile/mobile-terminal-keybar.tsx",
+    "apps/web/components/task/mobile/mobile-terminal-keybar.test.tsx",
+    "apps/web/components/task/mobile/session-mobile-layout.tsx"
+  ],
+  "scenarios": [
+    {
+      "id": "visible-terminal-focus",
+      "ac": ["AC-CLI-MOBILE-PASSTHROUGH-NAV-001.12"],
+      "setup": "Two mounted terminals. The hidden one comes first in the document.",
+      "action": "Tap a key with an open socket and with a closed one, then switch terminals and tap again.",
+      "expected": "Focus is in the visible terminal each time. A late cleanup does not remove the new registration.",
+      "check": "Run mobile-active-terminal.test.ts and mobile-terminal-keybar.test.tsx.",
+      "surfaces": [],
+      "owner": "04-key-bar-focus"
+    }
+  ]
+}
+```
+
+## Verification
+
+```bash
+(cd apps/web && pnpm exec vitest run lib/terminal/mobile-active-terminal.test.ts components/task/mobile/mobile-terminal-keybar.test.tsx components/task/mobile/session-mobile-layout.test.tsx)
+```
+
+## Files likely touched
+
+The files listed under `inputs`.
+
+## Dependencies
+
+None.
+
+## Risks
+
+- iOS opens its keyboard only when focus moves inside the tap. Keep the call synchronous.
+
+## Parallelism
+
+`sequential`
+
+## Inputs
+
+- [Mobile passthrough navigation requirements](../../specs/cli/requirements/mobile-passthrough-navigation.md) and [design](../../specs/cli/system-design/mobile-passthrough-navigation.md).
+- `mobile-terminal-pane.tsx`: `TerminalSlot`, which registers the sender only while the socket is open.
+- `session-mobile-layout.tsx`: the only key bar that uses the default focus.
+
+## Results
+
+```json
+[
+  {
+    "id": "visible-terminal-focus",
+    "attempt": 1,
+    "revision": "a4b67fd3f9748b7ea909ab8f5db2b9c5680eb140",
+    "digest": "3a7daf6f0d2bac050d2dde282e281a0d7a587b816c548617abfe875bac0d1406",
+    "observed": "Unit checks cover hidden-first and late cleanup cases; the emulated Pixel 5 run passed the mobile visible-terminal focus journey.",
+    "evidence": [
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-impl-20270102-01/final-focused-vitest.log",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-impl-20270102-01/e2e-mobile.log"
+    ],
+    "sha256": {
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-impl-20270102-01/final-focused-vitest.log": "708f9417c43dfe0e5ab548c328225f0f46233b2fea2d9539583654fe621bee05",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-impl-20270102-01/e2e-mobile.log": "82664f4f9e65c3860c3a382ac0db5312fa170ebf3c5285827495417bca81e1dc"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "visible-terminal-focus",
+    "attempt": 2,
+    "revision": "e9ae7d27688a89ee3a88bc1c28153b3807f197ef",
+    "digest": "3a7daf6f0d2bac050d2dde282e281a0d7a587b816c548617abfe875bac0d1406",
+    "observed": "Hidden-first and late cleanup cases pass; emulated Pixel 5 Chromium confirms input remains on the visible selected terminal.",
+    "evidence": [
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-impl-20270102-01/final-focused-vitest.log",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-impl-20270102-01/e2e-mobile.log"
+    ],
+    "sha256": {
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-impl-20270102-01/final-focused-vitest.log": "d33095cd0827e0ac9a03ff472e29630773b9ad8d6608428b7ff36bcaa9ec83a0",
+      "~/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-impl-20270102-01/e2e-mobile.log": "5b3b9414582acfb62b1286f49e35e63f10964932c7bb2d07714466c6ca9b852d"
+    },
+    "verdict": "pass",
+    "resolution": "Rebased onto current origin/main and reran the applicable focused tests and browser or Go checks."
+  }
+]
+```
