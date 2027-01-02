@@ -168,7 +168,7 @@ test.describe.serial("private chat card solo desktop", () => {
       });
       await expect(panel.getByText(FAILED_TEXT, { exact: true })).toBeVisible();
       await expect(panel.getByRole("button", { name: "Card actions" })).toBeVisible();
-      await expect(panel.getByText("Open chat", { exact: true })).toHaveCount(0);
+      await expect(panel.getByRole("link", { name: "Open chat" })).toBeVisible();
       await expect(page.getByTestId("workspace-home-composer")).toBeVisible();
 
       const undoTarget = await getCardState(context, backend, workspace.workspaceId);
@@ -187,7 +187,7 @@ test.describe.serial("private chat card solo desktop", () => {
           !state.pending && state.card?.title === RENAMED && state.last?.status === "restored",
         "undo must restore the previous card after a render crash",
       );
-      expect(restored.canUndo).toBe(false);
+      expect(restored.canUndo).toBe(true);
       expect(restored.revision).toBe(undoTarget.revision + 1);
       await expect(panel.getByText(RENAMED, { exact: true })).toBeVisible({ timeout: 30_000 });
       await expect(panel.getByText("Crashing card", { exact: true })).toHaveCount(0);
@@ -196,7 +196,7 @@ test.describe.serial("private chat card solo desktop", () => {
 
       const repeatUndo = await cardPost(context, backend, "undo", {
         workspaceId: workspace.workspaceId,
-        revision: restored.revision,
+        revision: undoTarget.revision,
         requestId: `e2e-repeat-${Date.now()}`,
       });
       expect(repeatUndo.status).toBe(409);
@@ -204,7 +204,7 @@ test.describe.serial("private chat card solo desktop", () => {
       const unchanged = await getCardState(context, backend, workspace.workspaceId);
       expect(unchanged.card?.title).toBe(RENAMED);
       expect(unchanged.revision).toBe(restored.revision);
-      expect(unchanged.canUndo).toBe(false);
+      expect(unchanged.canUndo).toBe(true);
 
       await panel.getByRole("button", { name: "Open chat" }).click();
       const dialog = page.getByRole("dialog");

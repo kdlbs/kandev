@@ -196,7 +196,7 @@ test("Open chat and desktop expand work for non-task cards on desktop and phone"
 
   await pageOpenChat.click();
   await expect(desktopPage).toHaveURL(
-    new RegExp(`/t/${card.taskId}\\?sessionId=${card.sessionId}`),
+    new RegExp(`/t/${card.taskId}\\?from=card&sessionId=${card.sessionId}`),
   );
 
   // Phone viewport with 44px touch targets in card menu.
