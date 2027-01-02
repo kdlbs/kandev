@@ -512,5 +512,8 @@
   "chatCardImportTypeNotAllowed": "CSV, JSON, TXT 또는 MD 파일만 가져올 수 있습니다.",
   "chatCardImportTooLarge": "파일이 너무 커서 가져올 수 없습니다(최대 256KB).",
   "chatCardImportReadError": "이 파일을 읽을 수 없습니다. 다른 텍스트 파일을 시도하세요.",
-  "chatCardConfirm": "확인"
+  "chatCardConfirm": "확인",
+  "chatCardCopied": "복사됨",
+  "chatCardCopyTooLarge": "텍스트가 너무 커서 복사할 수 없습니다(최대 128KB).",
+  "chatCardCopyFailed": "텍스트를 복사할 수 없습니다. 다시 시도하세요."
 }

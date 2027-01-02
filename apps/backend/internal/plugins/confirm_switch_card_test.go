@@ -50,6 +50,6 @@ func TestSwitchAndConfirmButtonModuleBindsHostUI(t *testing.T) {
 	)
 	require.NoError(t, err)
 	require.True(t, result.OK, "diagnostics: %+v", result.Diagnostics)
-	require.Contains(t, string(result.Module), "Markdown, FilePicker, Switch, ConfirmButton } = host.ui;")
+	require.Contains(t, string(result.Module), "Markdown, FilePicker, Switch, ConfirmButton, CopyButton } = host.ui;")
 	require.Contains(t, string(result.Module), "child.type === ConfirmButton")
 }

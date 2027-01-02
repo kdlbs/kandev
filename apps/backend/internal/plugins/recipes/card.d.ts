@@ -203,6 +203,14 @@ declare function ConfirmButton(props: {
   disabled?: boolean;
   onConfirm: () => void;
 }): React.ReactElement;
+/** Copies plain text to the clipboard after a user click. Max 128 KiB. */
+declare function CopyButton(props: {
+  label: string;
+  text: string;
+  copiedLabel?: string;
+  variant?: "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
+  disabled?: boolean;
+}): React.ReactElement;
 declare function Select(props: {
   label: string;
   value: string;

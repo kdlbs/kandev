@@ -512,5 +512,8 @@
   "chatCardImportTypeNotAllowed": "インポートできるのは CSV、JSON、TXT、MD ファイルのみです。",
   "chatCardImportTooLarge": "ファイルが大きすぎてインポートできません（最大 256 KB）。",
   "chatCardImportReadError": "このファイルを読み取れませんでした。別のテキストファイルをお試しください。",
-  "chatCardConfirm": "確認"
+  "chatCardConfirm": "確認",
+  "chatCardCopied": "コピーしました",
+  "chatCardCopyTooLarge": "テキストが大きすぎてコピーできません (最大 128 KB)。",
+  "chatCardCopyFailed": "テキストをコピーできませんでした。もう一度お試しください。"
 }

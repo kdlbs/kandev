@@ -792,7 +792,7 @@ var reservedViewNames = map[string]bool{
 	"Badge": true, "Action": true, "Button": true, "Row": true, "TasksFrame": true, "TaskList": true,
 	"TaskRow": true, "Columns": true, "Column": true, "tasksResource": true, "openTask": true,
 	"Stack": true, "Form": true, "Input": true, "Textarea": true, "Checkbox": true, "Select": true,
-	"Progress": true, "EmptyState": true, "ListItem": true, "Chart": true, "Table": true, "Tabs": true, "Markdown": true, "FilePicker": true, "Switch": true, "ConfirmButton": true, "useState": true, "useSaved": true,
+	"Progress": true, "EmptyState": true, "ListItem": true, "Chart": true, "Table": true, "Tabs": true, "Markdown": true, "FilePicker": true, "Switch": true, "ConfirmButton": true, "CopyButton": true, "useState": true, "useSaved": true,
 	"useInterval": true, "useNow": true, "useDownload": true,
 	"useWorkflows": true, "useCreateTask": true, "useMoveTask": true, "useSendToChat": true, "SaveState": true, "TaskAction": true,
 }
@@ -835,10 +835,10 @@ const cardModuleTemplate = `/* eslint-disable no-unused-vars */
 window.registerKandevPlugin(%s, {
   initialize(registry, host) {
     const React = host.React;
-    const { Card, CardHeader, CardTitle, CardContent, Badge, Action, Button, TaskList, TaskRow, Columns, Column, Form, Input, Textarea, Checkbox, Select, Progress, EmptyState, ListItem, Chart, Table, Tabs, Markdown, FilePicker, Switch, ConfirmButton } = host.ui;
+    const { Card, CardHeader, CardTitle, CardContent, Badge, Action, Button, TaskList, TaskRow, Columns, Column, Form, Input, Textarea, Checkbox, Select, Progress, EmptyState, ListItem, Chart, Table, Tabs, Markdown, FilePicker, Switch, ConfirmButton, CopyButton } = host.ui;
     const isActionRow = (children) => {
       const items = React.Children.toArray(children);
-      return items.length > 0 && items.every((child) => React.isValidElement(child) && (child.type === Button || child.type === Action || child.type === ConfirmButton));
+      return items.length > 0 && items.every((child) => React.isValidElement(child) && (child.type === Button || child.type === Action || child.type === ConfirmButton || child.type === CopyButton));
     };
     const Row = (props) => React.createElement("div", { className: "flex min-w-0 flex-wrap items-center " + (isActionRow(props.children) ? "justify-start" : "justify-between") + " gap-x-3 gap-y-2" }, props.children);
     const Stack = (props) => React.createElement("div", { className: "flex min-w-0 flex-col gap-3" }, props.children);

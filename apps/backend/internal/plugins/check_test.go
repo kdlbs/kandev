@@ -240,7 +240,7 @@ func TestRecipeCheckBindsMarkdown(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("Check = %+v, want OK", result)
 	}
-	if !strings.Contains(string(result.Module), "EmptyState, ListItem, Chart, Table, Tabs, Markdown, FilePicker, Switch, ConfirmButton } = host.ui;") {
+	if !strings.Contains(string(result.Module), "EmptyState, ListItem, Chart, Table, Tabs, Markdown, FilePicker, Switch, ConfirmButton, CopyButton } = host.ui;") {
 		t.Fatalf("module missing Markdown in host.ui destructuring:\n%s", string(result.Module))
 	}
 }
@@ -260,7 +260,7 @@ func TestRecipeCheckBindsFilePicker(t *testing.T) {
 	if !result.OK {
 		t.Fatalf("Check = %+v, want OK", result)
 	}
-	if !strings.Contains(string(result.Module), "EmptyState, ListItem, Chart, Table, Tabs, Markdown, FilePicker, Switch, ConfirmButton } = host.ui;") {
+	if !strings.Contains(string(result.Module), "EmptyState, ListItem, Chart, Table, Tabs, Markdown, FilePicker, Switch, ConfirmButton, CopyButton } = host.ui;") {
 		t.Fatalf("module missing FilePicker in host.ui destructuring:\n%s", string(result.Module))
 	}
 }

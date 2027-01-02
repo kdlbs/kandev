@@ -1,4 +1,5 @@
 import { Chart } from "./recipe-chart";
+import { CopyButton } from "./recipe-copy-button";
 import { Table, Tabs } from "./recipe-data-views";
 import { FilePicker } from "./recipe-file-picker";
 import { Markdown } from "./recipe-markdown";
@@ -36,6 +37,7 @@ export const RECIPE_CONTROLS_UI = {
   Chart,
   Checkbox,
   ConfirmButton,
+  CopyButton,
   EmptyState,
   FilePicker,
   Form,
