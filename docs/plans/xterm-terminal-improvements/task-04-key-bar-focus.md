@@ -168,6 +168,27 @@ None.
     },
     "verdict": "pass",
     "resolution": "Refreshed the attempt after the 2027-01-02 specification correction; implementation code stayed at the independently rechecked 509556a668 candidate."
+  },
+  {
+    "id": "visible-terminal-focus",
+    "attempt": 5,
+    "revision": "6218f515da3aaa75f479971280428e10b272123c",
+    "digest": "a018a4deccd54b0b021e8dc922a89a447f369c6fe935446bd8c10ef2d63778a0",
+    "observed": "The focused mobile terminal suite passed 4 files and 66 tests. It opened the dedicated socket, closed it, verified the active sender cleared and keybar input used shell fallback while focus stayed in xterm, then reopened on a replacement socket and verified direct routing. Web typecheck passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-review-fix-20270102-03/mobile-terminal-focused.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-review-fix-20270102-03/web-typecheck.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-review-fix-20270102-03/commit-hook.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/e2e-mobile-full.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-review-fix-20270102-03/mobile-terminal-focused.log": "6c59204321a51f8a9e7c39d509ecb3f623a7e166b83624e9f687162d2535b4af",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-review-fix-20270102-03/web-typecheck.log": "477ae77ff9d691c13d0f9bb78fa31a7cde235dd87defdaca3882096aa48d5557",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-review-fix-20270102-03/commit-hook.log": "6d8dc23609362e6e066a2f8e36184e3d52a5d2765747bd3a29600b6b7f1d7f4e",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/e2e-mobile-full.log": "cc7a32aa4097f6b5c9cb2bb2218f52beb376dd84f62e50e4d6abf5e085f6684b"
+    },
+    "verdict": "pass",
+    "resolution": "Added a pane-level regression after the prior keybar case was shown not to exercise the TerminalSlot close transition; reused unchanged mobile Chromium evidence."
   }
 ]
 ```

@@ -442,6 +442,49 @@ The files listed under `inputs`.
         "visual": "The phone controls and terminal remain readable and contained; the reviewed capture has no bottom hairline."
       }
     }
+  },
+  {
+    "id": "terminal-journeys",
+    "attempt": 6,
+    "revision": "6218f515da3aaa75f479971280428e10b272123c",
+    "digest": "104fe13e2030d3ace731896ee71147ff43c1a28cc99505633b04e3393a5f60d5",
+    "observed": "The focused mobile terminal suite passed 4 files and 66 tests, including open-close-reconnect routing and focus. Desktop Chromium passed 13/13 and emulated Pixel 5 mobile Chrome passed 25/25 on unchanged UI. Web typecheck, changed-file lint, and formatting passed; existing reviewed desktop and phone captures remain applicable because no UI changed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-review-fix-20270102-03/mobile-terminal-focused.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-review-fix-20270102-03/web-typecheck.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-review-fix-20270102-03/commit-hook.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/e2e-desktop-full.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/e2e-mobile-full.log",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/desktop-terminal.png",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/phone-terminal.png"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-review-fix-20270102-03/mobile-terminal-focused.log": "6c59204321a51f8a9e7c39d509ecb3f623a7e166b83624e9f687162d2535b4af",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-review-fix-20270102-03/web-typecheck.log": "477ae77ff9d691c13d0f9bb78fa31a7cde235dd87defdaca3882096aa48d5557",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-review-fix-20270102-03/commit-hook.log": "6d8dc23609362e6e066a2f8e36184e3d52a5d2765747bd3a29600b6b7f1d7f4e",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/e2e-desktop-full.log": "dc08c95562758a8aa874fbf7f8f47c756a8e43322eaf8ec2568db88d06ecd1a4",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-delivery-20270102-02/e2e-mobile-full.log": "cc7a32aa4097f6b5c9cb2bb2218f52beb376dd84f62e50e4d6abf5e085f6684b",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/desktop-terminal.png": "e622d52abe4a3a07b7e21707c206d9162862b1fa27ed426c4dba59e08334035e",
+      "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/phone-terminal.png": "c0ec23fd3d490e133b6d65314f244e2e61de6fbad55e45bccec0f89e61f614c2"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the integrated scenario for the added reconnect regression. The test and documentation commit changes no visible UI, so the existing desktop and mobile journeys and captures remain valid.",
+    "review": {
+      "desktop/terminal": {
+        "capture": "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/desktop-terminal.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The desktop terminal layout and controls remain in place while the terminal output is visible.",
+        "visual_verdict": "pass",
+        "visual": "Block characters are visible on the light background, matching the approved UI-01 output treatment."
+      },
+      "phone/terminal": {
+        "capture": "/home/worker/.kandev/tasks/https-github-com-cod_yzs30xua/.kandev-artifacts/runs/ghostty-qa-20270102-01/phone-terminal.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing phone terminal controls direct input to the visible selected shell.",
+        "visual_verdict": "pass",
+        "visual": "The phone controls and terminal remain readable and contained; the reviewed capture has no bottom hairline."
+      }
+    }
   }
 ]
 ```
