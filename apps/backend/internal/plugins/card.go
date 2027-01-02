@@ -736,6 +736,8 @@ func (s *CardStore) applyCardRollback(record *cardRecord, author Author, req Car
 				Operation: uuid.NewString(), Kind: CardKindRemove, Status: CardStatusRemoved,
 				ID: id, Title: title,
 			}
+			record.flushSelected()
+			enforceRemovedLimit(record)
 		} else {
 			record.Approvals = dropCardApprovals(record.Approvals, entryID(entry))
 			record.Current, record.CanUndo = nil, false
@@ -758,6 +760,8 @@ func (s *CardStore) applyCardRollback(record *cardRecord, author Author, req Car
 		record.session = author.SessionID
 		record.LastChatChange = cardChatChangeCard
 		record.DataUndo = nil
+	} else if req.RemoveFirst && record.LastChatChange == cardChatChangeData {
+		record.LastChatChange = ""
 	}
 	return nil
 }

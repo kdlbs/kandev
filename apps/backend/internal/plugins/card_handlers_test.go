@@ -220,8 +220,9 @@ func TestCardHandlersTrialRoundTrip(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	removed := decodeCardValue[CardState](t, rec)
 	require.Nil(t, removed.Card)
-	require.False(t, removed.CanUndo)
+	require.True(t, removed.CanUndo)
 	require.NotNil(t, removed.Last)
+	require.Equal(t, CardKindRemove, removed.Last.Kind)
 	require.Equal(t, CardStatusRemoved, removed.Last.Status)
 
 	rec = cardHandlerRequest(t, router, http.MethodGet, "module/"+candidate.Digest+"?workspace_id=ws-1", nil)

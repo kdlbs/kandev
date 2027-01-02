@@ -130,13 +130,14 @@ function DisabledListing({
     current,
     home,
     keepHome,
+    persistSelection,
     retryVersion,
     router,
     sessionId,
     startPageHref,
     store,
     taskId,
-    workspace.id,
+    workspace,
   ]);
 
   if (unavailable?.href === current && unavailable.retryVersion === retryVersion) {
