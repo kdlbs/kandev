@@ -5,6 +5,8 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -191,24 +193,57 @@ exec "${KD_REAL_GIT:?}" "$@"
 
 // @covers AC-WORKSPACES-WORKTREE-BASE-REFRESH-001.10
 func TestBareRepositoryRefreshCancellationDoesNotCreateWorktree(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX Git wrapper fixture is unavailable on Windows")
+	}
 	repoPath, _ := initGitRepoWithRemoteAhead(t)
+	runGit(t, repoPath, "config", "core.bare", "true")
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatalf("LookPath(git) error = %v", err)
+	}
+	probeStarted := filepath.Join(t.TempDir(), "probe-started")
+	scriptDir := writeFakeGitScript(t, `
+if [ "${1:-}" = "rev-parse" ] && [ "${2:-}" = "--is-bare-repository" ]; then
+  : > "${KD_PROBE_STARTED:?}"
+  exec sleep 30
+fi
+exec "${KD_REAL_GIT:?}" "$@"
+`)
+	originalPath := os.Getenv("PATH")
+	t.Setenv("KD_REAL_GIT", realGit)
+	t.Setenv("KD_PROBE_STARTED", probeStarted)
+	t.Setenv("PATH", scriptDir+string(os.PathListSeparator)+originalPath)
+
 	mgr := newRecreateTestManager(t)
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var events []SyncProgressEvent
+	createErr := make(chan error, 1)
+	go func() {
+		_, err := mgr.Create(ctx, CreateRequest{
+			TaskID:             "task-canceled-bare",
+			SessionID:          "session-canceled-bare",
+			RepositoryID:       "repo-canceled-bare",
+			RepositoryPath:     repoPath,
+			BaseBranch:         "main",
+			PullBeforeWorktree: true,
+			TaskDirName:        "task-canceled-bare",
+			RepoName:           "repo",
+			OnSyncProgress:     captureSyncProgress(&events),
+		})
+		createErr <- err
+	}()
+	waitForFile(t, probeStarted)
 	cancel()
 
-	_, err := mgr.Create(ctx, CreateRequest{
-		TaskID:             "task-canceled-bare",
-		SessionID:          "session-canceled-bare",
-		RepositoryID:       "repo-canceled-bare",
-		RepositoryPath:     repoPath,
-		BaseBranch:         "main",
-		PullBeforeWorktree: true,
-		TaskDirName:        "task-canceled-bare",
-		RepoName:           "repo",
-	})
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("Create() error = %v, want canceled refresh error", err)
+	if err := <-createErr; !errors.Is(err, context.Canceled) {
+		t.Fatalf("Create() error = %v, want context.Canceled", err)
 	}
+	if len(events) != 2 || events[1].Status != SyncProgressFailed || events[1].Error != "canceled" {
+		t.Fatalf("sync progress = %#v, want the running step to finish as canceled", events)
+	}
+	t.Setenv("PATH", originalPath)
 	if got := strings.Count(runGit(t, repoPath, "worktree", "list", "--porcelain"), "\nworktree "); got != 0 {
 		t.Fatalf("listed %d added worktrees after cancellation, want none", got)
 	}

@@ -147,7 +147,12 @@ missing-ref outcomes apply unchanged. PR and ordinary tasks share this
 decision. First-start refresh inherits it through `pullBaseBranchWithPolicy`.
 
 If the probe fails or returns other output, retain the pull route. Caller
-cancellation stops preparation. An uncertain probe never selects a base.
+cancellation stops preparation and reports the sync step as failed. An
+uncertain probe never selects a base.
+
+This route applies to a source repository with a `.git` entry. Kandev rejects a
+standalone `git clone --bare` directory before base refresh, and this design
+does not change that.
 
 Write one informational log entry with the repository path, branch, and a fixed
 reason. Do not emit a user warning: the selected base is current, and the

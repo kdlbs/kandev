@@ -80,10 +80,10 @@ func classifyRefreshDiagnosticOutput(output string) (string, string) {
 		return refreshDiagnosticMissingRef, "The requested remote branch was not found."
 	case strings.Contains(lower, "not possible to fast-forward"):
 		return refreshDiagnosticNonFastForward, "The local branch could not be fast-forwarded."
-	case strings.Contains(lower, "must be run in a work tree"):
-		return refreshDiagnosticWorkTree, "Git could not update the base because the repository has no working tree."
 	case strings.Contains(lower, "non-fast-forward"):
 		return refreshDiagnosticNonFastForward, "The Git refresh encountered a non-fast-forward update."
+	case strings.Contains(lower, "must be run in a work tree"):
+		return refreshDiagnosticWorkTree, "Git could not update the base because the repository has no working tree."
 	case strings.Contains(lower, "index.lock"),
 		strings.Contains(lower, "cannot lock ref"),
 		strings.Contains(lower, "another git process seems to be running"),

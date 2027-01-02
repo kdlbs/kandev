@@ -838,19 +838,19 @@ func (m *Manager) resolveLocalBaseRefWithOutcome(
 	remoteRef := "origin/" + localBranch
 	if m.currentBranch(ctx, repoPath) == baseBranch {
 		isBare, probeErr := m.isBareRepository(ctx, repoPath)
-		switch {
-		case probeErr != nil && ctx.Err() != nil:
-			return baseSyncOutcome{}, ctx.Err()
-		case probeErr != nil, !isBare:
+		if probeErr != nil && ctx.Err() != nil {
+			return baseSyncOutcome{}, m.failBaseBranchProbe(ctx, stepName, baseBranch, onProgress, probeErr)
+		}
+		// An uncertain probe keeps the pull policy; it never selects a base.
+		if probeErr != nil || !isBare {
 			return m.pullCurrentBranchWithOutcome(
 				ctx, repoPath, baseBranch, remoteRef, stepName, onProgress, localBaseExists, preferRemoteOnDivergence,
 			)
-		default:
-			m.logger.Info("base pull skipped for bare source repository",
-				zap.String("repository_path", repoPath),
-				zap.String("branch", baseBranch),
-				zap.String("reason", "source_repository_is_bare"))
 		}
+		m.logger.Info("base pull skipped for bare source repository",
+			zap.String("repository_path", repoPath),
+			zap.String("branch", baseBranch),
+			zap.String("reason", "source_repository_is_bare"))
 	}
 	resolved, err := m.selectContainingRef(ctx, repoPath, baseBranch, remoteRef)
 	if err != nil {

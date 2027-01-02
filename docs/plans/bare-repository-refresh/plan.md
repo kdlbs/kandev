@@ -58,7 +58,7 @@ Kandev neither repairs the setting nor asks the user to repair it.
 
 - Changing repository configuration, for managed or user-owned repositories.
 - Relaxing required refresh for other pull failures.
-- Bare clones that have no remote-tracking ref. Their current outcome remains.
+- Standalone `git clone --bare` directories. Kandev still rejects them before refresh.
 - Identifying the process that changed the setting in this incident.
 - UI, API, schema and settings changes.
 - The ready PR is opened in the assigned Implement & PR step.
@@ -83,7 +83,7 @@ New file: `apps/backend/internal/worktree/manager_bare_repository_test.go`.
 | .36 | `TestBareRepositoryRefreshUsesFetchedBase` |
 | .36, .5, .35 | `TestBareRepositoryRefreshKeepsDivergencePolicy` |
 | .36 | `TestBareRepositoryFirstStartRefreshUsesFetchedBase` |
-| .36, .10 | `TestBareRepositoryProbeFailureKeepsPullPolicy` |
+| .36, .10 | `TestBareRepositoryProbeFailureKeepsPullPolicy`, `TestBareRepositoryRefreshCancellationDoesNotCreateWorktree` |
 | .37 | `TestBareRepositoryRefreshUsesFetchedBase` checks the setting and log |
 | .37, .14 | `TestRefreshDiagnosticClassification` gains one case |
 
@@ -96,7 +96,7 @@ do not change.
 
 ## Verification results
 
-The focused backend checks, changed-file Go lint, format check, document validation, spec lint, and `git diff --check` passed. The test-first failures and their resolutions are recorded in Task 01 Results. Linux was the local platform; macOS and Windows remain CI coverage.
+The focused backend checks, race detector, changed-file Go lint, format check, document validation, spec lint, and `git diff --check` passed. The test-first failures and their resolutions are recorded in Task 01 Results. Linux was the local platform; macOS and Windows remain CI coverage.
 
 ## Risks
 
