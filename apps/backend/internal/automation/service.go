@@ -15,6 +15,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
@@ -255,10 +256,10 @@ type Service struct {
 	managedDestinationResolver ManagedConversationDestinationResolver
 	managedAutomationDelivery  ManagedConversationAutomationDelivery
 
-	// authorizeWorkspace gates automation access by workspace ownership
-	// (opt-in auth). Nil = unscoped (internal schedulers/pollers, auth
-	// disabled). Set via SetWorkspaceAuthorizer.
-	authorizeWorkspace func(ctx context.Context, workspaceID string) error
+	// authorizeWorkspace gates automation reads by workspace access. Nil means
+	// unscoped internal calls or authentication-disabled installations.
+	authorizeWorkspace      func(ctx context.Context, workspaceID string) error
+	authorizeWorkspaceScope func(ctx context.Context, workspaceID string, scope authz.Scope) error
 
 	// exportAgentProfileLookup, exportExecutorProfileLookup,
 	// exportWorkflowLookup, exportWorkflowStepLookup, and
@@ -428,11 +429,15 @@ func (s *Service) validateAgentProfileID(ctx context.Context, profileID string) 
 	return nil
 }
 
-// SetWorkspaceAuthorizer wires the per-user workspace-access check (opt-in
-// auth). The authorizer must return nil for contexts without a request
-// identity (internal callers).
+// SetWorkspaceAuthorizer wires the per-user workspace-read check. The
+// authorizer must return nil for contexts without a request identity.
 func (s *Service) SetWorkspaceAuthorizer(fn func(ctx context.Context, workspaceID string) error) {
 	s.authorizeWorkspace = fn
+}
+
+// SetWorkspaceScopeAuthorizer wires per-user permission checks for mutations.
+func (s *Service) SetWorkspaceScopeAuthorizer(fn func(ctx context.Context, workspaceID string, scope authz.Scope) error) {
+	s.authorizeWorkspaceScope = fn
 }
 
 // SetTaskOriginLookup wires the task workspace/origin resolver used by the
@@ -499,6 +504,13 @@ func (s *Service) authorizeWs(ctx context.Context, workspaceID string) error {
 	return s.authorizeWorkspace(ctx, workspaceID)
 }
 
+func (s *Service) authorizeWsScope(ctx context.Context, workspaceID string, scope authz.Scope) error {
+	if s.authorizeWorkspaceScope != nil {
+		return s.authorizeWorkspaceScope(ctx, workspaceID, scope)
+	}
+	return s.authorizeWs(ctx, workspaceID)
+}
+
 // authorizeAutomation loads an automation and authorizes its workspace,
 // returning ErrAutomationNotFound (via the store's not-found) for both a
 // missing automation and a foreign one — no existence leak.
@@ -520,6 +532,20 @@ func (s *Service) authorizeAutomation(ctx context.Context, id string) error {
 	return s.authorizeWorkspace(ctx, a.WorkspaceID)
 }
 
+func (s *Service) authorizeAutomationScope(ctx context.Context, id string, scope authz.Scope) error {
+	if s.authorizeWorkspaceScope == nil {
+		return s.authorizeAutomation(ctx, id)
+	}
+	a, err := s.store.GetAutomation(ctx, id)
+	if err != nil {
+		return err
+	}
+	if a == nil {
+		return ErrAutomationNotFound
+	}
+	return s.authorizeWorkspaceScope(ctx, a.WorkspaceID, scope)
+}
+
 // --- Automation CRUD ---
 
 // CreateAutomation creates an automation with its initial triggers.
@@ -527,7 +553,7 @@ func (s *Service) CreateAutomation(ctx context.Context, req *CreateAutomationReq
 	if req == nil {
 		return nil, errors.New("automation request is required")
 	}
-	if err := s.authorizeWs(ctx, req.WorkspaceID); err != nil {
+	if err := s.authorizeWsScope(ctx, req.WorkspaceID, authz.ScopeTaskWrite); err != nil {
 		return nil, err
 	}
 	return s.createAutomation(ctx, req, "", "", "")
@@ -775,7 +801,7 @@ func (s *Service) ListAutomations(ctx context.Context, workspaceID string) ([]*A
 
 // UpdateAutomation applies partial updates.
 func (s *Service) UpdateAutomation(ctx context.Context, id string, req *UpdateAutomationRequest) (*Automation, error) {
-	if err := s.authorizeAutomation(ctx, id); err != nil {
+	if err := s.authorizeAutomationScope(ctx, id, authz.ScopeTaskWrite); err != nil {
 		return nil, err
 	}
 	// Checked here rather than inside authorizeUpdatedReferences because,
@@ -1100,7 +1126,7 @@ func (s *Service) resolveAutomationRepositories(
 
 // DeleteAutomation removes an automation.
 func (s *Service) DeleteAutomation(ctx context.Context, id string) error {
-	if err := s.authorizeAutomation(ctx, id); err != nil {
+	if err := s.authorizeAutomationScope(ctx, id, authz.ScopeTaskWrite); err != nil {
 		return err
 	}
 	workspaceID := s.automationWorkspaceForChange(ctx, id)
@@ -1166,6 +1192,9 @@ func (s *Service) hiddenAutomationTaskIDs(ctx context.Context, automationID stri
 // an individual automation deletion. Workspace reset must not bypass hidden
 // task capture and leave reusable worktrees orphaned.
 func (s *Service) DeleteAutomationsByWorkspace(ctx context.Context, workspaceID string) (int, error) {
+	if err := s.authorizeWsScope(ctx, workspaceID, authz.ScopeTaskWrite); err != nil {
+		return 0, err
+	}
 	automations, err := s.store.ListAutomations(ctx, workspaceID)
 	if err != nil {
 		return 0, err
@@ -1421,7 +1450,7 @@ func (s *Service) cancelRetryRunForStop(ctx context.Context, run *AutomationRun)
 // callers never provide task, session, or turn identities themselves.
 
 func (s *Service) StopRun(ctx context.Context, automationID, runID string) (*AutomationRun, error) {
-	if err := s.authorizeAutomation(ctx, automationID); err != nil {
+	if err := s.authorizeAutomationScope(ctx, automationID, authz.ScopeTaskWrite); err != nil {
 		return nil, err
 	}
 	observed, readErr := s.store.GetRun(ctx, runID)
@@ -1521,7 +1550,7 @@ func (s *Service) authorizeCredentialRunStop(ctx context.Context, run *Automatio
 
 // EnableAutomation sets enabled = true.
 func (s *Service) EnableAutomation(ctx context.Context, id string) error {
-	if err := s.authorizeAutomation(ctx, id); err != nil {
+	if err := s.authorizeAutomationScope(ctx, id, authz.ScopeTaskWrite); err != nil {
 		return err
 	}
 	unlock := s.automationRunLock(id)
@@ -1560,7 +1589,7 @@ func (s *Service) EnableAutomation(ctx context.Context, id string) error {
 // DisableAutomation sets enabled = false, stops bound turns, and fences
 // pending retries while holding the automation run lock.
 func (s *Service) DisableAutomation(ctx context.Context, id string) error {
-	if err := s.authorizeAutomation(ctx, id); err != nil {
+	if err := s.authorizeAutomationScope(ctx, id, authz.ScopeTaskWrite); err != nil {
 		return err
 	}
 	workspaceID := s.automationWorkspaceForChange(ctx, id)
@@ -1651,7 +1680,7 @@ func (s *Service) AddTrigger(ctx context.Context, req *AddTriggerRequest) (*Auto
 	if req.AutomationID == "" {
 		return nil, fmt.Errorf("automation_id is required")
 	}
-	if err := s.authorizeAutomation(ctx, req.AutomationID); err != nil {
+	if err := s.authorizeAutomationScope(ctx, req.AutomationID, authz.ScopeTaskWrite); err != nil {
 		return nil, err
 	}
 	if err := validateTriggerConfig(req.Type, req.Config); err != nil {
@@ -1715,7 +1744,7 @@ func (s *Service) GetTrigger(ctx context.Context, id string) (*AutomationTrigger
 }
 
 func (s *Service) UpdateTrigger(ctx context.Context, id string, req *UpdateTriggerRequest) error {
-	if err := s.authorizeTrigger(ctx, id); err != nil {
+	if err := s.authorizeTriggerScope(ctx, id, authz.ScopeTaskWrite); err != nil {
 		return err
 	}
 	existing, err := s.store.GetTrigger(ctx, id)
@@ -1808,7 +1837,7 @@ func updatedAutomationTriggers(
 
 // DeleteTrigger removes a trigger.
 func (s *Service) DeleteTrigger(ctx context.Context, id string) error {
-	if err := s.authorizeTrigger(ctx, id); err != nil {
+	if err := s.authorizeTriggerScope(ctx, id, authz.ScopeTaskWrite); err != nil {
 		return err
 	}
 	t, err := s.store.GetTrigger(ctx, id)
@@ -1868,6 +1897,17 @@ func (s *Service) authorizeTrigger(ctx context.Context, triggerID string) error 
 		return err
 	}
 	return s.authorizeAutomation(ctx, automationID)
+}
+
+func (s *Service) authorizeTriggerScope(ctx context.Context, triggerID string, scope authz.Scope) error {
+	if s.authorizeWorkspaceScope == nil {
+		return s.authorizeTrigger(ctx, triggerID)
+	}
+	automationID, err := s.store.GetTriggerAutomationID(ctx, triggerID)
+	if err != nil {
+		return err
+	}
+	return s.authorizeAutomationScope(ctx, automationID, scope)
 }
 
 // --- Run queries ---
@@ -2235,7 +2275,7 @@ func (s *Service) DeleteRun(ctx context.Context, runID string) error {
 	// Authorized here rather than in the WS handler, like every other exported
 	// operation on this service. A destructive call that depends on its caller
 	// remembering to check is one new caller away from not being checked.
-	if err := s.authorizeAutomation(ctx, run.AutomationID); err != nil {
+	if err := s.authorizeAutomationScope(ctx, run.AutomationID, authz.ScopeTaskWrite); err != nil {
 		return err
 	}
 	if !credentialRunOwnedByCaller(ctx, run) {
@@ -2328,7 +2368,7 @@ func (s *Service) runTaskHasReferences(ctx context.Context, run *AutomationRun, 
 // task lifecycle and remain available after their run history is cleared.
 // Task deletion is best-effort: not-found errors are ignored.
 func (s *Service) DeleteAllRuns(ctx context.Context, automationID string) error {
-	if err := s.authorizeAutomation(ctx, automationID); err != nil {
+	if err := s.authorizeAutomationScope(ctx, automationID, authz.ScopeTaskWrite); err != nil {
 		return err
 	}
 	workspaceID := s.automationWorkspaceForChange(ctx, automationID)
@@ -2463,6 +2503,18 @@ func (s *Service) RecordFilteredTrigger(
 // The orchestrator handles task creation in response.
 func (s *Service) FireTrigger(ctx context.Context, automationID, triggerID string, triggerType TriggerType, triggerData json.RawMessage, dedup DedupBinding) (FireResult, error) {
 	return s.fireTriggerWithMatchedTriggers(ctx, automationID, triggerID, triggerType, triggerData, nil, dedup, []string{triggerID})
+}
+
+// FireManualTrigger is the user-facing entry point for a manual run. Other
+// FireTrigger callers include trusted schedulers and webhooks, which do not
+// carry a user identity and must retain their existing admission path.
+func (s *Service) FireManualTrigger(
+	ctx context.Context, automationID, triggerID string, triggerData json.RawMessage, dedup DedupBinding,
+) (FireResult, error) {
+	if err := s.authorizeAutomationScope(ctx, automationID, authz.ScopeTaskWrite); err != nil {
+		return FireResult{}, err
+	}
+	return s.FireTrigger(ctx, automationID, triggerID, TriggerTypeManual, triggerData, dedup)
 }
 
 func automationTriggeredEventForAdmission(
@@ -3104,9 +3156,9 @@ func (s *Service) GetWebhookSecret(ctx context.Context, id string) (string, erro
 		return "", err
 	}
 	if a == nil {
-		return "", fmt.Errorf("automation not found: %s", id)
+		return "", ErrAutomationNotFound
 	}
-	if err := s.authorizeWs(ctx, a.WorkspaceID); err != nil {
+	if err := s.authorizeWsScope(ctx, a.WorkspaceID, authz.ScopeTaskWrite); err != nil {
 		return "", err
 	}
 	return a.WebhookSecret, nil

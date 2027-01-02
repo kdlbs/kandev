@@ -2,12 +2,13 @@
 status: current
 system: agents
 created: 2026-09-29
-updated: 2026-12-23
+updated: 2027-01-01
 requirements:
   - REQ-AGENTS-PROFILE-DISCOVERY-001
   - REQ-AGENTS-PROFILE-DISCOVERY-002
   - REQ-AGENTS-PROFILE-DISCOVERY-003
   - REQ-AGENTS-PROFILE-DISCOVERY-004
+  - REQ-AGENTS-PROFILE-DISCOVERY-005
 ---
 
 # Profile capability discovery system design
@@ -33,6 +34,7 @@ These versions describe the reproduction, not a production rule or compatibility
 | REQ-AGENTS-PROFILE-DISCOVERY-002 | Cache identity and refresh; Failure and observability |
 | REQ-AGENTS-PROFILE-DISCOVERY-003 | Editor state; Responsive behavior                     |
 | REQ-AGENTS-PROFILE-DISCOVERY-004 | Cache identity and refresh; Editor state; Responsive behavior |
+| REQ-AGENTS-PROFILE-DISCOVERY-005 | Saved login precedence |
 
 ## API and authority
 
@@ -144,6 +146,50 @@ single-flight and late-result guards, and profile-only publication. Both
 baseline discovery and dependent model-option resolution use that same bounded
 recovery helper. It does not run a general runtime update or select another
 binary.
+
+## Saved login precedence
+
+OpenCode v2 resolves saved credentials before environment keys. After a
+successful `opencode-acp` profile probe, host utility checks the store only when
+the resolved profile environment has a non-empty `OPENCODE_API_KEY` and no
+command prefix is set.
+
+The check runs only when the runtime that the probe launched is proven to be a
+stable OpenCode v2 release that supports credential commands (2.1.2 or later,
+the existing credential-provisioning floor). Identify it from the resolved
+command, not from a second read of the runtime selection, which can change
+during the probe:
+
+- **Managed:** the command matches the managed launcher for the v2 package.
+  Use the exact version in its package spec.
+- **Native:** the command starts the native `opencode` binary. Use the family
+  and version from `DetectOpenCodeNativeRuntime`. The selected family is not
+  proof, because the binary on `PATH` can differ.
+
+OpenCode v1, an older or prerelease v2, a missing version, a detection error, and
+any other command shape mean unknown. Kandev does not run the export command for
+them. One 10-second limit covers both native detection and the export command.
+
+The check replaces the arguments of the resolved ACP command, from `acp` onward,
+with `auth export --standalone`. It therefore uses the same native or managed
+runtime. `--standalone` is required: without it the CLI queries the shared
+background service, which reports that service's login and ignores the profile's
+`XDG_DATA_HOME`. The command uses the profile environment and the existing
+bounded host runner under the same 10-second limit.
+
+Export output contains secrets. Decode only `integrationID` and `active`, then
+discard the output. Never log stdout, stderr, labels, or IDs. An active entry for
+`opencode` or `opencode-go` means the key can be overridden. A Console login uses
+the `opencode` entry and can also serve Go, so the wording is "can use", not
+"uses". Every error means unknown and produces no warning.
+
+`ProfileCapabilityResult` carries `OverriddenEnvKey`, and the probe response
+carries `overridden_env_key` with the value `OPENCODE_API_KEY`, or omits it. The
+existing cache key already includes the profile environment. Refresh bypasses
+the cache and repeats the check.
+
+The editor shows the warning below the model and mode controls while
+`discoveryState` is `ready`. A draft edit makes discovery stale and hides it.
 
 ## Cache identity and refresh
 
@@ -315,6 +361,7 @@ A host-only path such as `CODEX_PATH` can still be invalid on a remote executor.
 - [First-draft profile discovery repair](../../../plans/first-draft-profile-discovery/plan.md)
 - [Profile model options caching and inline loading UX](../../../plans/profile-model-options-cache-and-ux/plan.md)
 - [Inline profile checks](../../../plans/profile-inline-checks/plan.md)
+- [OpenCode account separation](../../../plans/opencode-account-separation/plan.md)
 
 A global `CODEX_PATH` workaround cannot describe two differently configured profiles.
 Overwriting the agent-wide cache would leak one profile's catalog into another profile.

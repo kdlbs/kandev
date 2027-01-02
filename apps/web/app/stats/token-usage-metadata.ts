@@ -4,6 +4,10 @@ import { formatTokenPeriod } from "./token-usage-utils";
 
 const UNKNOWN_KEY = "common:unknown";
 
+// i18n-exempt: These are backend filter sentinels, not user-facing labels.
+export const UNKNOWN_PROVIDER_FILTER = "__unknown_provider__";
+export const UNKNOWN_MODEL_FILTER = "__unknown_model__";
+
 export type UsageTranslate = (key: string, options?: Record<string, unknown>) => string;
 
 export function actorAttributionLabel(
@@ -29,6 +33,14 @@ export function usageProviderLabel(provider: string | undefined, t: UsageTransla
   return provider && provider !== "__unknown_provider__" ? provider : t(UNKNOWN_KEY);
 }
 
+export function usageProviderFilterValue(provider: string | undefined): string {
+  return provider || UNKNOWN_PROVIDER_FILTER;
+}
+
+export function usageModelFilterValue(model: string | undefined): string {
+  return model || UNKNOWN_MODEL_FILTER;
+}
+
 export function usageCalendarLabel(metrics: TokenUsageMetrics, t: UsageTranslate): string {
   if (metrics.calendar_basis === "mixed") return t("stats:calendarMixed");
   return metrics.calendar || t("common:unavailable");
@@ -51,7 +63,10 @@ export function usageRowLabel(
   t: UsageTranslate,
 ): string {
   if (isUsageUnallocated(row, view)) return t("stats:unallocatedUsage");
-  if (view === "tasks" && row.task_available === false) return t("stats:deletedTask");
+  if (view === "tasks") {
+    if (row.task_available === false) return t("stats:deletedTask");
+    return row.task_title || row.label || t(UNKNOWN_KEY);
+  }
   if (view === "sessions" && row.session_available === false) return t("stats:unavailableSession");
   if (view === "daily" || view === "monthly")
     return row.label ? formatTokenPeriod(row.label, view) : t("stats:undatedCoverageOnly");

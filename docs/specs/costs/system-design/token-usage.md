@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: costs
 requirements:
   - REQ-COSTS-TOKEN-USAGE-007
@@ -28,13 +28,13 @@ The earlier package's completion does not establish that these changes exist yet
 
 ## Requirement mapping
 
-| Requirement | Design section |
-| --- | --- |
+| Requirement               | Design section                                                           |
+| ------------------------- | ------------------------------------------------------------------------ |
 | REQ-COSTS-TOKEN-USAGE-001 | Existing ledger boundary, Data and contracts, Source selection, Security |
-| REQ-COSTS-TOKEN-USAGE-002 | Collector and recovery |
-| REQ-COSTS-TOKEN-USAGE-003 | Saved session display |
-| REQ-COSTS-TOKEN-USAGE-004 | Native statistics, Usage tables and effective rates, Time attribution |
-| REQ-COSTS-TOKEN-USAGE-005 | Empty and error states |
+| REQ-COSTS-TOKEN-USAGE-002 | Collector and recovery                                                   |
+| REQ-COSTS-TOKEN-USAGE-003 | Saved session display                                                    |
+| REQ-COSTS-TOKEN-USAGE-004 | Native statistics, Usage tables and effective rates, Time attribution    |
+| REQ-COSTS-TOKEN-USAGE-005 | Empty and error states                                                   |
 
 ## Existing ledger boundary
 
@@ -50,16 +50,16 @@ The original collection package excludes new native collectors. The ACP v2 exten
 
 ## Components and responsibilities
 
-| Boundary | Responsibility |
-| --- | --- |
-| `internal/analytics/service` | New `UsageService`: validation, attribution, source selection, writes and queries |
-| `internal/analytics/repository` | Typed storage interface and transaction boundaries |
-| `internal/analytics/repository/sqlite` | Portable SQLite/PostgreSQL schema and indexed queries |
-| `internal/plugins` | Host capability checks and typed service adapter |
-| `pkg/pluginsdk`, `proto/kandev/plugin/v1/plugin.proto` | Additive public DTOs and RPCs |
-| Session Cost `server/plugin.go`, `server/tokscale.go` | Collection, transcript normalization and usage writes |
-| Session Cost `ui/bundle.js` | Saved cost, refresh state and touch disclosure |
-| `apps/web/app/stats` | Native Token Usage route and shared stats navigation |
+| Boundary                                               | Responsibility                                                                    |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `internal/analytics/service`                           | New `UsageService`: validation, attribution, source selection, writes and queries |
+| `internal/analytics/repository`                        | Typed storage interface and transaction boundaries                                |
+| `internal/analytics/repository/sqlite`                 | Portable SQLite/PostgreSQL schema and indexed queries                             |
+| `internal/plugins`                                     | Host capability checks and typed service adapter                                  |
+| `pkg/pluginsdk`, `proto/kandev/plugin/v1/plugin.proto` | Additive public DTOs and RPCs                                                     |
+| Session Cost `server/plugin.go`, `server/tokscale.go`  | Collection, transcript normalization and usage writes                             |
+| Session Cost `ui/bundle.js`                            | Saved cost, refresh state and touch disclosure                                    |
+| `apps/web/app/stats`                                   | Native Token Usage route and shared stats navigation                              |
 
 The existing analytics repository is read-oriented. Its writer connection currently creates indexes.
 The new usage repository introduces explicit write transactions without routing writes through HTTP handlers or plugin SQL.
@@ -222,49 +222,23 @@ The drawer uses the existing UI primitives and returns focus to its trigger.
 
 ## Native statistics
 
-Add `/stats/token-usage` beside `/stats`.
-`StatsPageClient` supplies a shared navigation shell with Overview and Token Usage before the date controls.
-`stats-api.ts` gains a typed usage client, and the native route uses core analytics DTOs.
-Range and workspace belong to route state. A changed request key cancels or ignores old responses.
+The [exploration design](token-usage-exploration.md) owns the current route, shared shell, views,
+chart buckets, filters, details, phone composition, and visible empty and failure states. This
+design owns the accounting, source selection, coverage, currency, and rate semantics that those
+views display.
 
-Summary cards show cost and token categories. Charts show dated usage and cost.
-Model/provider, daily, monthly and task/session tables use paginated queries.
-Undated lifetime totals remain a separate summary with a coverage explanation.
-Copy Stats includes only the selected scope, source basis and coverage.
+### Trend reconciliation and amount semantics
 
-### Phone composition
-
-The existing `mobile-stats-nav.spec.ts` establishes Stats access through the navigation sheet.
-The curated `kanban-with-preview.tsx` pattern supplies direct phone navigation instead of a squeezed split view.
-The Token Usage page is a primary destination because users inspect multiple metrics and drill into sessions.
-
-The phone header has two rows: view navigation, then a range picker and visible Copy action.
-The body has summary cards, a trend, and one breakdown list with model, daily, monthly, task and session choices.
-A detail row opens a focused route or full-height surface, not a wide desktop table.
-One page body owns vertical scrolling. Fixed chrome and overlays respect dynamic viewport height and safe areas.
-Controls use 44px touch targets. Fine-pointer desktop controls retain the standard 28px size.
-The UI shares filters and data selectors across viewports, without changing stored desktop preferences.
-
-### Trend reconciliation and display
-
-For AC-COSTS-TOKEN-USAGE-004.13 and AC-COSTS-TOKEN-USAGE-004.14 the trend consumes every page of the dated query. Keep the existing period, calendar and currency keys. In both aggregation loops in `token-usage-utils.ts`, replace the complete amount representation on each merge, including clearing inherited `amounts_decimal` when the sum fits the numeric field. Otherwise `usageAmount` prefers stale exact strings over the sum. Preserve BigInt addition, per-metric null propagation, mixed-currency protection and explicit zero. Never sum the lifetime and daily observations together.
+For AC-COSTS-TOKEN-USAGE-004.13 and AC-COSTS-TOKEN-USAGE-004.14 the trend consumes every page of the dated query. Merge rows by period label and currency, and mark the column incomplete when an amount is unknown. [Exploration](token-usage-exploration.md#chart) owns the column model. In both aggregation loops in `token-usage-utils.ts`, replace the complete amount representation on each merge, including clearing inherited `amounts_decimal` when the sum fits the numeric field. Otherwise `usageAmount` prefers stale exact strings over the sum. Preserve BigInt addition, per-metric null propagation, mixed-currency protection and explicit zero. Never sum the lifetime and daily observations together.
 
 Compare the summary and dated projection per scoped subject, model, source and coverage interval before attributing a discrepancy to the chart. The API owns coverage evidence. Trace `undated_coverage` back through selection. If overlap is proven, exclude the duplicate from the uncovered set. With incomplete evidence preserve the warning and explain what the graph excludes. Equal rounded totals alone cannot establish completeness. The UI shall never clear the warning based on a successful import event.
 
-Use the shared rate formatter for summary, rows and details. Localize the positive lower bound below 0.0001 and preserve exact export data. Allow the date controls to wrap in the phone header. Keep both chart switches accessible. No changes to stored amounts, attribution or authorization.
+Use the shared rate formatter and preserve exact export data. No changes to stored amounts,
+attribution or authorization.
 
-## Usage tables and effective rates
+## Effective rate
 
-The screenshot references establish dense numeric comparisons and explicit time tables as the intended outcome.
-The native page retains its summary and trend, then provides Models, Daily, Monthly, Tasks and Sessions views.
-Models is the default table. Daily and Monthly are tables, not only chart bucket settings.
-The chart retains its own Cost/Tokens and Day/Week/Month controls.
-
-### Columns and identity
-
-Models columns are Model, Provider, Input, Output, Cache read, Cache write, Total tokens, Total cost and Cost/1M.
-Daily and Monthly replace Model/Provider with Date or Month and keep the numeric columns.
-Reasoning appears in row details when available. The normalized total counts reasoning only once.
+Reasoning appears in usage details when available. The normalized total counts reasoning only once.
 Provider means the provider recorded for the usage, not an inferred vendor from a model name.
 Collector provenance, such as tokscale, remains separate from provider identity.
 Missing providers use an unknown group. Identical model labels from different providers remain separate rows.
@@ -274,8 +248,6 @@ Include provider in measurement and bucket identity so different providers canno
 The plugin adapter must preserve provider detail from the selected export.
 A report that already merges providers cannot establish that detail. Such rows remain unknown until an unmerged export supplies it.
 The pinned-version fixture must verify provider grouping as well as session/model/date support.
-
-### Effective rate
 
 The server computes the effective rate from the selected canonical records:
 
@@ -296,7 +268,7 @@ The UI shows an unavailable marker with an accessible explanation, not zero or i
 Partially known cost and token sums remain visible as partial totals, but they do not produce a misleading rate.
 Different currencies never share a rate. The first release supports USD without conversion.
 
-### Aggregation and sorting
+## Aggregation and sorting
 
 The retained projector persists source selection before queries aggregate summaries or canonical facts.
 SQL queries filter and group before pagination under the [bounded read design](usage-history.md#sql-reads-and-performance-evidence).
@@ -304,25 +276,13 @@ API requests include grouping, an allowlisted sort field, direction and cursor.
 Responses include numeric rows, full filtered totals, rate availability and period completeness.
 The totals row describes all filtered records, not just the visible page.
 Sorting uses raw numeric values and a stable identity tie-breaker, never formatted K/M/B strings.
-Models defaults to descending total cost. Daily and Monthly default to newest period first.
-Users can sort either period table by total cost, total tokens or effective rate.
 Unknown values sort last in either direction.
 
-Monthly rows aggregate the canonical dated buckets that intersect the selected range under the established timezone contract.
-A month clipped by that range is labelled partial. It does not pull in other days from that month.
-Monthly and daily totals reconcile over the same date range and dated coverage.
-Undated lifetime totals remain in their separate summary and never enter either table.
-Absent daily coverage does not create zero-spend days.
-Copy Stats includes the active breakdown, provider filter, selected range, full filtered totals and effective-rate definition.
-
-### Phone table access
-
-The existing phone breakdown selector gains Models, Daily, Monthly, Tasks and Sessions.
-Model rows show model/provider, total tokens, total cost and Cost/1M immediately.
-Period rows show date/month and those same summary metrics.
-A tap expands token categories and coverage in a focused detail surface.
-A visible Sort control supports the same numeric ordering as desktop.
-No required value depends on a wide horizontally scrolling table or hover.
+Date-grouped rows aggregate canonical dated buckets that intersect the selected range under the
+established timezone contract. A clipped month is partial and does not include other days from
+that month. Day and month totals reconcile over the same date range and dated coverage. Undated
+lifetime totals remain separate and never enter dated views. Missing daily coverage does not
+create zero-spend days. The exploration design owns visible view names, columns and defaults.
 
 ## Empty and error states
 
@@ -365,7 +325,7 @@ REQ-COSTS-TOKEN-USAGE-006 is delivered by the [ACP upgrade](../../../plans/acp-s
 
 This narrow collector extends the [ledger contract](../../task-cost-ledger/spec.md). Keep beta.9 pinned and add a separately versioned draft decoder against upstream 5ae7a2a5. Unknown or invalid shapes return the SDK raw unknown variant. Do not log bodies. A single adapter intake switch can disable draft collection without removing the wire decoder. v2 needs no capability. Keep v1 clientCapabilities.session.tokenUsage absent and preserve legacy prompt usage. Ignore unsolicited v1 draft frames. Never add cumulativeUsage.
 
-Bind accepted live frames to the session generation, originating turn, direct or child scope and explicit update model when supplied. For model-less Codex 2.18.0 deltas buffer until the matching idle state. Read only _meta.quota.model_usage[].model, a provider extension. Require one nonempty recognized model for that exact turn and session. Never add quota token_count. The single entry reflects the current model and cannot split a switch. Leave affected deltas unpriced on a known mid-turn switch, conflicting evidence, absent or malformed metadata, multiple entries, missing idle or unknown rates. Never infer a model from the current profile, selected configuration, a later turn or the parent of a child. Preserve counts and label a priced result as an estimate. A switch between turns uses each turn’s own terminal metadata. Group per origin and model before applying catalog rates. Keep model-less and priced groups separate. Use the existing usage writer with stable scoped keys for each terminal batch, extending admission for multiple model groups where needed. A batch retry must reuse its keys. Identical counts can represent two valid calls. There is no wire call ID, so never deduplicate by count equality. Ignore historical replay and failed staging. After the marker queue live frames until commit. Never infer unseen work from occupancy or a reconnect.
+Bind accepted live frames to the session generation, originating turn, direct or child scope and explicit update model when supplied. For model-less Codex 2.18.0 deltas buffer until the matching idle state. Read only \_meta.quota.model_usage[].model, a provider extension. Require one nonempty recognized model for that exact turn and session. Never add quota token_count. The single entry reflects the current model and cannot split a switch. Leave affected deltas unpriced on a known mid-turn switch, conflicting evidence, absent or malformed metadata, multiple entries, missing idle or unknown rates. Never infer a model from the current profile, selected configuration, a later turn or the parent of a child. Preserve counts and label a priced result as an estimate. A switch between turns uses each turn’s own terminal metadata. Group per origin and model before applying catalog rates. Keep model-less and priced groups separate. Use the existing usage writer with stable scoped keys for each terminal batch, extending admission for multiple model groups where needed. A batch retry must reuse its keys. Identical counts can represent two valid calls. There is no wire call ID, so never deduplicate by count equality. Ignore historical replay and failed staging. After the marker queue live frames until commit. Never infer unseen work from occupancy or a reconnect.
 
 Attribute child work via the existing parent and originating turn binding, including late arrivals. Retain child identity and publish a distinct idempotent late observation only with proven ownership. Idle internal work without an owner remains unattributed and excluded from turn totals. Never assign it to the next active prompt. Bound pending state and clear it on replacement. Preserve valid partial totals as incomplete evidence without inventing fields or prices. Validate nonnegative integers, cache sum at most input, thought at most output and checked input plus output equal to total when both exist.
 
@@ -379,4 +339,4 @@ REQ-COSTS-TOKEN-USAGE-007 is delivered by the [ACP upgrade](../../../plans/acp-s
 
 Retain the provider wire total before conversion. Reproduce the sampled responses with synthetic fixtures through meta_convert, the dialect, the ledger writer and rollups before changing code. Gate by dialect and verified wire shape. Use checked arithmetic and avoid guessing when totals contradict components.
 
-Grok 2.0.25 result _meta supplies model and usage. With 18,814 inclusive input, 2,560 cached reads and 56 output, store 16,254 uncached, 2,560 cached and 56 output for 18,870 total. Apply the cache rate only once. Never infer the read/write split if unspecified. Antigravity 1.6.4 includes reasoning in its 59 output. Preserve reasoning as a nested detail and avoid an additive thought column for this form. With 11,547 input, total is 11,606. Preserve older disjoint shapes. OpenCode 2.6.7 reports disjoint parts and explicit USD zero. Preserve provider provenance without claiming a free subscription or adding list rates to the same work. Keep historical rows unchanged. No v1 draft advertisement.
+Grok 2.0.25 result \_meta supplies model and usage. With 18,814 inclusive input, 2,560 cached reads and 56 output, store 16,254 uncached, 2,560 cached and 56 output for 18,870 total. Apply the cache rate only once. Never infer the read/write split if unspecified. Antigravity 1.6.4 includes reasoning in its 59 output. Preserve reasoning as a nested detail and avoid an additive thought column for this form. With 11,547 input, total is 11,606. Preserve older disjoint shapes. OpenCode 2.6.7 reports disjoint parts and explicit USD zero. Preserve provider provenance without claiming a free subscription or adding list rates to the same work. Keep historical rows unchanged. No v1 draft advertisement.

@@ -15,7 +15,7 @@ describe("retained usage publication", () => {
     const rebuilding = deferred<TokenUsageResponse>();
     mocks.fetchTokenUsage.mockResolvedValueOnce(saved).mockReturnValueOnce(rebuilding.promise);
     const { result, rerender } = renderHook(
-      ({ retry }) => useTokenUsage("workspace-a", "month", retry),
+      ({ retry }) => useTokenUsage("workspace-a", "month", { retryKey: retry }),
       { initialProps: { retry: 0 } },
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
@@ -54,7 +54,7 @@ describe("retained usage publication", () => {
   it("discards saved values on access denial and never carries them to another workspace", async () => {
     mocks.fetchTokenUsage.mockResolvedValueOnce(retainedReport());
     const { result, rerender } = renderHook(
-      ({ workspace, retry }) => useTokenUsage(workspace, "month", retry),
+      ({ workspace, retry }) => useTokenUsage(workspace, "month", { retryKey: retry }),
       { initialProps: { workspace: "a", retry: 0 } },
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
@@ -80,9 +80,10 @@ describe("retained usage publication", () => {
         rows: [],
       }),
     );
-    const { result, rerender } = renderHook(({ retry }) => useTokenUsage("a", "month", retry), {
-      initialProps: { retry: 0 },
-    });
+    const { result, rerender } = renderHook(
+      ({ retry }) => useTokenUsage("a", "month", { retryKey: retry }),
+      { initialProps: { retry: 0 } },
+    );
     await waitFor(() => expect(result.current.status).toBe("ready"));
     mocks.fetchTokenUsage.mockRejectedValueOnce(new Error("offline"));
     rerender({ retry: 1 });
@@ -99,7 +100,7 @@ describe("retained usage response ownership", () => {
       .mockReturnValueOnce(old.promise)
       .mockResolvedValueOnce(retainedReport({ projection_generation: "z" }));
     const { result, rerender } = renderHook(
-      ({ workspace, retry }) => useTokenUsage(workspace, "month", retry),
+      ({ workspace, retry }) => useTokenUsage(workspace, "month", { retryKey: retry }),
       { initialProps: { workspace: "old", retry: 0 } },
     );
     rerender({ workspace: "current", retry: 0 });
@@ -127,7 +128,9 @@ describe("retained usage response ownership", () => {
 describe("complete usage trend pagination", () => {
   it("rejects a terminal response that omits promised filtered rows", async () => {
     mocks.fetchTokenUsage.mockResolvedValueOnce(retainedReport({ total_rows: 3, has_more: false }));
-    const { result } = renderHook(() => useTokenUsage("a", "all", 0, "day", { allPages: true }));
+    const { result } = renderHook(() =>
+      useTokenUsage("a", "all", { group: "day", queryOptions: { allPages: true } }),
+    );
     await waitFor(() => expect(result.current.status).toBe("error"));
   });
   it("does not combine pages from different opaque complete generations", async () => {
@@ -139,7 +142,9 @@ describe("complete usage trend pagination", () => {
           rows: [retainedRow({ key: "next" })],
         }),
       );
-    const { result } = renderHook(() => useTokenUsage("a", "all", 0, "day", { allPages: true }));
+    const { result } = renderHook(() =>
+      useTokenUsage("a", "all", { group: "day", queryOptions: { allPages: true } }),
+    );
     await waitFor(() => expect(result.current.status).toBe("error"));
   });
 
@@ -147,7 +152,9 @@ describe("complete usage trend pagination", () => {
     mocks.fetchTokenUsage
       .mockResolvedValueOnce(retainedReport({ has_more: true, total_rows: 2 }))
       .mockResolvedValueOnce(retainedReport({ has_more: true, rows: [] }));
-    const { result } = renderHook(() => useTokenUsage("a", "all", 0, "day", { allPages: true }));
+    const { result } = renderHook(() =>
+      useTokenUsage("a", "all", { group: "day", queryOptions: { allPages: true } }),
+    );
     await waitFor(() => expect(result.current.status).toBe("error"));
   });
 
@@ -157,7 +164,9 @@ describe("complete usage trend pagination", () => {
     mocks.fetchTokenUsage
       .mockResolvedValueOnce(first)
       .mockResolvedValueOnce(retainedReport({ rows: [next] }));
-    const { result } = renderHook(() => useTokenUsage("a", "all", 0, "day", { allPages: true }));
+    const { result } = renderHook(() =>
+      useTokenUsage("a", "all", { group: "day", queryOptions: { allPages: true } }),
+    );
     await waitFor(() =>
       expect(result.current).toMatchObject({
         status: "ready",
@@ -177,7 +186,9 @@ it("pins subsequent trend pages to the server publication and resolved time boun
   mocks.fetchTokenUsage
     .mockResolvedValueOnce(first)
     .mockResolvedValueOnce(retainedReport({ rows: [retainedRow({ key: "next" })] }));
-  const { result } = renderHook(() => useTokenUsage("a", "month", 0, "day", { allPages: true }));
+  const { result } = renderHook(() =>
+    useTokenUsage("a", "month", { group: "day", queryOptions: { allPages: true } }),
+  );
   await waitFor(() => expect(result.current.status).toBe("ready"));
   expect(mocks.fetchTokenUsage.mock.calls[1][4]).toMatchObject({
     projectionGeneration: first.projection_generation,

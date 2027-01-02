@@ -34,6 +34,7 @@ type Props = TasksListReadFeedbackProps & {
   onArchiveModeChange: (mode: TasksListArchiveMode) => void;
   onRowClick: (task: Task) => void;
   deletingTaskId: string | null;
+  unarchivingTaskIds: ReadonlySet<string>;
   onArchive: (id: string, opts?: { cascade?: boolean }) => Promise<void>;
   onUnarchive: (id: string) => Promise<void>;
   onDelete: (id: string, opts?: DeleteTaskParams) => Promise<void>;
@@ -70,6 +71,7 @@ export function TasksPageContent(props: Props) {
         isLoading={props.isLoading}
         handleRowClick={props.onRowClick}
         deletingTaskId={props.deletingTaskId}
+        unarchivingTaskIds={props.unarchivingTaskIds}
         handleArchive={props.onArchive}
         handleUnarchive={props.onUnarchive}
         handleDelete={props.onDelete}

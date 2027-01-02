@@ -73,6 +73,10 @@ func nativeResumeUnlistedRow(
 		return nil, nil, false, err
 	}
 	if !nativeTerminalCursorMatches(cursor, submission, row.TerminalSequence) {
+		if nativeTerminalCursorOwned(cursor, submission) && cursor.ProjectedSequence < cursor.ReceivedSequence &&
+			(peerMatchesTerminalHistory(execution, status, submission, row) || peerMatchesUnprovenCompletion(execution, status, submission, row)) {
+			return nil, nil, false, errNativeResumeProjectionLag
+		}
 		return nil, nil, false, fmt.Errorf("%w: native resume terminal is not projected", ErrDurableAdoptionBlocked)
 	}
 	switch {
@@ -202,7 +206,13 @@ func nativeResumeSubmissionMetadata(ctx context.Context, repository AgentDeliver
 }
 
 func nativeTerminalCursorMatches(cursor *models.AgentDeliveryCursor, peer journal.Submission, sequence int64) bool {
+	return nativeTerminalCursorOwned(cursor, peer) &&
+		cursor.ReceivedSequence == cursor.ProjectedSequence && cursor.ProjectedSequence >= sequence
+}
+
+func nativeTerminalCursorOwned(cursor *models.AgentDeliveryCursor, peer journal.Submission) bool {
 	return cursor != nil && cursor.StreamID == peer.StreamID && cursor.SessionID == peer.SessionID &&
 		cursor.IncarnationID == peer.IncarnationID && cursor.HarnessGeneration == int64(peer.HarnessGeneration) &&
-		cursor.ReceivedSequence == cursor.ProjectedSequence && cursor.RetiredSequence >= 0 && cursor.RetiredSequence <= cursor.ProjectedSequence && cursor.ProjectedSequence >= sequence
+		cursor.RetiredSequence >= 0 && cursor.RetiredSequence <= cursor.ProjectedSequence &&
+		cursor.ProjectedSequence <= cursor.ReceivedSequence
 }

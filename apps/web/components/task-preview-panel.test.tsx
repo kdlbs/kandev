@@ -8,6 +8,9 @@ import type { Task } from "./kanban-card";
 
 const detachTaskMock = vi.hoisted(() => vi.fn().mockResolvedValue({ id: "task-1" }));
 const getSubtaskCountMock = vi.hoisted(() => vi.fn().mockResolvedValue({ count: 0 }));
+const getTaskArchivePreflightMock = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ repositories: [], blocked_subtasks: 0 }),
+);
 const getTaskDeletePreflightMock = vi.hoisted(() =>
   vi.fn().mockResolvedValue({
     requires_discard_consent: false,
@@ -26,6 +29,7 @@ vi.mock("@/lib/api/domains/kanban-api", async () => {
     ...actual,
     detachTask: detachTaskMock,
     getSubtaskCount: getSubtaskCountMock,
+    getTaskArchivePreflight: getTaskArchivePreflightMock,
     getTaskDeletePreflight: getTaskDeletePreflightMock,
     archiveTask: archiveTaskMock,
     deleteTask: deleteTaskMock,
@@ -38,6 +42,8 @@ afterEach(() => {
   detachTaskMock.mockClear();
   getSubtaskCountMock.mockClear();
   getSubtaskCountMock.mockResolvedValue({ count: 0 });
+  getTaskArchivePreflightMock.mockClear();
+  getTaskArchivePreflightMock.mockResolvedValue({ repositories: [], blocked_subtasks: 0 });
   getTaskDeletePreflightMock.mockClear();
   getTaskDeletePreflightMock.mockResolvedValue({
     requires_discard_consent: false,

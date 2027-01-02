@@ -558,3 +558,43 @@ func TestSQLiteStore_IgnoresInventoryOnlyRows(t *testing.T) {
 		t.Fatalf("active worktree paths = %v, want only %q", paths, physical.Path)
 	}
 }
+
+func TestSQLiteStore_ListBranchHistoryByTaskIDIncludesDeletedWorktrees(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	store.seedSessionWithEnvironment(t, "session-branch-history", "task-branch-history")
+	deletedAt := time.Now().UTC()
+	if err := store.CreateWorktree(ctx, &Worktree{
+		ID:             "wt-branch-history-deleted",
+		SessionID:      "session-branch-history",
+		RepositoryID:   "repo-branch-history",
+		RepositoryPath: "/repos/branch-history",
+		Path:           "/tasks/branch-history/repo",
+		Branch:         "feature/branch-history",
+		BranchSlug:     "",
+		Status:         StatusDeleted,
+		DeletedAt:      &deletedAt,
+		CreatedAt:      deletedAt.Add(-time.Hour),
+		UpdatedAt:      deletedAt,
+	}); err != nil {
+		t.Fatalf("create deleted worktree: %v", err)
+	}
+	inventory, err := store.GetWorktreesByTaskID(ctx, "task-branch-history")
+	if err != nil {
+		t.Fatalf("get worktree inventory: %v", err)
+	}
+	if len(inventory) != 0 {
+		t.Fatalf("active inventory = %+v, want deleted row excluded", inventory)
+	}
+
+	history, err := store.ListBranchHistoryByTaskID(ctx, "task-branch-history")
+	if err != nil {
+		t.Fatalf("list branch history: %v", err)
+	}
+	if len(history) != 1 || history[0].ID != "wt-branch-history-deleted" {
+		t.Fatalf("branch history = %+v, want only deleted worktree record", history)
+	}
+	if history[0].Status != StatusDeleted || history[0].BranchSlug != "" {
+		t.Fatalf("deleted branch record = %+v, want tombstone and empty slug retained", history[0])
+	}
+}

@@ -18,8 +18,8 @@ persistence or cross-system ownership boundary.
 
 ## Requirement mapping
 
-| Requirement | Design sections |
-| --- | --- |
+| Requirement                    | Design sections                                          |
+| ------------------------------ | -------------------------------------------------------- |
 | `REQ-TASKS-DAILY-ACTIVITY-001` | Attribution and compatibility; Delivery and verification |
 
 ## Attribution and compatibility
@@ -46,10 +46,17 @@ cancellation, error normalization, and reader connection. No migration, write,
 or change to other statistics is required. Existing workspace authorization
 and error response behavior remain at the handler boundary.
 
+## Requested horizon
+
+`GET /api/v1/workspaces/:id/stats/daily-activity` accepts an optional `days` from 1 to 365.
+It replaces the range-derived count passed to `GetDailyActivity`; the query does not change.
+Another value returns 400. Without `days`, `range` applies as before. Overview requests 112
+days under the [overview design](../../ui/system-design/stats-overview.md).
+
 ## Delivery and verification
 
 `StatsHandlers` registers the existing daily-activity route and serializes its
-unchanged DTO. `ActivityHeatmap` in `apps/web/app/stats/stats-charts.tsx`
+unchanged DTO. `ActivityHeatmap` in `apps/web/app/stats/overview-activity.tsx`
 computes intensity from turn plus message count and displays the message count
 in its tooltip. Desktop and phone consume this same data; no frontend code,
 layout, interaction, localization, or calendar-label change is needed. This
@@ -71,3 +78,4 @@ PostgreSQL run is not live dialect evidence and must be reported as such.
 ## Implementation plans
 
 - [Overnight activity statistics](../../../plans/overnight-activity-statistics/plan.md)
+- [Statistics pages redesign](../../../plans/stats-redesign/plan.md)

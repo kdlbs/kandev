@@ -7,8 +7,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 )
 
 // denyingAuthorizer asserts the exact workspace ID reaches the authorizer,
@@ -114,4 +116,53 @@ func TestServiceMethods_SucceedWhenAuthorizerAllows(t *testing.T) {
 	require.NoError(t, err)
 
 	require.NoError(t, svc.DeleteConfigForWorkspace(context.Background(), "ws-1"))
+}
+
+func TestWorkflowSyncAuthorizationRequiresWorkspaceConfigureScope(t *testing.T) {
+	svc, applier := setupTestService(t, seededMockClient())
+	configureWorkspace(t, svc, "ws-configure")
+	before, err := svc.store.GetConfigForWorkspace(context.Background(), "ws-configure")
+	require.NoError(t, err)
+	require.NotNil(t, before)
+	svc.SetWorkspaceAuthorizer(func(context.Context, string) error { return nil })
+	svc.SetWorkspaceScopeAuthorizer(func(_ context.Context, workspaceID string, scope authz.Scope) error {
+		assert.Equal(t, "ws-configure", workspaceID)
+		assert.Equal(t, authz.ScopeWorkspaceConfigure, scope)
+		return taskservice.ErrForbidden
+	})
+
+	checks := []struct {
+		name string
+		call func() error
+	}{
+		{"save", func() error {
+			_, err := svc.SetConfigForWorkspace(context.Background(), "ws-configure", &SetConfigRequest{
+				RepoOwner: "attacker", RepoName: "changed",
+			})
+			return err
+		}},
+		{"delete", func() error { return svc.DeleteConfigForWorkspace(context.Background(), "ws-configure") }},
+		{"manual sync", func() error { _, err := svc.SyncWorkspace(context.Background(), "ws-configure"); return err }},
+	}
+	for _, check := range checks {
+		t.Run(check.name, func(t *testing.T) {
+			assert.ErrorIs(t, check.call(), taskservice.ErrForbidden)
+		})
+	}
+
+	after, err := svc.store.GetConfigForWorkspace(context.Background(), "ws-configure")
+	require.NoError(t, err)
+	require.NotNil(t, after)
+	assert.Equal(t, before.RepoOwner, after.RepoOwner)
+	assert.Equal(t, before.RepoName, after.RepoName)
+	assert.Zero(t, applier.callCount(), "denied manual sync must not reach the applier")
+
+	readable, err := svc.GetConfigForWorkspace(context.Background(), "ws-configure")
+	require.NoError(t, err)
+	require.NotNil(t, readable, "read access remains available")
+
+	if _, err := svc.syncWorkspaceWithAutomaticState(context.Background(), "ws-configure", syncAutomatic, true, nil); err != nil {
+		t.Fatalf("background sync without a user identity should remain available: %v", err)
+	}
+	assert.Equal(t, 1, applier.callCount(), "trusted background sync should apply")
 }

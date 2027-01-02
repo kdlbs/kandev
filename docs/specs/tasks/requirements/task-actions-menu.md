@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: tasks
 created: 2026-09-03
 owners:
@@ -191,17 +191,17 @@ in the same order, with the same labels, wherever the menu is opened.
 - **AC-TASKS-TASK-ACTIONS-MENU-002.4:** When the subject task is archived, the
   system shall omit Edit, Move to, Change workflow, Link, Detach from parent,
   and Archive from the actions menu, and shall present exactly, in this order:
-  the admitted plugin primary actions, then a separator, then Delete. The card
-  has no archived branch to inherit from, so the order is stated in full here;
-  it is the card's own order with the omitted entries removed.
+  the admitted plugin primary actions, then a separator, then Unarchive, then
+  Delete. The card has no archived branch to inherit from, so the order is
+  stated in full here.
 - **AC-TASKS-TASK-ACTIONS-MENU-002.4c:** When no plugin primary action is
-  admitted for an archived subject, the system shall present Delete alone, with
-  no leading separator, so the menu never opens on a separator.
+  admitted for an archived subject, the system shall present Unarchive and
+  Delete, with no leading separator, so the menu never opens on a separator.
 - **AC-TASKS-TASK-ACTIONS-MENU-002.4a:** AC-TASKS-TASK-ACTIONS-MENU-002.4 takes
   precedence over AC-TASKS-TASK-ACTIONS-MENU-002.5 whenever both apply. An
   archived subject is normally board-row-unresolvable too, since the board
   excludes archived tasks; in that overlap the archived rule governs, so the
-  system shall present Delete and not Archive.
+  system shall present Unarchive and Delete, and not Archive.
 - **AC-TASKS-TASK-ACTIONS-MENU-002.4b:** "The admitted plugin primary actions"
   means the ordinary `visible(context)` result for the `primary` group, in
   plugin registration order, evaluated against the unchanged plugin task-menu
@@ -243,7 +243,7 @@ in the same order, with the same labels, wherever the menu is opened.
   it subscribes to the plugin registry and rebuilds its entries each render.
 - **AC-TASKS-TASK-ACTIONS-MENU-002.9:** The system shall present no entry on
   these two surfaces that the card actions menu does not present for a single,
-  unselected task, and shall present no bulk-selection variant of the menu.
+  unselected task, except Unarchive for an archived subject, and shall present no bulk-selection variant of the menu.
 - **AC-TASKS-TASK-ACTIONS-MENU-002.10:** The single-task **Different workflow...**
   entry shall open the shared form defined by
   [Change workflow](change-workflow.md), including from the card, sidebar,
@@ -281,9 +281,8 @@ actions. It lives in
   the card's set; the divergence stays.
 - **Bulk or multi-task actions from these surfaces.** Both surfaces address a
   single task; the board's multi-select toolbar remains the bulk path.
-- **Unarchive.** The detail top bar already renders a dedicated Unarchive
-  control for an archived task, and this requirement does not duplicate it into
-  the menu.
+- **Unarchive behavior.** [Task unarchive](task-unarchive.md) owns its result and
+  feedback. The dedicated control in the detail top bar stays.
 - **A right-click context menu on either surface.** This requirement adds the
   visible trigger only; the card keeps its context menu.
 - **Correcting the card's hidden-step asymmetry in move targets.** The card

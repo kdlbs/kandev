@@ -18,6 +18,28 @@ type erasedUsageRepo struct {
 	failure error
 }
 
+type capturedUsageRepo struct {
+	recordingRepo
+	filter models.SessionUsageFilter
+}
+
+func (r *capturedUsageRepo) ListSessionUsage(_ context.Context, filter models.SessionUsageFilter) (*models.TokenUsageReport, error) {
+	r.filter = filter
+	return &models.TokenUsageReport{Rows: []models.TokenUsageRow{}}, nil
+}
+
+func (r *capturedUsageRepo) UpsertSessionUsage(context.Context, []models.SessionUsageMeasurement) ([]models.SessionUsageUpsertResult, error) {
+	return nil, nil
+}
+
+func (r *capturedUsageRepo) ListSessionUsageMeasurements(context.Context, models.SessionUsageFilter) ([]models.SessionUsageMeasurement, error) {
+	return nil, nil
+}
+
+func (r *capturedUsageRepo) ListCanonicalSessionUsageMeasurements(context.Context, models.SessionUsageFilter) ([]models.SessionUsageMeasurement, error) {
+	return nil, nil
+}
+
 func (r *erasedUsageRepo) ListSessionUsage(context.Context, models.SessionUsageFilter) (*models.TokenUsageReport, error) {
 	if r.failure != nil {
 		return nil, r.failure
@@ -31,6 +53,25 @@ func TestUsageHistoryAmountOverflowHasExplicitHTTPOutcome(t *testing.T) {
 	require.Equal(t, http.StatusUnprocessableEntity, response.Code)
 	require.JSONEq(t, `{"error_code":"usage_amount_overflow","error":"usage totals exceed the supported integer range"}`, response.Body.String())
 }
+
+func TestUsageHistoryRejectsUnknownGroupingAndSplit(t *testing.T) {
+	router := newStatsRouterWithRepo(t, &erasedUsageRepo{})
+	for _, query := range []string{"group=unknown", "split=provider"} {
+		response := doGet(t, router, "/api/v1/workspaces/"+wsA+"/stats/token-usage?"+query)
+		require.Equal(t, http.StatusBadRequest, response.Code, query)
+	}
+}
+
+func TestUsageHistoryPassesAgentAndSplitToRepository(t *testing.T) {
+	repo := &capturedUsageRepo{}
+	router := newStatsRouterWithRepo(t, repo)
+	response := doGet(t, router, "/api/v1/workspaces/"+wsA+"/stats/token-usage?group=agent&agent=codex-acp&split=none")
+	require.Equal(t, http.StatusOK, response.Code)
+	require.Equal(t, "agent", repo.filter.GroupBy)
+	require.Equal(t, "codex-acp", repo.filter.Agent)
+	require.Equal(t, "none", repo.filter.Split)
+}
+
 func (r *erasedUsageRepo) UpsertSessionUsage(context.Context, []models.SessionUsageMeasurement) ([]models.SessionUsageUpsertResult, error) {
 	return nil, nil
 }

@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
-  ModelUsageDTO,
   CompletedTaskActivityDTO,
   DailyActivityDTO,
   GitStatsDTO,
@@ -11,19 +10,21 @@ import type {
   RepositoryStatsDTO,
   StatsResponse,
   TaskStatsDTO,
+  TokenUsageResponse,
 } from "@/lib/types/http";
 import {
-  fetchModelUsage,
   fetchCompletedActivity,
   fetchDailyActivity,
   fetchGitStats,
   fetchGlobalStats,
   fetchRepositoryStats,
   fetchTaskStats,
+  fetchTokenUsage,
   type TaskStatsResponse,
 } from "@/lib/api/domains/stats-api";
 import type { ApiRequestOptions } from "@/lib/api/client";
 import { useForegroundRefresh } from "@/hooks/use-foreground-refresh";
+import { useOptionalAppStore } from "@/components/state-provider";
 import type { RangeKey } from "./stats-utils";
 
 export type SectionStatus<T> =
@@ -43,9 +44,9 @@ export type StatsSections = {
   tasks: SectionStatus<TaskStatsResponse>;
   daily: SectionStatus<DailyActivityDTO[]>;
   completed: SectionStatus<CompletedTaskActivityDTO[]>;
-  models: SectionStatus<ModelUsageDTO[]>;
   repos: SectionStatus<RepositoryStatsDTO[]>;
   git: SectionStatus<GitStatsDTO>;
+  usage: SectionStatus<TokenUsageResponse | null>;
 };
 
 const LOADING: SectionStatus<never> = { kind: "loading" };
@@ -55,9 +56,9 @@ const INITIAL_SECTIONS: StatsSections = {
   tasks: LOADING,
   daily: LOADING,
   completed: LOADING,
-  models: LOADING,
   repos: LOADING,
   git: LOADING,
+  usage: LOADING,
 };
 
 export const STATS_SECTION_KEYS = [
@@ -65,9 +66,9 @@ export const STATS_SECTION_KEYS = [
   "tasks",
   "daily",
   "completed",
-  "models",
   "repos",
   "git",
+  "usage",
 ] as const satisfies readonly (keyof StatsSections)[];
 
 export type StatsSectionKey = (typeof STATS_SECTION_KEYS)[number];
@@ -77,9 +78,9 @@ type SectionData = {
   tasks: TaskStatsResponse;
   daily: DailyActivityDTO[];
   completed: CompletedTaskActivityDTO[];
-  models: ModelUsageDTO[];
   repos: RepositoryStatsDTO[];
   git: GitStatsDTO;
+  usage: TokenUsageResponse | null;
 };
 
 type StatsSectionsResult = StatsSections & {
@@ -174,15 +175,15 @@ function fetchStatsSection(
     case "tasks":
       return fetchTaskStats(workspaceId, options, range);
     case "daily":
-      return fetchDailyActivity(workspaceId, options, range);
+      return fetchDailyActivity(workspaceId, options, undefined, 112);
     case "completed":
       return fetchCompletedActivity(workspaceId, options, range);
-    case "models":
-      return fetchModelUsage(workspaceId, options, range);
     case "repos":
       return fetchRepositoryStats(workspaceId, options, range);
     case "git":
       return fetchGitStats(workspaceId, options, range);
+    case "usage":
+      return fetchTokenUsage(workspaceId, options, range, "model", { limit: 1, split: "none" });
   }
 }
 
@@ -204,18 +205,32 @@ function isCurrentStatsScope(
   );
 }
 
+function dailySectionAfterScopeChange(
+  previous: SectionStatus<DailyActivityDTO[]>,
+  keepDaily: boolean,
+): SectionStatus<DailyActivityDTO[]> {
+  if (!keepDaily) return LOADING;
+  if (previous.kind === "error") return LOADING;
+  if (previous.kind === "ready") return previous;
+  return LOADING;
+}
+
 // eslint-disable-next-line max-lines-per-function -- one scope owns request, retry, and cancellation state
 export function useStatsSections(
   workspaceId: string | undefined,
   range: RangeKey,
 ): StatsSectionsResult {
   const { t } = useTranslation();
+  const usageHistoryEnabled = useOptionalAppStore((state) => state.features.usageHistory, false);
   // Render-time reset: when (workspaceId, range) flips we wipe section state
   // before the effect runs so panels show skeletons while new fetches are in
   // flight, instead of stale data from the previous range. Matches the React
   // docs "reset state when a prop changes" pattern (no setState-in-effect).
-  const fetchKey = workspaceId ? `${workspaceId}::${range}` : null;
-  const [trackedKey, setTrackedKey] = useState<string | null>(null);
+  const fetchKey = workspaceId ? `${workspaceId}::${range}::${usageHistoryEnabled}` : null;
+  const [trackedScope, setTrackedScope] = useState<{
+    key: string | null;
+    workspaceId?: string;
+  } | null>(null);
   const [sections, setSections] = useState<StatsSections>(INITIAL_SECTIONS);
   const sectionsRef = useRef(sections);
   sectionsRef.current = sections;
@@ -223,9 +238,14 @@ export function useStatsSections(
   fetchKeyRef.current = fetchKey;
   const scopeRef = useRef<StatsScope | null>(null);
   const startRequestRef = useRef<(key: StatsSectionKey, resetAttempts: boolean) => void>(() => {});
-  if (fetchKey !== trackedKey) {
-    setTrackedKey(fetchKey);
-    setSections(INITIAL_SECTIONS);
+  if (fetchKey !== trackedScope?.key) {
+    const keepDaily = Boolean(workspaceId && trackedScope?.workspaceId === workspaceId);
+    setTrackedScope({ key: fetchKey, workspaceId });
+    setSections((previous) => ({
+      ...INITIAL_SECTIONS,
+      daily: dailySectionAfterScopeChange(previous.daily, keepDaily),
+      usage: usageHistoryEnabled ? LOADING : { kind: "ready", data: null },
+    }));
   }
 
   useEffect(() => {
@@ -315,7 +335,11 @@ export function useStatsSections(
     };
 
     startRequestRef.current = startRequest;
-    STATS_SECTION_KEYS.forEach((key) => startRequest(key));
+    STATS_SECTION_KEYS.forEach((key) => {
+      if (key === "usage" && !usageHistoryEnabled) return;
+      if (key === "daily" && sectionsRef.current.daily.kind !== "loading") return;
+      startRequest(key);
+    });
 
     return () => {
       scope.controller.abort();
@@ -325,7 +349,7 @@ export function useStatsSections(
         startRequestRef.current = () => {};
       }
     };
-  }, [fetchKey, range, t, workspaceId]);
+  }, [fetchKey, range, t, usageHistoryEnabled, workspaceId]);
 
   const retrySection = useCallback(
     (key: StatsSectionKey) => {
@@ -376,6 +400,7 @@ export function readyGlobal(sections: StatsSections): GlobalStatsDTO | null {
 // is fine — surface a specific section's error inside its own panel instead.
 export function firstError(sections: StatsSections): string | null {
   for (const key of STATS_SECTION_KEYS) {
+    if (key === "usage") continue;
     const s = sections[key];
     if (s.kind === "error") return s.message;
   }
@@ -385,13 +410,12 @@ export function firstError(sections: StatsSections): string | null {
 // composeStatsResponse builds a full StatsResponse when every section is ready.
 // Returns null otherwise — used to gate the Copy Stats button.
 export function composeStatsResponse(sections: StatsSections): StatsResponse | null {
-  const { global, tasks, daily, completed, models, repos, git } = sections;
+  const { global, tasks, daily, completed, repos, git } = sections;
   if (
     global.kind !== "ready" ||
     tasks.kind !== "ready" ||
     daily.kind !== "ready" ||
     completed.kind !== "ready" ||
-    models.kind !== "ready" ||
     repos.kind !== "ready" ||
     git.kind !== "ready"
   ) {
@@ -402,7 +426,7 @@ export function composeStatsResponse(sections: StatsSections): StatsResponse | n
     task_stats: tasks.data.task_stats,
     daily_activity: daily.data,
     completed_activity: completed.data,
-    model_usage: models.data,
+    model_usage: [],
     repository_stats: repos.data,
     git_stats: git.data,
   };

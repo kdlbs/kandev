@@ -107,8 +107,6 @@
   "sidebar:kanban": "Brand or product name, spelled the same in every language.",
   "sidebar:quickChatTerminalTab_one": "Technical term kept in English across localized developer tooling.",
   "sidebar:quickChatTerminalTab_other": "Technical term kept in English across localized developer tooling.",
-  "stats:repoMessagesCount_one": "Technical term kept in English across localized developer tooling.",
-  "stats:repoMessagesCount_other": "Technical term kept in English across localized developer tooling.",
   "system:aboutCommit": "Git command name; the user types it and reads it in git's own output.",
   "system:databaseDriver": "Technical term kept in English across localized developer tooling.",
   "system:databaseVacuum": "Name of a command-line tool or binary, typed verbatim by the user.",

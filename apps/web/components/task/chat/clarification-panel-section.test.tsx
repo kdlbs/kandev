@@ -137,6 +137,25 @@ function renderSection(
   return { ...utils, scopeRef, onResolved };
 }
 
+function renderLateSection(messages: Message[]) {
+  const scopeRef = createRef<HTMLDivElement>();
+  return render(
+    <div ref={scopeRef} tabIndex={-1}>
+      <ClarificationPanelSection
+        pending
+        messages={messages}
+        onResolved={vi.fn()}
+        shortcutScopeRef={scopeRef}
+        initialMaxHeightVh={50}
+        mode="late"
+        retainLateDraft
+        retainedInPanel
+        waitingQuestion
+      />
+    </div>,
+  );
+}
+
 function renderThreadSection(messages: Message[], allocation: HTMLElement) {
   const scopeRef = createRef<HTMLDivElement>();
   const allocationRef = { current: allocation } as React.RefObject<HTMLElement | null>;
@@ -194,6 +213,55 @@ async function submitSinglePanelAnswer() {
   await vi.waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(button);
 }
+
+describe("ClarificationPanelSection — retained question", () => {
+  it("shows moved-on and waiting notices before the question with late actions", () => {
+    renderLateSection([
+      clarMessage({
+        pendingId: "retained",
+        id: "retained-q",
+        questionId: "q1",
+        index: 0,
+        total: 1,
+      }),
+    ]);
+
+    const moved = screen.getByTestId("clarification-deferred-notice");
+    const waiting = screen.getByTestId("clarification-waiting-notice");
+    const question = screen.getByText("Question 1?");
+    expect(moved.compareDocumentPosition(waiting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      waiting.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.getByTestId("clarification-late-close")).toBeTruthy();
+    expect(screen.getByTestId("clarification-late-submit")).toBeTruthy();
+    expect(screen.queryByTestId("clarification-collapse-toggle")).toBeNull();
+  });
+
+  it("keeps the waiting notice visible while answering a later question", () => {
+    renderLateSection([
+      clarMessage({
+        pendingId: "retained",
+        id: "retained-q1",
+        questionId: "q1",
+        index: 0,
+        total: 2,
+      }),
+      clarMessage({
+        pendingId: "retained",
+        id: "retained-q2",
+        questionId: "q2",
+        index: 1,
+        total: 2,
+      }),
+    ]);
+
+    fireEvent.click(screen.getByTestId("clarification-next"));
+
+    expect(screen.getByTestId("clarification-waiting-notice")).toBeTruthy();
+    expect(screen.getByText("Question 2?")).toBeTruthy();
+  });
+});
 
 describe("ClarificationPanelSection — image lifecycle", () => {
   it("cancels hidden question and choice reads while preserving the answer draft", async () => {

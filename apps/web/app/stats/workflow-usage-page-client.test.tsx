@@ -32,8 +32,17 @@ vi.mock("@/components/state-provider", () => ({
 vi.mock("@/components/page-shell", async () => {
   const { TooltipProvider } = await import("@kandev/ui/tooltip");
   return {
-    PageShell: ({ actions, children }: { actions: ReactNode; children: ReactNode }) => (
+    PageShell: ({
+      leftActions,
+      actions,
+      children,
+    }: {
+      leftActions?: ReactNode;
+      actions: ReactNode;
+      children: ReactNode;
+    }) => (
       <TooltipProvider>
+        {leftActions}
         {actions}
         {children}
       </TooltipProvider>
@@ -216,8 +225,8 @@ describe("Stats > Workflows stale and partial reports", () => {
     view.rerender(<WorkflowUsagePageClient workspaceId="ws" />);
 
     await screen.findByTestId("workflow-stats-stale");
-    fireEvent.click(screen.getByRole("button", { name: "Copy Stats" }));
-    expect(mocks.copy.mock.lastCall?.[0]).toContain("Workflows (Last Month)");
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(mocks.copy.mock.lastCall?.[0]).toContain("Workflows (30 days)");
     fireEvent.click(screen.getByRole("button", { name: /Review/ }));
     await waitFor(() =>
       expect(mocks.tasks).toHaveBeenLastCalledWith(
@@ -230,7 +239,7 @@ describe("Stats > Workflows stale and partial reports", () => {
 
     view.rerender(<WorkflowUsagePageClient workspaceId={undefined} />);
     expect(screen.queryByTestId(STATS_TABLE)).toBeNull();
-    expect(screen.getByRole("button", { name: "Copy Stats" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Copy" }).hasAttribute("disabled")).toBe(true);
   });
 
   it.each([

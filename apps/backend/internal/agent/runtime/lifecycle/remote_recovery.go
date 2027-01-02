@@ -677,6 +677,7 @@ func (m *Manager) prepareRemoteExecution(
 	execution.setRuntimeEnvironment(ri.Env)
 	execution.OfficeAgentProfileID = getMetadataString(metadata, MetadataKeyOfficeAgentProfileID)
 	applyRemoteLegacySessionEvidence(execution, ri)
+	m.populateLaunchTurnChangeCheckouts(ctx, execution)
 	if err := m.reDeriveRecoveredAgentIdentity(ctx, execution); err != nil {
 		return nil, err
 	}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/proctree"
+	"github.com/kandev/kandev/internal/common/launchwrapper"
 )
 
 const (
@@ -81,7 +82,7 @@ func (r ExecRunner) Run(ctx context.Context, argv []string, env map[string]strin
 	}
 	cmd := exec.CommandContext(ctx, resolved, args...)
 	cmd.Dir = workDir
-	cmd.Env = mergeProcessEnvironment(childEnv, env)
+	cmd.Env = launchwrapper.StripControlCredentials(mergeProcessEnvironment(childEnv, env))
 	cmd.WaitDelay = runnerWaitDelay
 	stdoutLimit := r.StdoutLimit
 	if stdoutLimit <= 0 || stdoutLimit > inventoryStdoutLimit {

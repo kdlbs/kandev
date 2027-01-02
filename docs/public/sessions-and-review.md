@@ -826,7 +826,7 @@ even if it has no recorded usage row.
 If an ended turn or a counter gap left usage unrecorded, the session total says
 some usage may be missing. The note remains after reload on desktop and phone.
 
-For workspace token and cost totals, open **Stats > Token Usage**.
+For workspace token and cost totals, open **Stats > Token usage**.
 Its [retained accounting](usage-history.md) combines accepted native usage and external collector observations.
 Task archive, task or session deletion, and transcript or payload cleanup preserve that accounting.
 

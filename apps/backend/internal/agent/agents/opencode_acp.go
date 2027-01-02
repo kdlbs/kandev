@@ -41,19 +41,15 @@ const OpenCodeACPAgentID = "opencode-acp"
 // offline` resolution (see ManagedNPMRuntimeSpec.NativeBinary).
 const opencodeNativeBinary = "opencode"
 
-type OpenCodeNativeRuntime struct {
-	Family  managedruntime.OpenCodeFamily
-	Version string
-}
-
 var (
-	_ Agent                     = (*OpenCodeACP)(nil)
-	_ PassthroughAgent          = (*OpenCodeACP)(nil)
-	_ InferenceAgent            = (*OpenCodeACP)(nil)
-	_ HostUtilityInferenceAgent = (*OpenCodeACP)(nil)
-	_ ManagedNPMRuntimeAgent    = (*OpenCodeACP)(nil)
-	_ NativeBinaryAgent         = (*OpenCodeACP)(nil)
-	_ StateSpecAgent            = (*OpenCodeACP)(nil)
+	_ Agent                       = (*OpenCodeACP)(nil)
+	_ PassthroughAgent            = (*OpenCodeACP)(nil)
+	_ InferenceAgent              = (*OpenCodeACP)(nil)
+	_ ProviderQualifiedModelAgent = (*OpenCodeACP)(nil)
+	_ HostUtilityInferenceAgent   = (*OpenCodeACP)(nil)
+	_ ManagedNPMRuntimeAgent      = (*OpenCodeACP)(nil)
+	_ NativeBinaryAgent           = (*OpenCodeACP)(nil)
+	_ StateSpecAgent              = (*OpenCodeACP)(nil)
 )
 
 // OpenCodeACP is the ACP protocol variant of OpenCode.
@@ -134,6 +130,9 @@ func NewOpenCodeACP() *OpenCodeACP {
 func (a *OpenCodeACP) ID() string          { return OpenCodeACPAgentID }
 func (a *OpenCodeACP) Name() string        { return "OpenCode AI Agent (ACP)" }
 func (a *OpenCodeACP) DisplayName() string { return "OpenCode" }
+func (a *OpenCodeACP) ModelProvider(model string) string {
+	return modelProviderFromSelector(model)
+}
 func (a *OpenCodeACP) Description() string {
 	return "OpenCode coding agent using ACP protocol over stdin/stdout."
 }

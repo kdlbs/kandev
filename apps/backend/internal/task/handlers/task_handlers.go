@@ -380,6 +380,7 @@ func (h *TaskHandlers) registerHTTP(router *gin.Engine) {
 	api.DELETE("/tasks/:id", h.httpDeleteTask)
 	api.POST("/tasks/:id/archive", h.httpArchiveTask)
 	api.POST("/tasks/:id/unarchive", h.httpUnarchiveTask)
+	api.GET("/tasks/:id/archive-preflight", h.httpTaskArchivePreflight)
 	api.GET("/tasks/:id/subtask-count", h.httpTaskSubtaskCount)
 	api.GET("/tasks/:id/step-transitions", h.httpListTaskStepTransitions)
 

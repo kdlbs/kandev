@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"An answer you send right after a Kandev restart now reaches the agent once its session resumes, and a started answer stays open when the agent moves on. Viewers can no longer change automations, and only workspace owners and maintainers can change or run workflow sync."}

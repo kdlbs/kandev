@@ -1,13 +1,13 @@
 /** Categorical slots in fixed order, validated for color vision on both themes. */
 export const USAGE_COLORS = [
-  "bg-[#257de0] dark:bg-[#338ced]",
-  "bg-[#f47230] dark:bg-[#e76624]",
-  "bg-[#00b894] dark:bg-[#00a888]",
-  "bg-[#f2a600] dark:bg-[#d28e05]",
-  "bg-[#ee7fac] dark:bg-[#e24d8b]",
-  "bg-[#008a17] dark:bg-[#0aac23]",
-  "bg-[#6a4ce2] dark:bg-[#9887ef]",
-  "bg-[#ec4647] dark:bg-[#eb6263]",
+  "bg-[var(--usage-entry-1)]",
+  "bg-[var(--usage-entry-2)]",
+  "bg-[var(--usage-entry-3)]",
+  "bg-[var(--usage-entry-4)]",
+  "bg-[var(--usage-entry-5)]",
+  "bg-[var(--usage-entry-6)]",
+  "bg-[var(--usage-entry-7)]",
+  "bg-[var(--usage-entry-8)]",
 ];
 
 export const NEUTRAL_USAGE_COLOR = "bg-muted-foreground/50";

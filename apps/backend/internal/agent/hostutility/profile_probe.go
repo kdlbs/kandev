@@ -250,6 +250,9 @@ func (m *Manager) probeProfileCapabilitiesFlight(
 	if inst.agentType == agents.CopilotACPAgentID && resp.Success && !cfg.OperatorDefined {
 		result.CopilotFusionTiers = m.profileFusionTiers(ctx, req.Context, inst.workDir, command.Args(), caps.Models)
 	}
+	if inst.agentType == agents.OpenCodeACPAgentID && resp.Success {
+		result.OverriddenEnvKey = m.openCodeSavedLoginOverride(ctx, command.Args(), req.Context, localEnv, inst.workDir)
+	}
 	if !m.setProfileCapabilityIfCurrent(inst.agentType, req.Context.Scope, baseRevision, runtimeGeneration, contextGeneration, key, result) {
 		return ProfileCapabilityResult{}, errProfileContextChanged
 	}

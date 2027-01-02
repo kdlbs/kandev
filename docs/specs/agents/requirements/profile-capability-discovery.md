@@ -2,7 +2,7 @@
 status: active
 system: agents
 created: 2026-09-29
-updated: 2026-12-23
+updated: 2027-01-01
 owners:
   - kandev
 ---
@@ -98,7 +98,21 @@ This capability extends the launch context of discovery.
 - **AC-AGENTS-PROFILE-DISCOVERY-004.4:** While model-dependent options are resolving on settings surfaces, the model selector trigger shall display an inline loading state directly on the control (an accented border, busy accessibility state, and a localized loading indicator with spinner) instead of rendering a separate loading paragraph below the selector that shifts surrounding layout. Actionable error and retry controls shall remain below the selector.
 - **AC-AGENTS-PROFILE-DISCOVERY-004.5:** Desktop and phone settings surfaces shall keep the current model label visible during loading, retain the 28px fine-pointer desktop and at least 44px phone/coarse-pointer control height contract without horizontal document overflow, and preserve non-color, reduced-motion, and screen-reader status legibility.
 
+### REQ-AGENTS-PROFILE-DISCOVERY-005: Saved login precedence warning
+
+**Intent:** OpenCode prefers a saved login over `OPENCODE_API_KEY`. A user who adds a key for a second account must learn that the first account can still be used.
+
+#### Acceptance criteria
+
+- **AC-AGENTS-PROFILE-DISCOVERY-005.1:** When discovery succeeds for an OpenCode profile whose launch settings provide a non-empty `OPENCODE_API_KEY`, and the credential store selected by the same settings has an active OpenCode or OpenCode Go login, the profile editor shall warn that OpenCode can use the saved login instead of the key. The warning shall name the variable and state how to separate the accounts.
+- **AC-AGENTS-PROFILE-DISCOVERY-005.2:** The editor shall not show the warning when the profile does not provide the key, when the selected store has no such active login, or when the store cannot be checked. A failed, timed-out, or unsupported check shall not change discovery status, models, or saving.
+- **AC-AGENTS-PROFILE-DISCOVERY-005.3:** The check shall not change or refresh a login. Responses, caches, logs, and metrics shall not contain credential values, account labels, or account identifiers.
+- **AC-AGENTS-PROFILE-DISCOVERY-005.4:** A launch-setting edit shall remove the warning until discovery runs for the new settings. Refresh shall check the store again.
+- **AC-AGENTS-PROFILE-DISCOVERY-005.5:** Desktop and phone editors shall show the same localized warning without relying on color, without blocking Save, and without horizontal page overflow.
+
 ## Out of scope
+
+- Detecting saved-login precedence for other agents, remote executors, OpenCode v1, or profiles with a command prefix.
 
 - Updating the Codex CLI bundled inside an ACP bridge or changing runtime updater labels.
 - Selecting a runtime binary automatically or performing arbitrary package installation during profile refresh. [Managed runtime recovery](managed-npm-runtime-recovery.md) owns verified missing Codex dependencies (005). [Incomplete cache recovery](managed-npm-cache-recovery.md) owns missing execution metadata (006). These exceptions do not authorize general updater behavior.
@@ -116,3 +130,4 @@ Host discovery remains an editing aid. Executor startup retains its existing mod
 - [First-draft profile discovery repair](../../../plans/first-draft-profile-discovery/plan.md)
 - [Profile model options caching and inline loading UX](../../../plans/profile-model-options-cache-and-ux/plan.md)
 - [Inline profile checks](../../../plans/profile-inline-checks/plan.md)
+- [OpenCode account separation](../../../plans/opencode-account-separation/plan.md)

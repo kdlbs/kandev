@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -1472,6 +1473,15 @@ func TestApplyRepositoryConfig_DockerRejectsRemoteRepositoryPathFallback(t *test
 
 	if _, err := e.applyRepositoryConfig(req, task, info, execCfg, nil); !errors.Is(err, ErrNoCloneURL) {
 		t.Fatalf("applyRepositoryConfig error = %v, want ErrNoCloneURL", err)
+	}
+}
+
+func TestErrNoCloneURLNamesCauseAndRemedies(t *testing.T) {
+	message := ErrNoCloneURL.Error()
+	for _, expected := range []string{"no cloneable remote", "origin remote", "local executor"} {
+		if !strings.Contains(message, expected) {
+			t.Errorf("ErrNoCloneURL = %q, want it to contain %q", message, expected)
+		}
 	}
 }
 

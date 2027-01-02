@@ -78,18 +78,31 @@ func (m *Manager) nativeResumeOwnedProof(ctx context.Context, owner nativeResume
 }
 
 func (m *Manager) waitForNativeResumeProjection(ctx context.Context, owner nativeResumeProofOwner) (*models.NativeResumeDeliveryEvidence, error) {
+	var proof *models.NativeResumeDeliveryEvidence
+	err := retryNativeResumeProjection(ctx, func(ctx context.Context) error {
+		var err error
+		proof, err = m.nativeResumeOwnedProof(ctx, owner)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return proof, nil
+}
+
+func retryNativeResumeProjection(ctx context.Context, attempt func(context.Context) error) error {
 	waiting := false
 	for {
 		if ctx.Err() != nil {
-			return nil, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalProjectionPending, errors.Join(errNativeResumeProjectionLag, ctx.Err()))
+			return withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalProjectionPending, errors.Join(errNativeResumeProjectionLag, ctx.Err()))
 		}
-		proof, err := m.nativeResumeOwnedProof(ctx, owner)
+		err := attempt(ctx)
 		if ctx.Err() != nil {
-			return nil, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalProjectionPending, errors.Join(errNativeResumeProjectionLag, ctx.Err()))
+			return withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalProjectionPending, errors.Join(errNativeResumeProjectionLag, ctx.Err()))
 		}
 		lag := errors.Is(err, errNativeResumeProjectionLag)
 		if !lag && !errors.Is(err, errNativeResumeStreamProgress) {
-			return proof, err
+			return err
 		}
 		if !waiting {
 			var cancel context.CancelFunc
@@ -101,7 +114,7 @@ func (m *Manager) waitForNativeResumeProjection(ctx context.Context, owner nativ
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return nil, withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalProjectionPending, errors.Join(errNativeResumeProjectionLag, ctx.Err()))
+			return withDeliveryRecoveryRefusal(DeliveryRecoveryRefusalProjectionPending, errors.Join(errNativeResumeProjectionLag, ctx.Err()))
 		case <-timer.C:
 		}
 	}

@@ -3,12 +3,17 @@ package automation
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"strings"
 	"testing"
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	taskservice "github.com/kandev/kandev/internal/task/service"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
@@ -184,6 +189,67 @@ func TestWsRevealWebhookSecret_RejectsCrossWorkspace(t *testing.T) {
 	}
 	if ep.Code != ws.ErrorCodeNotFound {
 		t.Errorf("expected NOT_FOUND to avoid disclosing existence, got %q", ep.Code)
+	}
+}
+
+func TestWsRevealWebhookSecretMapsWorkspaceNotFound(t *testing.T) {
+	svc := newTestService(t)
+	log, _ := logger.NewFromZap(zap.NewNop())
+	a, err := svc.CreateAutomation(context.Background(), &CreateAutomationRequest{
+		WorkspaceID: "ws-hidden", Name: "hidden automation", WorkflowID: "wf-1", WorkflowStepID: "step-1",
+		AgentProfileID: "agent-1", ExecutorProfileID: "exec-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetWorkspaceScopeAuthorizer(func(context.Context, string, authz.Scope) error {
+		return repoerrors.ErrWorkspaceNotFound
+	})
+	req, _ := ws.NewRequest("req-1", ws.ActionAutomationWebhookRevealSecret, map[string]any{
+		"id": a.ID, "workspace_id": a.WorkspaceID,
+	})
+	resp, err := wsRevealWebhookSecret(svc, log)(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload ws.ErrorPayload
+	if err := resp.ParsePayload(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Type != ws.MessageTypeError || payload.Code != ws.ErrorCodeNotFound || payload.Message != "automation not found" {
+		t.Fatalf("reveal response = %s %s, want generic not-found", payload.Code, payload.Message)
+	}
+}
+
+func TestWsRevealWebhookSecretSanitizesUnknownErrors(t *testing.T) {
+	svc := newTestService(t)
+	log, _ := logger.NewFromZap(zap.NewNop())
+	a, err := svc.CreateAutomation(context.Background(), &CreateAutomationRequest{
+		WorkspaceID: "ws-secret", Name: "secret automation", WorkflowID: "wf-1", WorkflowStepID: "step-1",
+		AgentProfileID: "agent-1", ExecutorProfileID: "exec-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetWorkspaceScopeAuthorizer(func(context.Context, string, authz.Scope) error {
+		return errors.New("storage detail private-secret-value")
+	})
+	req, _ := ws.NewRequest("req-1", ws.ActionAutomationWebhookRevealSecret, map[string]any{
+		"id": a.ID, "workspace_id": a.WorkspaceID,
+	})
+	resp, err := wsRevealWebhookSecret(svc, log)(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Type != ws.MessageTypeError || strings.Contains(string(resp.Payload), "private-secret-value") {
+		t.Fatalf("reveal response leaked internal failure: %s", string(resp.Payload))
+	}
+	var payload ws.ErrorPayload
+	if err := resp.ParsePayload(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Code != ws.ErrorCodeInternalError || payload.Message != "failed to load webhook secret" {
+		t.Fatalf("reveal response = %s %s, want sanitized internal error", payload.Code, payload.Message)
 	}
 }
 
@@ -558,6 +624,77 @@ func TestWsManualTrigger_DisabledAutomationIsReportedAsSkipped(t *testing.T) {
 	if reloaded.LastTriggeredAt != nil {
 		t.Error("expected last_triggered_at to stay unset for a skipped fire")
 	}
+}
+
+func TestAutomationMutationHandlersMapForbiddenScope(t *testing.T) {
+	svc := newTestService(t)
+	log, _ := logger.NewFromZap(zap.NewNop())
+	ctx := context.Background()
+	a := &Automation{WorkspaceID: "ws-1", Name: "restricted", Enabled: true, WebhookSecret: "secret"}
+	if err := svc.store.CreateAutomation(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	svc.SetWorkspaceAuthorizer(func(context.Context, string) error { return nil })
+	svc.SetWorkspaceScopeAuthorizer(func(_ context.Context, workspaceID string, scope authz.Scope) error {
+		if workspaceID != a.WorkspaceID || scope != authz.ScopeTaskWrite {
+			t.Fatalf("scope authorization called with %q/%q", workspaceID, scope)
+		}
+		return taskservice.ErrForbidden
+	})
+
+	cases := []struct {
+		name    string
+		request *ws.Message
+		handler func(context.Context, *ws.Message) (*ws.Message, error)
+	}{
+		{
+			name:    "manual run",
+			request: mustWSRequest(t, ws.ActionAutomationTrigger, map[string]string{"id": a.ID}),
+			handler: wsManualTrigger(svc, log),
+		},
+		{
+			name:    "webhook secret",
+			request: mustWSRequest(t, ws.ActionAutomationWebhookRevealSecret, map[string]string{"id": a.ID, "workspace_id": a.WorkspaceID}),
+			handler: wsRevealWebhookSecret(svc, log),
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			response, err := test.handler(ctx, test.request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if response.Type != ws.MessageTypeError {
+				t.Fatalf("response type = %q, want error: %s", response.Type, string(response.Payload))
+			}
+			var payload ws.ErrorPayload
+			if err := json.Unmarshal(response.Payload, &payload); err != nil {
+				t.Fatal(err)
+			}
+			if payload.Code != ws.ErrorCodeForbidden {
+				t.Fatalf("error code = %q, want FORBIDDEN", payload.Code)
+			}
+			if strings.Contains(string(response.Payload), a.WebhookSecret) {
+				t.Fatal("forbidden response must not expose the secret")
+			}
+		})
+	}
+	runs, err := svc.store.ListRuns(ctx, a.ID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(runs) != 0 {
+		t.Fatalf("forbidden manual run created %d runs", len(runs))
+	}
+}
+
+func mustWSRequest(t *testing.T, action string, payload any) *ws.Message {
+	t.Helper()
+	request, err := ws.NewRequest("req-forbidden", action, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return request
 }
 
 // The editor's own regex accepts expressions robfig/cron rejects. Saving one

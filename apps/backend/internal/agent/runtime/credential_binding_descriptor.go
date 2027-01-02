@@ -44,7 +44,7 @@ func (r *ProfileExecutionResolver) profileCredentialBindingDescriptor(
 // so a profile carrying one stays on the conservative profile-scoped fallback.
 var credentialOverrideEnvKeys = map[string]struct{}{
 	"HOME": {}, "USERPROFILE": {}, "CLAUDE_CONFIG_DIR": {}, "CODEX_HOME": {},
-	"OMP_PROFILE": {}, "PI_PROFILE": {}, "PI_CONFIG_DIR": {},
+	"OMP_PROFILE": {}, "OPENCODE_DB": {}, "XDG_DATA_HOME": {}, "PI_PROFILE": {}, "PI_CONFIG_DIR": {},
 	"ANTHROPIC_API_KEY": {}, "ANTHROPIC_AUTH_TOKEN": {}, "CLAUDE_CODE_OAUTH_TOKEN": {},
 	"OPENAI_API_KEY": {}, "CODEX_API_KEY": {}, "COPILOT_GITHUB_TOKEN": {}, "CURSOR_API_KEY": {},
 }

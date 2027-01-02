@@ -200,8 +200,14 @@ func TestMaterializeRecordedAnswerAttachmentsReconstructsPaths(t *testing.T) {
 }
 
 type recordingDetachedResumer struct {
-	request DetachedClarificationResume
-	called  bool
+	request   DetachedClarificationResume
+	called    bool
+	waitCalls int
+}
+
+func (r *recordingDetachedResumer) WaitForDetachedClarification(context.Context, string, string) error {
+	r.waitCalls++
+	return nil
 }
 
 func (r *recordingDetachedResumer) ResumeDetachedClarification(

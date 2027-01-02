@@ -413,8 +413,8 @@ func TestBranchRecoveryStatus(t *testing.T) {
 	if got := mgr.BranchRecoveryStatus(ctx, repoPath, "feature/never-existed"); got != BranchStatusMissing {
 		t.Errorf("status for unknown branch = %q, want %q", got, BranchStatusMissing)
 	}
-	if got := mgr.BranchRecoveryStatus(ctx, "", "feature/pr-branch"); got != BranchStatusMissing {
-		t.Errorf("status with empty repo path = %q, want %q", got, BranchStatusMissing)
+	if got := mgr.BranchRecoveryStatus(ctx, "", "feature/pr-branch"); got != BranchStatusUnknown {
+		t.Errorf("status with empty repo path = %q, want %q", got, BranchStatusUnknown)
 	}
 }
 
@@ -620,8 +620,8 @@ func TestRecoverBranchStatus_RejectsReusedBranchRefWithDifferentRecoveryHead(t *
 		RepositoryPath: repoPath, Branch: "feature/pr-branch", BranchOwner: BranchOwnerManaged,
 		RecoveryHeadSHA: recoverySHA,
 	})
-	if status != BranchStatusMissing {
-		t.Fatalf("recovery status = %q, want fail-closed missing", status)
+	if status != BranchStatusChanged {
+		t.Fatalf("recovery status = %q, want changed", status)
 	}
 	if got := strings.TrimSpace(runGit(t, repoPath, "rev-parse", "refs/heads/feature/pr-branch")); got != unrelatedSHA {
 		t.Fatalf("reused branch changed to %q, want %q", got, unrelatedSHA)

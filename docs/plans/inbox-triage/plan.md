@@ -126,7 +126,8 @@ design and need renewal and an independent review.
 
 - Production users without a saved choice lose the Inbox entry when they upgrade.
   The notice must explain how to turn it on.
-- Answering a question that waited across an upgrade restart returned HTTP 500 in
-  an earlier pilot, also on the main build. It is not caused by this work and is
-  not fixed here. Resolve it before the default is turned on again.
+- Answering a question after restart could reach delivery before silent restore
+  rebuilt the agent conversation and return a generic HTTP 500. Work orders 09–10
+  in [open-bug-batch](../open-bug-batch/plan.md) wait before claiming the answer,
+  keep the question pending when restore fails, and return typed retry guidance.
 - More item types make the count larger. Snooze and the two groups limit this.

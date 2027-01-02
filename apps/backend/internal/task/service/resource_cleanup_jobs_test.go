@@ -474,8 +474,10 @@ func TestUnarchiveRefusesClaimedArchiveCleanup(t *testing.T) {
 
 	handoff := NewHandoffService(repo, repo, nil, nil, nil, nil)
 	handoff.SetTaskResourceCleaner(taskSvc)
-	if _, err := handoff.UnarchiveTaskTree(ctx, task.ID); !errors.Is(err, ErrCleanupCancellationRace) {
-		t.Fatalf("UnarchiveTaskTree error = %v, want cleanup cancellation race", err)
+	unarchiveCtx, cancelUnarchive := context.WithTimeout(ctx, 20*time.Millisecond)
+	defer cancelUnarchive()
+	if _, err := handoff.UnarchiveTaskTree(unarchiveCtx, task.ID); !errors.Is(err, ErrArchiveCleanupStillRunning) {
+		t.Fatalf("UnarchiveTaskTree error = %v, want archive cleanup still running", err)
 	}
 	stillArchived, err := repo.GetTask(ctx, task.ID)
 	if err != nil {

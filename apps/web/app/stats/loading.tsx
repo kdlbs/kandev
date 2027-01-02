@@ -1,12 +1,10 @@
 import { Skeleton } from "@kandev/ui/skeleton";
 import {
   ActivitySkeleton,
-  ChartsSkeleton,
-  OverviewCardsSkeleton,
-  RepoLeadersSkeleton,
-  RepositoriesSkeleton,
-  TopRepositoriesSkeleton,
-  WorkloadSkeleton,
+  CompletedTasksSkeleton,
+  OverviewTotalsSkeleton,
+  RepositoryTableSkeleton,
+  TaskTimeSkeleton,
 } from "./stats-skeletons";
 
 export default function StatsLoading() {
@@ -26,15 +24,21 @@ export default function StatsLoading() {
       </header>
       <div className="flex-1 overflow-auto">
         <div className="max-w-7xl mx-auto p-6">
-          <div className="space-y-5">
-            <OverviewCardsSkeleton />
-            <Skeleton className="h-4 w-32" />
-            <ChartsSkeleton />
-            <ActivitySkeleton />
-            <RepositoriesSkeleton />
-            <TopRepositoriesSkeleton />
-            <RepoLeadersSkeleton />
-            <WorkloadSkeleton />
+          <div className="space-y-4">
+            <OverviewTotalsSkeleton />
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div className="lg:col-span-2">
+                <CompletedTasksSkeleton />
+              </div>
+              <ActivitySkeleton />
+            </div>
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div className="lg:col-span-2">
+                <RepositoryTableSkeleton />
+              </div>
+              <TaskTimeSkeleton />
+            </div>
+            <Skeleton className="h-44 w-full" />
           </div>
         </div>
       </div>

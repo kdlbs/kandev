@@ -46,7 +46,7 @@ type Runtime struct {
 
 // CredentialCommand builds a supported standalone credential operation.
 func (r Runtime) CredentialCommand(operation string) ([]string, error) {
-	if r.Family != FamilyV2 || r.Source != SourceManaged || !supportsCredentials(r.Version) ||
+	if r.Family != FamilyV2 || r.Source != SourceManaged || !SupportsCredentials(r.Version) ||
 		(operation != "import" && operation != "export") {
 		return nil, ErrCredentialRuntime
 	}
@@ -65,7 +65,9 @@ func (r Runtime) CredentialStoreCommand() ([]string, error) {
 	return append(args[:len(args)-3], "debug", "paths", "db"), nil
 }
 
-func supportsCredentials(raw string) bool {
+// SupportsCredentials reports whether a stable OpenCode v2 release supports
+// standalone credential export.
+func SupportsCredentials(raw string) bool {
 	if !stableVersionPattern.MatchString(raw) {
 		return false
 	}

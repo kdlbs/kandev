@@ -3,10 +3,11 @@ package clarification
 import "expvar"
 
 const (
-	clarificationResponsePhaseIdentity   = "identity"
-	clarificationResponsePhaseValidation = "validation"
-	clarificationResponsePhaseClaim      = "claim"
-	clarificationResponsePhaseDelivery   = "delivery"
+	clarificationResponsePhaseIdentity    = "identity"
+	clarificationResponsePhaseValidation  = "validation"
+	clarificationResponsePhaseRestoreWait = "restore_wait"
+	clarificationResponsePhaseClaim       = "claim"
+	clarificationResponsePhaseDelivery    = "delivery"
 )
 
 var clarificationResponseTimeoutTotal = expvar.NewMap("clarification_response_timeout_total")

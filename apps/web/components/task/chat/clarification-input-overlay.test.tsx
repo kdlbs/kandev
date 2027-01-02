@@ -539,6 +539,26 @@ describe("ClarificationInputOverlay — submit failure feedback", () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    [
+      "session_resuming",
+      "The session is still resuming. Your answer is kept. Try again in a moment.",
+    ],
+    [
+      "session_recovery_required",
+      "The agent session needs recovery. Your answer is kept. Open the task to recover it, then try again.",
+    ],
+  ])("shows the localized %s retry message", async (code, message) => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: "retry", code }), { status: 503 }),
+    );
+    renderOverlay([clarMessage({ id: "m1", questionId: "q1", index: 0, total: 1 })]);
+    fireEvent.click(screen.getByTestId(TESTID_OPTION));
+    await submitSingleOverlayAnswer();
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(screen.getByTestId(TESTID_RETRY)).toBeTruthy();
+  });
+
   it("uses response-neutral copy when a Skip request fails", async () => {
     fetchMock.mockResolvedValueOnce(new Response("nope", { status: 500 }));
     renderOverlay([clarMessage({ id: "m1", questionId: "q1", index: 0, total: 1 })]);

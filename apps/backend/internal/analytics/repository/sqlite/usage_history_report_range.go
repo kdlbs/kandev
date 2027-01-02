@@ -115,6 +115,9 @@ func usageReportReadSourceForEngine(scope, generation string, filter models.Sess
 }
 
 func usageReportProviderOptionsSourceForEngine(scope, generation string, filter models.SessionUsageFilter, cached, postgres bool) usageReportQuery {
+	if filter.Agent != "" {
+		return usageReportProviderOptionsProjection(usageReportReadSourceForEngine(scope, generation, filter, false, false, postgres))
+	}
 	if cached {
 		return usageReportProviderOptionsProjection(usageReportReadSourceForEngine(scope, generation, filter, false, true, postgres))
 	}

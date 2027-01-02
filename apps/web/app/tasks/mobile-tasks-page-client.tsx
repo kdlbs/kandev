@@ -102,6 +102,7 @@ function buildMobileTaskListProps(
     onRenameTask: rename.handleRenameTask,
     onCreateSubtask: props.createSubtask,
     onArchiveTask: actions.handleArchiveTask,
+    onUnarchiveTask: actions.handleUnarchiveTask,
     onDeleteTask: actions.handleDeleteTask,
     onDetachTask: actions.handleDetachTask,
     onNestTask: actions.handleNestTask,
@@ -112,6 +113,7 @@ function buildMobileTaskListProps(
     onLinkLinearIssue: linking.taskListHandlers.onLinkLinearIssue,
     onLinkSentryIssue: linking.taskListHandlers.onLinkSentryIssue,
     deletingTaskId: actions.deletingTaskId,
+    unarchivingTaskIds: actions.unarchivingTaskIds,
     isLoading:
       data.tasksLoading ||
       (data.workspaceContextPending && data.tasksWithRepositories.length === 0),
@@ -288,6 +290,7 @@ function useMobileTaskPageInteractions(active: boolean, model: MobileListPageMod
   const actions = useSheetActions(workspaceId, keepPageOpen, selection, {
     pageTasks: data.tasksWithRepositories,
     surfaceOpen: active,
+    refreshTasks: data.page.refresh,
   });
   const rename = useMobileTaskRename();
   const edit = useSidebarTaskEdit(data.allTasks);

@@ -481,6 +481,10 @@ type repoStore interface {
 	CreateTaskEnvironmentRepo(ctx context.Context, repo *models.TaskEnvironmentRepo) error
 	ListTaskEnvironmentRepos(ctx context.Context, envID string) ([]*models.TaskEnvironmentRepo, error)
 	UpdateTaskEnvironmentRepo(ctx context.Context, repo *models.TaskEnvironmentRepo) error
+	CompareAndSetSSHCloneBranchIdentity(
+		ctx context.Context,
+		environmentID, environmentRepoID, repositoryID, workspaceRelativePath, expectedBranchSlug, branchSlug string,
+	) (bool, error)
 	// Session history + plan (for context handover)
 	GetTaskPlan(ctx context.Context, taskID string) (*models.TaskPlan, error)
 	// GetWorkspaceGroupOwnerTaskID resolves push-detected PR/MR associations

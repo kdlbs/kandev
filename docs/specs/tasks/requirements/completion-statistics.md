@@ -56,9 +56,9 @@ including tasks whose current workflow position no longer reflects completion.
   timestamp, a task shall contribute no activity bucket even when counted in
   completion totals. Task creation/update time shall not become a fallback.
 - **AC-TASKS-COMPLETION-STATS-001.7:** Native Statistics shall display the
-  corrected completed counts, derived completion rates, repository completion
+  corrected completed counts with their task totals, repository completion
   ratios, and completed-activity values on desktop and phone through the
-  existing surfaces. Other aggregates, ordering, limits, response shapes,
+  [Statistics overview](../../ui/requirements/stats-overview.md). Other aggregates, ordering, limits, response shapes,
   authorization, and loading/error/retry behavior shall remain compatible.
 - **AC-TASKS-COMPLETION-STATS-001.8:** Reading completion statistics shall not
   change task state, workflow position or settings, session state, provider

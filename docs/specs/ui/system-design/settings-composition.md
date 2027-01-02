@@ -201,6 +201,11 @@ For a previously visited hidden panel, complete selection before calling target 
 Use one post-activation reveal request through the existing registry if the existing tab composition does not already guarantee this ordering.
 Do not create another registry or retry timer.
 
+`revealSettingsTarget` centers the whole target by default. A target can mark one descendant with `data-settings-target-focus`.
+When the target is taller than its scroll area, center the marked descendant instead, so a control at the end of a long group stays visible.
+Apply the same choice to the initial scroll and to each re-center while content settles. Measure again each time, because loading content can grow the group.
+The highlight and the focus choice stay on their current elements. A target without a marker, or one that fits, scrolls as before.
+
 Use `UnsavedChangesBadge` in tab labels for dirty panels, with unchanged base tab names for accessible matching.
 Report dirty/error state from existing domain owners without another save contributor or persisted UI state.
 A new invalid draft or save failure in an inactive tab selects that tab once so its field is visible.

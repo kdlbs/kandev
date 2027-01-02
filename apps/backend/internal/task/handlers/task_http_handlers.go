@@ -20,7 +20,6 @@ import (
 	"github.com/kandev/kandev/internal/common/constants"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/orchestrator"
-	storageworkspaces "github.com/kandev/kandev/internal/system/storage/workspaces"
 	"github.com/kandev/kandev/internal/task/archivecascade"
 	"github.com/kandev/kandev/internal/task/dto"
 	"github.com/kandev/kandev/internal/task/models"
@@ -2869,78 +2868,6 @@ func (h *TaskHandlers) httpTaskSubtaskCount(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"count": len(children)})
-}
-
-// httpUnarchiveTask routes through HandoffService.UnarchiveTaskTree so
-// every task this cascade archived (and only those) is restored. The
-// handler returns 503 when no HandoffService is wired since unarchive
-// is meaningless without the cascade infrastructure.
-func (h *TaskHandlers) httpUnarchiveTask(c *gin.Context) {
-	if h.handoffSvc == nil {
-		c.JSON(http.StatusServiceUnavailable, gin.H{
-			"error": "unarchive requires office task-handoffs to be configured",
-		})
-		return
-	}
-	taskID := c.Param("id")
-	unarchiveCtx, cancelUnarchive := archivecascade.ContinuationContext(c.Request.Context())
-	defer cancelUnarchive()
-	outcome, err := h.handoffSvc.UnarchiveTaskTree(unarchiveCtx, taskID)
-	postCommitError := false
-	if err != nil {
-		if !isCascadePostCommitError(err) {
-			handleNotFound(c, h.logger, err, "task not unarchived")
-			return
-		}
-		h.logger.Warn("task unarchive committed with post-commit errors",
-			zap.String("task_id", taskID), zap.Error(err))
-		postCommitError = true
-	}
-	// Probe branch recoverability for every restored task: archive deleted
-	// the local branch + worktree, so report whether the branch still
-	// exists (locally or on origin) and restore checkout_branch so the
-	// next session picks the old work back up. Best-effort — an empty
-	// list just means nothing was recoverable. Detached from the request
-	// context: the tasks are already unarchived, so a client disconnect
-	// must not skip the checkout_branch restore.
-	recoveryCtx, cancelRecovery := context.WithTimeout(
-		context.WithoutCancel(c.Request.Context()),
-		h.detachedRecoveryTimeout(),
-	)
-	defer cancelRecovery()
-	recovery := make([]service.BranchRecovery, 0)
-	for _, id := range outcome.ArchivedTaskIDs {
-		recovery = append(recovery, h.service.RecoverTaskBranches(recoveryCtx, id)...)
-	}
-	workspaceRecovery := make([]storageworkspaces.WorkspaceRecovery, 0, len(outcome.ArchivedTaskIDs))
-	if h.workspaceRestorer != nil {
-		for _, id := range outcome.ArchivedTaskIDs {
-			workspaceRecovery = append(workspaceRecovery, h.workspaceRestorer.RestoreTask(recoveryCtx, id))
-		}
-	}
-	if postCommitError {
-		c.JSON(http.StatusServiceUnavailable, gin.H{
-			responseKeySuccess:   false,
-			"error":              "task unarchive requires retry",
-			"task_id":            taskID,
-			"cascade_id":         outcome.CascadeID,
-			"unarchived_ids":     outcome.ArchivedTaskIDs,
-			"skipped_ids":        outcome.SkippedTaskIDs,
-			"affected_group_ids": outcome.ReleasedGroupIDs,
-			"workspace_recovery": workspaceRecovery,
-			"recovery":           recovery,
-		})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"success":            true,
-		"cascade_id":         outcome.CascadeID,
-		"unarchived_ids":     outcome.ArchivedTaskIDs,
-		"skipped_ids":        outcome.SkippedTaskIDs,
-		"affected_group_ids": outcome.ReleasedGroupIDs,
-		"workspace_recovery": workspaceRecovery,
-		"recovery":           recovery,
-	})
 }
 
 // httpStartQuickChatRequest is the request body for starting a quick chat session.

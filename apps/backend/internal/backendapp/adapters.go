@@ -29,6 +29,7 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	taskservice "github.com/kandev/kandev/internal/task/service"
+	"github.com/kandev/kandev/internal/worktree"
 	"github.com/kandev/kandev/internal/worktree/copyfiles"
 	"github.com/kandev/kandev/pkg/api/v1"
 )
@@ -372,6 +373,14 @@ func (a *lifecycleAdapter) WorktreePreparationRoot(taskDirName string) (string, 
 		return "", fmt.Errorf("worktree manager is unavailable")
 	}
 	return manager.PreparationRoot(taskDirName)
+}
+
+func (a *lifecycleAdapter) WorktreeManager() *worktree.Manager {
+	return a.mgr.WorktreeManager()
+}
+
+func (a *lifecycleAdapter) ReportRepositoryPreparationStep(ctx context.Context, step lifecycle.PrepareStep) {
+	a.mgr.ReportRepositoryPreparationStep(ctx, step)
 }
 
 func (a *lifecycleAdapter) BeginRepositoryPreparation(ctx context.Context, taskID, sessionID string) (context.Context, func(error)) {
@@ -1450,6 +1459,15 @@ func (a *lifecycleAdapter) GetGitStatusFresh(ctx context.Context, sessionID stri
 		return nil, nil
 	}
 	return agentClient.GetGitStatusFresh(ctx)
+}
+
+func (a *lifecycleAdapter) VerifySSHCloneCheckoutIdentity(
+	ctx context.Context,
+	sessionID, taskID, taskEnvironmentID, workspaceRelativePath, repositoryURL, branch string,
+) error {
+	return a.mgr.VerifySSHCloneCheckoutIdentity(
+		ctx, sessionID, taskID, taskEnvironmentID, workspaceRelativePath, repositoryURL, branch,
+	)
 }
 
 // PinArchiveGitObservation pins both archive Git reads to one execution and

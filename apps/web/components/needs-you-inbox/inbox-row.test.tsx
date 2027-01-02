@@ -15,6 +15,10 @@ const mocks = vi.hoisted(() => ({
     status: "idle" | "sending" | "sent" | "queued" | "error";
     context: unknown;
   },
+  clarificationState: {
+    submitState: "idle" as "idle" | "submitting" | "ok" | "error" | "expired",
+    lastResult: null as null | { state: "error"; errorCode?: string },
+  },
 }));
 
 vi.mock("@/components/state-provider", () => ({
@@ -40,7 +44,8 @@ vi.mock("@/hooks/use-session-message-admission", () => ({
 
 vi.mock("@/hooks/domains/session/use-clarification-group", () => ({
   useClarificationGroup: () => ({
-    submitState: "idle",
+    submitState: mocks.clarificationState.submitState,
+    lastResult: mocks.clarificationState.lastResult,
     lateAnswerState: "idle",
     recordAnswer: mocks.recordAnswer,
     submitCollected: mocks.submitCollected,
@@ -190,6 +195,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({ outcome: "sent", clientMessageId: "message-1" });
   mocks.admissionState = { status: "idle", context: null };
+  mocks.clarificationState = { submitState: "idle", lastResult: null };
 });
 
 afterEach(() => cleanup());
@@ -227,6 +233,32 @@ describe("InboxRow clarification answers", () => {
 
     expect(screen.getByTestId("inbox-quick-answer")).not.toBeNull();
     expect(screen.queryByText("Write an answer")).toBeNull();
+  });
+
+  it("shows restore guidance on a collapsed row and hides its duplicate when expanded", () => {
+    mocks.clarificationState = {
+      submitState: "error",
+      lastResult: { state: "error", errorCode: "session_resuming" },
+    };
+    render(<InboxRow item={questionItem([message("message-1", 0)])} onChanged={vi.fn()} />);
+
+    expect(
+      screen.getByText(
+        "The session is still resuming. Your answer is kept. Try again in a moment.",
+      ),
+    ).toBeTruthy();
+    const retry = screen.getByRole("button", { name: "Retry" });
+    expect(retry.className).toContain("min-h-11");
+
+    fireEvent.click(screen.getByTestId("needs-you-inbox-row-toggle"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the Inbox message for a failure without restore guidance", () => {
+    mocks.clarificationState = { submitState: "error", lastResult: { state: "error" } };
+    render(<InboxRow item={questionItem([message("message-1", 0)])} onChanged={vi.fn()} />);
+
+    expect(screen.getByRole("alert").textContent).toContain("Could not send this answer.");
   });
 });
 

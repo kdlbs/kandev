@@ -394,7 +394,7 @@ function ToastStack({
                 </Button>
               )}
               {toast.description && (
-                <div className="text-xs leading-relaxed text-muted-foreground">
+                <div className="whitespace-pre-line text-xs leading-relaxed text-muted-foreground">
                   {toast.description}
                 </div>
               )}

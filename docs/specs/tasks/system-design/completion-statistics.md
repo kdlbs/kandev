@@ -74,10 +74,10 @@ task/session/provider/metadata write, or completion event occurs during reads.
 
 `StatsHandlers` in `internal/analytics/handlers/stats_handlers.go` already passes
 the repository results through existing DTOs for global, repository, and
-completed-activity routes. `apps/web/app/stats/stats-sections.tsx` derives the
+completed-activity routes. `apps/web/app/stats/overview-totals.tsx` derives the
 global completion rate and repository ratios from those fields.
 `apps/web/app/stats/stats-page-client.tsx` renders completed activity through
-`CompletedTasksChart` in `stats-charts.tsx`. Both desktop and phone consume
+`CompletedTasksChart` in `overview-completed-chart.tsx`. Both desktop and phone consume
 these shared values.
 
 Keep those handlers and frontend surfaces unchanged. No rendered structure,

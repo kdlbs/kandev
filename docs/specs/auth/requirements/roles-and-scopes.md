@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: auth
 created: 2026-08-22
 owners:
@@ -283,3 +283,15 @@ regardless of scope:
 - **AC-AUTH-ROLES-AND-SCOPES-002.3:** Owner-only membership, ownership transfer, workspace relocation, visibility, deletion, and protected credential assignment remain denied to maintainers. Mixed unauthorized requests have no effects.
 - **AC-AUTH-ROLES-AND-SCOPES-002.4:** Two maintainers can author independent workflows and automations and use centrally provisioned eligible profiles without personal provider keys. Existing credential eligibility, exposure, compute, and protected-transcript restrictions remain enforced.
 - **AC-AUTH-ROLES-AND-SCOPES-002.5:** Upgrades preserve existing assignments and protected resource authority. Team management is fixed at creation and is independent of creator identity and runtime use policy.
+
+## Configuration changes by workspace role
+
+### REQ-AUTH-ROLES-AND-SCOPES-003: Automation and workflow sync authority
+
+**Intent:** Read access to a shared workspace must not allow a person to change what runs in it or reveal its secrets.
+
+- **AC-AUTH-ROLES-AND-SCOPES-003.1:** Changing, running, or stopping an automation, changing its triggers, deleting its runs, and revealing its webhook secret shall require `task.write`. Viewers shall be refused before any effect. Existing creator and owner restrictions continue to apply.
+- **AC-AUTH-ROLES-AND-SCOPES-003.2:** Saving or deleting a workflow sync configuration and starting a manual sync shall require `workspace.configure`. Collaborators and viewers shall be refused before any effect.
+- **AC-AUTH-ROLES-AND-SCOPES-003.3:** People with `workspace.read` shall keep read access to automations, their run history, and the workflow sync configuration.
+- **AC-AUTH-ROLES-AND-SCOPES-003.4:** A caller who can read the workspace but lacks the required scope shall receive a forbidden response. A caller who cannot read it shall receive the same response as for a missing workspace.
+- **AC-AUTH-ROLES-AND-SCOPES-003.5:** Scheduled runs, background sync, and installations without authentication shall keep their current behavior.

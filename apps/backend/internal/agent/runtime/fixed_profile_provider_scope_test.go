@@ -145,6 +145,89 @@ func TestOmpProviderScopedCircuit(t *testing.T) {
 }
 
 // @covers AC-AGENTS-DYNAMIC-CIRCUIT-HEALTH-001.2
+func TestOpenCodeAccountScopedCircuit(t *testing.T) {
+	secret := []agentsettingsmodels.ProfileEnvVar{{Key: "OPENCODE_API_KEY", SecretID: "opencode-secret"}}
+	tests := []struct {
+		name        string
+		firstModel  string
+		secondModel string
+		firstEnv    []agentsettingsmodels.ProfileEnvVar
+		secondEnv   []agentsettingsmodels.ProfileEnvVar
+		share       bool
+	}{
+		{
+			name: "same provider shares account health", firstModel: "opencode-go/model-a", secondModel: "opencode-go/model-b",
+			firstEnv: secret, secondEnv: secret, share: true,
+		},
+		{
+			name: "different providers have separate health", firstModel: "opencode-go/model", secondModel: "routerplus/model",
+			firstEnv: secret, secondEnv: secret,
+		},
+		{
+			name: "different XDG data homes have separate health", firstModel: "opencode-go/model", secondModel: "opencode-go/model",
+			firstEnv:  append(append([]agentsettingsmodels.ProfileEnvVar(nil), secret...), agentsettingsmodels.ProfileEnvVar{Key: "XDG_DATA_HOME", Value: "/profiles/account-a"}),
+			secondEnv: secret,
+		},
+		{
+			name: "OpenCode database override has separate health", firstModel: "opencode-go/model", secondModel: "opencode-go/model",
+			firstEnv:  append(append([]agentsettingsmodels.ProfileEnvVar(nil), secret...), agentsettingsmodels.ProfileEnvVar{Key: "OPENCODE_DB", Value: "/profiles/account-a/opencode.db"}),
+			secondEnv: secret,
+		},
+		{
+			name: "same literal data home stays profile scoped", firstModel: "opencode-go/model", secondModel: "opencode-go/model",
+			firstEnv:  []agentsettingsmodels.ProfileEnvVar{{Key: "XDG_DATA_HOME", Value: "/profiles/shared"}},
+			secondEnv: []agentsettingsmodels.ProfileEnvVar{{Key: "XDG_DATA_HOME", Value: "/profiles/shared"}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			now := time.Now()
+			first := &agentsettingsmodels.AgentProfile{
+				ID: "opencode-first", AgentID: agents.OpenCodeACPAgentID, Model: tt.firstModel,
+				BillingType: "api_key", Enabled: true, EnvVars: tt.firstEnv,
+			}
+			second := &agentsettingsmodels.AgentProfile{
+				ID: "opencode-second", AgentID: agents.OpenCodeACPAgentID, Model: tt.secondModel,
+				BillingType: "api_key", Enabled: true, EnvVars: tt.secondEnv,
+			}
+			profiles := &providerScopeProfiles{
+				profiles: map[string]*agentsettingsmodels.AgentProfile{first.ID: first, second.ID: second},
+				agents: map[string]*agentsettingsmodels.Agent{
+					agents.OpenCodeACPAgentID: {ID: agents.OpenCodeACPAgentID, Name: agents.OpenCodeACPAgentID},
+				},
+			}
+			resolver := NewProfileExecutionResolver(profiles, dynamic.NewEngine(), true)
+			resolver.SetCredentialBindingResolver(dynamic.NewCredentialBindingResolver([]byte("test-installation")))
+			resolver.SetModelProviderResolver(providerCapabilityResolver(map[string]agents.Agent{
+				agents.OpenCodeACPAgentID: agents.NewOpenCodeACP(),
+			}))
+
+			firstKey := resolver.ResourceCircuitKeyForProfile(first)
+			secondKey := resolver.ResourceCircuitKeyForProfile(second)
+			if got := firstKey == secondKey; got != tt.share {
+				t.Fatalf("circuit keys share=%v, want %v (%q, %q)", got, tt.share, firstKey, secondKey)
+			}
+
+			reset := now.Add(time.Hour)
+			resolver.RecordFixedProfileFailure(ctx, first.ID, firstKey, &routingerr.Error{
+				Code: routingerr.CodeRateLimited, Class: routingerr.ClassTransient,
+				Confidence: routingerr.ConfHigh, ResetHint: &reset,
+			})
+			firstSuspension, firstKnown := resolver.FixedProfileSuspension(ctx, first.ID, now)
+			if !firstKnown || !firstSuspension.Blocked() {
+				t.Fatalf("first profile lost its circuit: %+v, known=%v", firstSuspension, firstKnown)
+			}
+			secondSuspension, secondKnown := resolver.FixedProfileSuspension(ctx, second.ID, now)
+			if !secondKnown || secondSuspension.Blocked() != tt.share {
+				t.Fatalf("second profile blocked=%v, want %v: %+v, known=%v", secondSuspension.Blocked(), tt.share, secondSuspension, secondKnown)
+			}
+		})
+	}
+}
+
+// @covers AC-AGENTS-DYNAMIC-CIRCUIT-HEALTH-001.2
 func TestProviderResolverLeavesOtherHarnessesUnchanged(t *testing.T) {
 	profile := &agentsettingsmodels.AgentProfile{
 		ID: "claude-profile", AgentID: "claude-acp", Model: "effort/high", Enabled: true,

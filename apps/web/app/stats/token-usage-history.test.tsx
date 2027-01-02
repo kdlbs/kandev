@@ -1,8 +1,11 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TokenUsageRow } from "@/lib/types/http";
+import { UsageDetails } from "./token-usage-details";
+import type { TokenUsageAggregate } from "./token-usage-utils";
 import { TokenUsageBreakdown } from "./token-usage-sections";
 import { retainedReport, retainedRow } from "./token-usage.test-helpers";
+import { renderUsage } from "./token-usage-render.test-helpers";
 
 function breakdown(view: "tasks" | "sessions" = "tasks") {
   const deleted = retainedRow({
@@ -21,13 +24,16 @@ function breakdown(view: "tasks" | "sessions" = "tasks") {
 }
 
 function renderBreakdown(rows: TokenUsageRow[], view: "tasks" | "sessions") {
-  render(
+  renderUsage(
     <TokenUsageBreakdown
       response={retainedReport({ rows, total_rows: rows.length })}
       view={view}
       onViewChange={vi.fn()}
       provider="all"
       onProviderChange={vi.fn()}
+      agent="all"
+      onAgentChange={vi.fn()}
+      agentOptions={[]}
       providers={[]}
       onSort={vi.fn()}
       sortKey="cost_subcents"
@@ -35,6 +41,8 @@ function renderBreakdown(rows: TokenUsageRow[], view: "tasks" | "sessions") {
       offset={0}
       limit={200}
       onPageChange={vi.fn()}
+      onClearFilters={vi.fn()}
+      entryColors={new Map()}
     />,
   );
   return screen.getByTestId("token-usage-table");
@@ -42,27 +50,27 @@ function renderBreakdown(rows: TokenUsageRow[], view: "tasks" | "sessions") {
 
 describe("retained breakdown presentation", () => {
   afterEach(cleanup);
-  it("keeps retained incarnations distinct and only links the archived live task", () => {
+  it("keeps retained incarnations distinct and selects rows for details", () => {
     const table = breakdown();
     expect(within(table).getAllByTestId("token-usage-row")).toHaveLength(2);
     const deleted = within(table).getByText("Deleted task").closest("tr")!;
     expect(within(deleted).queryByRole("link")).toBeNull();
-    expect(within(table).getByRole("link", { name: "task-1" }).getAttribute("href")).toBe(
-      "/t/task-1",
-    );
+    expect(
+      within(deleted).getByRole("button", { name: /View details for Deleted task/ }),
+    ).toBeTruthy();
     expect(within(table).getByText("Archived")).toBeTruthy();
-    expect(within(deleted).getByText("9,007,199,254,740,993", { selector: "td" })).toBeTruthy();
-    expect(within(deleted).getByText("$900,719,925,474.0993", { selector: "td" })).toBeTruthy();
+    expect(within(deleted).getByLabelText("9,007,199,254,740,993")).toBeTruthy();
+    expect(within(deleted).getByLabelText("$900,719,925,474.0993")).toBeTruthy();
   });
 
-  it("labels an unavailable session and exposes independent actor, provider, client and calendar evidence", () => {
-    const table = breakdown("sessions");
-    const deleted = within(table).getByText("Unavailable session").closest("tr")!;
-    expect(within(deleted).queryByRole("link")).toBeNull();
-    expect(within(table).getByRole("link", { name: "session-1" }).getAttribute("href")).toBe(
-      "/t/task-1?sessionId=session-1",
-    );
-    const details = within(deleted).getByTestId("token-usage-details");
+  it("exposes independent actor, provider, client and calendar evidence", () => {
+    const row = retainedRow({
+      session_available: false,
+      total_tokens: null,
+      amounts_decimal: { total_tokens: "9007199254740993", cost_subcents: "9007199254740993" },
+    });
+    renderUsage(<UsageDetails row={row as TokenUsageAggregate} view="sessions" />);
+    const details = screen.getByTestId("token-usage-details");
     for (const text of [
       "Token user attribution",
       "Cost user attribution",
@@ -78,14 +86,6 @@ describe("retained breakdown presentation", () => {
     ]) {
       expect(within(details).getAllByText(text).length).toBeGreaterThan(0);
     }
-    expect(
-      within(details).getByText("Effective cost / 1M tokens").nextElementSibling?.textContent,
-    ).toBe("Unavailable");
-    const phone = screen.getAllByTestId("token-usage-mobile-row")[0];
-    expect(within(phone).getByTestId("token-usage-details").textContent).toContain("Mixed users");
-    expect(within(phone).getByTestId("token-usage-details").textContent).toContain(
-      "9,007,199,254,740,993",
-    );
   });
 });
 
@@ -128,12 +128,18 @@ describe("unallocated usage presentation", () => {
       expect(phoneRows).toHaveLength(4);
       for (const surface of [unallocated, phoneRows[0]]) {
         expect(within(surface).queryByRole("link", { hidden: true })).toBeNull();
-        expect(within(surface).getAllByText("2,000").length).toBeGreaterThan(0);
-        expect(within(surface).getAllByText("$1.2345").length).toBeGreaterThan(0);
-        expect(within(surface).getByLabelText("Details for Unallocated usage")).toBeTruthy();
+        expect(surface.textContent).toContain("2,000");
+        expect(surface.textContent).toContain("$1.23");
         expect(surface.textContent).not.toContain("Deleted task");
         expect(surface.textContent).not.toContain("Unavailable session");
       }
+      expect(
+        within(unallocated).getByRole("button", { name: /View details for Unallocated usage/ }),
+      ).toBeTruthy();
+      expect(phoneRows[0]!.getAttribute("aria-label")).toContain(
+        "View details for Unallocated usage",
+      );
+      expect(phoneRows[0]!.getAttribute("aria-label")).toContain("$1.2345");
       const unavailableLabel = view === "tasks" ? "Deleted task" : "Unavailable session";
       const deleted = within(table).getByText(unavailableLabel).closest("tr")!;
       expect(within(deleted).queryByRole("link", { hidden: true })).toBeNull();
@@ -143,17 +149,57 @@ describe("unallocated usage presentation", () => {
         [2, "live"],
         [3, "archive"],
       ] as const) {
-        const label = `${view === "tasks" ? "task" : "session"}-${suffix}`;
-        const destination =
-          view === "tasks" ? `/t/task-${suffix}` : `/t/task-${suffix}?sessionId=session-${suffix}`;
-        for (const surface of [table, phoneRows[index]]) {
-          expect(
-            within(surface).getByRole("link", { name: label, hidden: true }).getAttribute("href"),
-          ).toBe(destination);
-        }
+        const mobileRow = phoneRows[index]!;
+        expect(within(table).queryByRole("link", { hidden: true })).toBeNull();
+        expect(
+          within(table).getByRole("button", {
+            name: new RegExp(`View details for .*${suffix}`),
+          }),
+        ).toBeTruthy();
+        expect(mobileRow.getAttribute("aria-label")).toMatch(
+          new RegExp(`View details for .*${suffix}`),
+        );
       }
       expect(within(table).getByText("Archived")).toBeTruthy();
       expect(within(phoneRows[3]).getByText("Archived")).toBeTruthy();
     },
   );
+});
+
+describe("filtered empty usage", () => {
+  afterEach(cleanup);
+
+  it("offers Clear filters when active filters return no rows", () => {
+    const onClearFilters = vi.fn();
+    const renderFiltered = (agent: string) =>
+      renderUsage(
+        <TokenUsageBreakdown
+          response={retainedReport({ rows: [], total_rows: 0, has_range_data: false })}
+          view="models"
+          onViewChange={vi.fn()}
+          provider="all"
+          onProviderChange={vi.fn()}
+          agent={agent}
+          onAgentChange={vi.fn()}
+          agentOptions={[]}
+          providers={[]}
+          onSort={vi.fn()}
+          sortKey="cost_subcents"
+          sortDirection="desc"
+          offset={0}
+          limit={200}
+          onPageChange={vi.fn()}
+          onClearFilters={onClearFilters}
+          entryColors={new Map()}
+        />,
+      );
+
+    renderFiltered("codex");
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(onClearFilters).toHaveBeenCalledOnce();
+    cleanup();
+    renderFiltered("all");
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
 });

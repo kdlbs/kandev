@@ -24,6 +24,14 @@ import (
 // distinguishing the cause.
 var ErrBundleNotFound = errors.New("clarification bundle not found")
 
+// ErrClarificationSessionResuming means the bounded restart restore did not
+// finish before the response's wait budget expired.
+var ErrClarificationSessionResuming = errors.New("clarification session is still resuming")
+
+// ErrClarificationSessionRecoveryRequired means no eligible restore can close
+// the session's open delivery recovery block.
+var ErrClarificationSessionRecoveryRequired = errors.New("clarification session needs recovery")
+
 // ErrPreClaimTimeout identifies exhaustion of the resolver's internal
 // pre-claim budget. It is deliberately distinct from caller cancellation so
 // HTTP and MCP callers can retry without treating a disconnected request as
@@ -241,7 +249,7 @@ func (r *Resolver) resolveBundle(
 	authorizer BundleResolutionAuthorizer,
 ) (*Resolution, bool, error) {
 	preClaimCtx, cancelPreClaim := clarificationPreClaimContext(ctx)
-	defer cancelPreClaim()
+	defer func() { cancelPreClaim() }()
 
 	identityStarted := time.Now()
 	msgs, sessionID, taskID, err := r.resolveIdentity(preClaimCtx, pendingID)
@@ -288,6 +296,28 @@ func (r *Resolver) resolveBundle(
 		return nil, false, err
 	}
 	r.logResponsePhase(pendingID, clarificationResponsePhaseValidation, validationStarted, "success")
+	if !outcome.Rejected && r.detachedResumer != nil && !r.store.HasWaiter(pendingID) {
+		remaining, ok := clarificationPreClaimTimeRemaining(preClaimCtx)
+		if !ok || remaining <= 0 {
+			recordClarificationResponseTimeout(clarificationResponsePhaseValidation)
+			err := fmt.Errorf("%w during %s", ErrPreClaimTimeout, clarificationResponsePhaseValidation)
+			r.logResponsePhase(pendingID, clarificationResponsePhaseValidation, validationStarted, "timeout")
+			return nil, false, err
+		}
+		cancelPreClaim()
+		waitStarted := time.Now()
+		waitCtx, cancelWait := context.WithTimeout(ctx, clarificationRestoreWaitTimeout)
+		waitErr := r.detachedResumer.WaitForDetachedClarification(waitCtx, taskID, sessionID)
+		cancelWait()
+		if errors.Is(waitErr, context.DeadlineExceeded) && ctx.Err() == nil {
+			waitErr = ErrClarificationSessionResuming
+		}
+		r.logResponsePhase(pendingID, clarificationResponsePhaseRestoreWait, waitStarted, responsePhaseOutcome(waitErr))
+		if waitErr != nil {
+			return nil, false, waitErr
+		}
+		preClaimCtx, cancelPreClaim = clarificationPreClaimContextWithTimeout(ctx, remaining)
+	}
 
 	return r.claimAndDeliver(preClaimCtx, pendingID, sessionID, taskID, questions, outcome)
 }

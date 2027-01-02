@@ -68,6 +68,7 @@ It preserves [manual saving](settings-manual-save.md), [discovery](settings-disc
 - **AC-UI-SETTINGS-COMPOSITION-003.4:** A search result or direct fragment shall select its owning tab before focus and highlight. Repeated requests shall work after switching tabs.
 - **AC-UI-SETTINGS-COMPOSITION-003.5:** Dirty tabs shall expose an accessible unsaved indicator. Invalid or failed saves in inactive tabs shall provide a visible route to affected controls.
 - **AC-UI-SETTINGS-COMPOSITION-003.6:** Effective values shall remain distinct from unsaved changes. Save and Reset shall retain their existing route-level behavior across tabs.
+- **AC-UI-SETTINGS-COMPOSITION-003.7:** When a link or search result opens a group that names a control to focus, that control shall be visible after scrolling, on desktop and phone. This applies also when the group is taller than the visible page area.
 
 ### REQ-UI-SETTINGS-COMPOSITION-004: Accessible responsive composition
 

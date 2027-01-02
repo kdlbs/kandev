@@ -381,6 +381,10 @@ type stubDetachedResumer struct{}
 
 func (stubDetachedResumer) Publish(context.Context, string, *bus.Event) error { return nil }
 
+func (stubDetachedResumer) WaitForDetachedClarification(context.Context, string, string) error {
+	return nil
+}
+
 func (stubDetachedResumer) ResumeDetachedClarification(context.Context, clarification.DetachedClarificationResume) error {
 	return nil
 }

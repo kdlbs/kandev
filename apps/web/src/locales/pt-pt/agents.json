@@ -309,6 +309,8 @@
   "profileInUseIntro": "Este perfil está atualmente em uso. Eliminá-lo afeta o seguinte:",
   "profileInUseTasksIntro_one": "{{count}} tarefa continua a usar este perfil. Se o eliminar, a tarefa não poderá continuar a usá-lo.",
   "profileInUseTasksIntro_other": "{{count}} tarefas continuam a usar este perfil. Se o eliminar, não poderão continuar a usá-lo.",
+  "opencodeSavedLoginWarningDescription": "Um início de sessão OpenCode guardado tem prioridade sobre <0>{{apiKey}}</0>. Para usar outra conta, defina <1>{{dataHome}}</1> para uma nova pasta deste perfil.",
+  "opencodeSavedLoginWarningTitle": "O OpenCode pode usar o seu início de sessão guardado em vez desta chave",
   "profileName": "Nome do perfil",
   "profileNameRequired": "O nome do perfil é obrigatório.",
   "profileNameRequiredDescription": "Introduza um nome de perfil antes de guardar.",

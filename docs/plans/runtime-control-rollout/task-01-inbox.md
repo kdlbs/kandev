@@ -192,8 +192,8 @@ sequential
   "progress": "Completed Inbox promotion and public configuration/session/operations guidance on the current working tree. Verified local profile/runtime-flag and documentation checks. Linked browser specs now pass locally; release evidence is still open.",
   "files": "Inbox rollout contracts, backend/admin route and merge gates, web settings/runtime-flag behavior, and docs/public configuration/sessions/operations guides recorded in Scenarios inputs.",
   "evidence": "Rebased onto origin/main 4efa800ddc on 2026-12-30 and reran the linked browser specs. A production-profile pilot with an upgrade from a main build passed for recovery. Receipts: inbox-recovery and inbox-merge pass, inbox-default blocked.",
-  "remaining": "inbox-default: answering a question after an upgrade restart returns HTTP 500, also reproducible with main on both sides. inbox-attention: eight surfaces and the absent-integration variant.",
-  "next": "Decide whether the pre-existing restart answer failure blocks inbox-default, then drive inbox-attention.",
+  "remaining": "The restart answer failure observed in the pilot was traced to an answer reaching delivery before silent restore rebuilt the agent conversation. Open-bug-batch orders 09–10 add a bounded pre-claim wait, typed retry guidance when restore cannot finish, and desktop/phone restart coverage. inbox-attention still needs its eight surfaces and absent-integration variant.",
+  "next": "Recheck inbox-default with renewed release evidence, then drive inbox-attention.",
   "code_complete": true
 }
 ```

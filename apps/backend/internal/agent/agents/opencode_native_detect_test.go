@@ -73,6 +73,30 @@ func TestOpenCodeNativeDetectionRetriesTransientFailures(t *testing.T) {
 	}
 }
 
+func TestOpenCodeNativeDetectionPreservesPrereleaseForSavedLoginGate(t *testing.T) {
+	for _, test := range []struct {
+		name           string
+		output         string
+		wantVersion    string
+		wantPrerelease bool
+	}{
+		{name: "stable prerelease", output: "OpenCode 2.2.0-beta.1", wantVersion: "2.2.0", wantPrerelease: true},
+		{name: "invalid numeric suffix", output: "OpenCode 2.2.0-beta.01", wantVersion: "2.2.0", wantPrerelease: true},
+		{name: "build metadata", output: "OpenCode 2.2.0+a-b", wantVersion: "2.2.0+a-b"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fake := &fakeOpenCodeNative{now: time.Unix(1_000, 0), runs: []versionRun{{output: test.output}}}
+			got, found, err := newFakeOpenCodeDetector(fake, "/bin/opencode").detect(context.Background())
+			if err != nil || !found {
+				t.Fatalf("detect = %+v, found %v, err %v", got, found, err)
+			}
+			if got.Family != managedruntime.OpenCodeFamilyV2 || got.Version != test.wantVersion || got.Prerelease != test.wantPrerelease {
+				t.Fatalf("runtime = %+v, want v2 %s with prerelease=%v", got, test.wantVersion, test.wantPrerelease)
+			}
+		})
+	}
+}
+
 func TestOpenCodeNativeDetectionReportsBoundedOutputAfterRetries(t *testing.T) {
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {

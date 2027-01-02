@@ -69,6 +69,17 @@ type AttachmentStore = {
 };
 
 const storesByBundle = new Map<string, AttachmentStore>();
+const attachmentDraftListeners = new Set<() => void>();
+let attachmentDraftRevision = 0;
+
+export function answerAttachmentDraftRevision(): number {
+  return attachmentDraftRevision;
+}
+
+export function subscribeAnswerAttachmentDrafts(listener: () => void): () => void {
+  attachmentDraftListeners.add(listener);
+  return () => attachmentDraftListeners.delete(listener);
+}
 
 function publish(store: AttachmentStore) {
   store.snapshot = {
@@ -77,6 +88,8 @@ function publish(store: AttachmentStore) {
     generation: store.generation,
   };
   for (const listener of store.listeners) listener();
+  attachmentDraftRevision += 1;
+  for (const listener of attachmentDraftListeners) listener();
 }
 
 function disposeStore(store: AttachmentStore) {
@@ -235,6 +248,18 @@ function bundleKeyFor(
 ): string | null {
   if (!pendingId) return null;
   return `${taskId ?? ""}::${sessionId ?? ""}::${pendingId}`;
+}
+
+/** Whether a clarification has staged attachments, including an upload in flight. */
+export function hasAnswerAttachmentDraft(
+  taskId: string | null,
+  sessionId: string | null,
+  pendingId: string | null,
+): boolean {
+  const key = bundleKeyFor(taskId, sessionId, pendingId);
+  if (!key) return false;
+  const store = storesByBundle.get(key);
+  return Boolean(store && countFiles(store.files) > 0);
 }
 
 function findFile(files: AnswerAttachmentFiles, questionId: string, fileId: string) {

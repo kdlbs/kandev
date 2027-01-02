@@ -50,6 +50,8 @@ const (
 
 	clarificationResponseTemporarilyUnavailableCode    = "temporarily_unavailable"
 	clarificationResponseTemporarilyUnavailableMessage = "clarification response is temporarily unavailable"
+	clarificationSessionResumingCode                   = "session_resuming"
+	clarificationSessionRecoveryRequiredCode           = "session_recovery_required"
 )
 
 // clarificationPreClaimTimeout bounds the complete pre-claim response phase:
@@ -57,6 +59,10 @@ const (
 // variable so channel-controlled tests can exercise expiry without waiting
 // five seconds; production uses the five-second default.
 var clarificationPreClaimTimeout = 5 * time.Second
+
+// The detached answer waits outside the pre-claim work budget while restart
+// recovery restores the agent conversation.
+var clarificationRestoreWaitTimeout = 20 * time.Second
 
 // handlerMessageStore is the task repository surface used by HTTP handlers
 // and the Resolver.
@@ -181,6 +187,7 @@ type DetachedClarificationResume struct {
 // DetachedClarificationResumer acknowledges whether the orchestrator accepted
 // a detached answer before the handler exposes the bundle as terminal.
 type DetachedClarificationResumer interface {
+	WaitForDetachedClarification(ctx context.Context, taskID, sessionID string) error
 	ResumeDetachedClarification(ctx context.Context, request DetachedClarificationResume) error
 }
 
@@ -524,6 +531,13 @@ func (h *Handlers) httpRespond(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload: " + err.Error()})
 		return
 	}
+	responseController := http.NewResponseController(c.Writer)
+	responseDeadline := time.Now().Add(clarificationPreClaimTimeout + clarificationRestoreWaitTimeout + clarificationPersistenceTimeout + 5*time.Second)
+	if err := responseController.SetWriteDeadline(responseDeadline); err != nil && !errors.Is(err, http.ErrNotSupported) {
+		h.logger.Warn("failed to extend clarification response write deadline",
+			zap.String("pending_id", pendingID), zap.Error(err))
+	}
+	defer func() { _ = responseController.SetWriteDeadline(time.Time{}) }()
 
 	res, claimed, err := h.resolver.ResolveBundle(c.Request.Context(), pendingID, Outcome(body))
 	h.writeResolutionResult(c, pendingID, res, claimed, err)
@@ -559,6 +573,16 @@ func (h *Handlers) writeResolutionResult(c *gin.Context, pendingID string, res *
 		c.JSON(http.StatusServiceUnavailable, gin.H{
 			"error": clarificationResponseTemporarilyUnavailableMessage,
 			"code":  clarificationResponseTemporarilyUnavailableCode,
+		})
+	case errors.Is(err, ErrClarificationSessionResuming):
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"error": "session is still resuming",
+			"code":  clarificationSessionResumingCode,
+		})
+	case errors.Is(err, ErrClarificationSessionRecoveryRequired):
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"error": "agent session needs recovery",
+			"code":  clarificationSessionRecoveryRequiredCode,
 		})
 	case IsNotActiveError(err):
 		c.JSON(http.StatusConflict, gin.H{
@@ -681,8 +705,20 @@ type clarificationPreClaimState struct {
 // pre-claim timeout; post-claim work continues to use detached persistence
 // contexts.
 func clarificationPreClaimContext(ctx context.Context) (context.Context, context.CancelFunc) {
-	bounded, cancel := context.WithTimeout(ctx, clarificationPreClaimTimeout)
+	return clarificationPreClaimContextWithTimeout(ctx, clarificationPreClaimTimeout)
+}
+
+func clarificationPreClaimContextWithTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
+	bounded, cancel := context.WithTimeout(ctx, timeout)
 	return context.WithValue(bounded, clarificationPreClaimContextKey{}, clarificationPreClaimState{caller: ctx}), cancel
+}
+
+func clarificationPreClaimTimeRemaining(ctx context.Context) (time.Duration, bool) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return 0, false
+	}
+	return time.Until(deadline), true
 }
 
 func clarificationPreClaimCaller(ctx context.Context) context.Context {

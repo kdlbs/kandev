@@ -630,6 +630,30 @@ func (s *SQLiteStore) GetWorktreesByTaskID(ctx context.Context, taskID string) (
 	return s.scanWorktrees(rows)
 }
 
+// ListBranchHistoryByTaskID includes deleted worktree rows whose branch
+// metadata is retained for unarchive recovery. Ordinary inventory reads keep
+// excluding these rows.
+func (s *SQLiteStore) ListBranchHistoryByTaskID(ctx context.Context, taskID string) ([]*Worktree, error) {
+	rows, err := s.ro.QueryContext(ctx, s.ro.Rebind(`
+		SELECT `+worktreeSelectCols+`
+		FROM task_environment_repos ter
+		INNER JOIN task_environments te ON ter.task_environment_id = te.id
+		LEFT JOIN task_sessions s
+		  ON s.task_environment_id = te.id
+		 AND s.task_id = te.task_id
+		LEFT JOIN repositories r ON ter.repository_id = r.id
+		WHERE te.task_id = ?
+		  AND COALESCE(ter.worktree_id, '') <> ''
+		ORDER BY ter.created_at DESC
+	`), taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	return s.scanWorktrees(rows)
+}
+
 // GetWorktreesByRepositoryID retrieves all worktrees for a repository.
 func (s *SQLiteStore) GetWorktreesByRepositoryID(ctx context.Context, repoID string) ([]*Worktree, error) {
 	rows, err := s.ro.QueryContext(ctx, s.ro.Rebind(`

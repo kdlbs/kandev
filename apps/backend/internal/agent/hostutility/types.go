@@ -156,6 +156,7 @@ type ProfileCapabilityRequest struct {
 
 type ProfileCapabilityResult struct {
 	CopilotFusionTiers []string
+	OverriddenEnvKey   string `json:"overridden_env_key,omitempty"`
 	Capabilities       AgentCapabilities
 	ContextRevision    string
 	ReasonCode         string `json:"-"`

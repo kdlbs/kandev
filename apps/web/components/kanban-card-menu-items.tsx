@@ -3,6 +3,7 @@
 import { type ReactNode } from "react";
 import {
   IconArchive,
+  IconArchiveOff,
   IconArrowRight,
   IconBuildingWarehouse,
   IconFlag,
@@ -116,7 +117,9 @@ export type BuildKanbanCardMenuEntriesArgs = {
   onSelectPriority?: (priority: TaskPriority) => void;
   onEdit?: () => void;
   onArchive?: () => void;
+  onUnarchive?: () => void;
   onDelete?: () => void;
+  isUnarchiving?: boolean;
   onDetach?: () => void;
   /** Open the task in the task graph; absent for archived or multi-selection. */
   onShowGraph?: () => void;
@@ -569,5 +572,29 @@ export function buildDeleteEntry({
     destructive: true,
     disabled: isProcessing || !onDelete,
     onSelect: onDelete,
+  };
+}
+
+export function buildUnarchiveEntry({
+  isUnarchiving,
+  isProcessing,
+  onUnarchive,
+}: {
+  isUnarchiving?: boolean;
+  isProcessing: boolean;
+  onUnarchive?: () => void;
+}): KanbanCardMenuEntry {
+  return {
+    kind: "item",
+    key: "unarchive",
+    testId: "task-action-unarchive",
+    icon: isUnarchiving ? (
+      <IconLoader className="mr-2 h-4 w-4 animate-spin" />
+    ) : (
+      <IconArchiveOff className="mr-2 h-4 w-4" />
+    ),
+    label: t("task:unarchive"),
+    disabled: isProcessing || !onUnarchive,
+    onSelect: onUnarchive,
   };
 }

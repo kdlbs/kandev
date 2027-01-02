@@ -62,10 +62,20 @@ func (e *Executor) validateReuseEnvironmentInventoryWithIdentity(
 	} else if spec, ok := topLevelLaunchRepoSpec(req); ok {
 		specs = []RepoSpec{spec}
 	}
-	for _, spec := range specs {
-		if got := canonicalInventoryMatches(spec, rows, req.UseWorktree); got != 1 {
+	for index := range specs {
+		spec := &specs[index]
+		if canonicalInventoryMatches(*spec, rows, req.UseWorktree) == 0 {
+			repaired, err := e.repairSSHCloneBranchIdentity(ctx, req, env, spec, rows)
+			if err != nil {
+				return err
+			}
+			if repaired {
+				rows = env.Repos
+			}
+		}
+		if got := canonicalInventoryMatches(*spec, rows, req.UseWorktree); got != 1 {
 			return fmt.Errorf("%w: canonical workspace repository inventory has no matching entry for repository %q branch %q",
-				models.ErrWorkspaceReuseUnsafe, spec.RepositoryID, launchRepoBranchIdentitySlug(spec))
+				models.ErrWorkspaceReuseUnsafe, spec.RepositoryID, launchRepoBranchIdentitySlug(*spec))
 		}
 	}
 	return nil

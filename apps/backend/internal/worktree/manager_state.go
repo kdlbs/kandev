@@ -276,6 +276,27 @@ func (m *Manager) GetAllByTaskID(ctx context.Context, taskID string) ([]*Worktre
 	return m.store.GetWorktreesByTaskID(ctx, taskID)
 }
 
+// ListBranchHistoryByTaskID returns worktree history, including records
+// retained after archive cleanup for unarchive recovery.
+func (m *Manager) ListBranchHistoryByTaskID(ctx context.Context, taskID string) ([]*Worktree, error) {
+	if m.store == nil {
+		m.mu.RLock()
+		defer m.mu.RUnlock()
+		worktrees := make([]*Worktree, 0)
+		for _, wt := range m.worktrees {
+			if wt != nil && wt.TaskID == taskID {
+				worktrees = append(worktrees, wt)
+			}
+		}
+		return worktrees, nil
+	}
+	historyStore, ok := m.store.(BranchHistoryStore)
+	if !ok {
+		return nil, fmt.Errorf("worktree store does not support branch history")
+	}
+	return historyStore.ListBranchHistoryByTaskID(ctx, taskID)
+}
+
 type linkedWorktreeClass string
 
 const (

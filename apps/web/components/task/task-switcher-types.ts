@@ -124,6 +124,7 @@ export type TaskSwitcherProps = {
   onEditTask?: (task: TaskSwitcherItem) => void;
   onRenameTask?: (taskId: string, currentTitle: string) => void;
   onArchiveTask?: (taskId: string, opts?: { cascade?: boolean }) => void;
+  onUnarchiveTask?: (taskId: string) => void;
   onCreateSubtask?: (taskId: string, taskTitle: string) => void;
   onDeleteTask?: (taskId: string) => void;
   onDetachTask?: (taskId: string) => void;
@@ -143,6 +144,7 @@ export type TaskSwitcherProps = {
   onNestTask?: (taskId: string, parentTaskId: string) => void;
   pinnedTaskIds?: string[];
   deletingTaskId?: string | null;
+  unarchivingTaskIds?: ReadonlySet<string>;
   isLoading?: boolean;
   loadError?: string | null;
   onRetryLoad?: () => void;

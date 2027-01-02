@@ -47,6 +47,10 @@ type countingDetachedResumer struct {
 	calls atomic.Int32
 }
 
+func (r *countingDetachedResumer) WaitForDetachedClarification(context.Context, string, string) error {
+	return nil
+}
+
 type askUserQuestionResult struct {
 	response *ws.Message
 	err      error

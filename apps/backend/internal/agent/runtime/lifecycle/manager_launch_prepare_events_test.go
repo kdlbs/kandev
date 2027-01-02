@@ -55,6 +55,35 @@ func TestRepositoryPreparationRecorderRemainsLiveAfterLifecycleHandoff(t *testin
 	}
 }
 
+func TestReportRepositoryPreparationStepUpdatesNamedStep(t *testing.T) {
+	mgr, eventBus := newPrepareEventsTestManager(t, "profile-first-start-refresh")
+	ctx, finish := mgr.BeginRepositoryPreparation(context.Background(), "task-first-start", "session-first-start")
+	startedAt := time.Now().UTC()
+	mgr.ReportRepositoryPreparationStep(ctx, PrepareStep{
+		Name: "Refresh worktree base (widget)", Kind: PrepareStepKindWorktreeBaseRefresh,
+		Status: PrepareStepRunning, StartedAt: &startedAt,
+	})
+	endedAt := time.Now().UTC()
+	mgr.ReportRepositoryPreparationStep(ctx, PrepareStep{
+		Name: "Refresh worktree base (widget)", Kind: PrepareStepKindWorktreeBaseRefresh,
+		Status: PrepareStepCompleted, Output: "Advanced the worktree by 2 commit(s).",
+		Warning:   "The first fetch failed; the worktree uses its local base.",
+		StartedAt: &startedAt, EndedAt: &endedAt,
+	})
+
+	finish(nil)
+	completed := prepareCompletedPayloads(eventBus)
+	require.Len(t, completed, 1)
+	require.Len(t, completed[0].Steps, 1)
+	require.Equal(t, PrepareStepCompleted, completed[0].Steps[0].Status)
+	require.Equal(t, "Advanced the worktree by 2 commit(s).", completed[0].Steps[0].Output)
+	require.Equal(t, "The first fetch failed; the worktree uses its local base.", completed[0].Steps[0].Warning)
+	progress := prepareProgressPayloads(eventBus)
+	require.Len(t, progress, 2)
+	require.Equal(t, "running", progress[0].Status)
+	require.Equal(t, "completed", progress[1].Status)
+}
+
 func TestRepositoryPreparationPreservesUnsupportedFilterFailureCode(t *testing.T) {
 	mgr, _ := newPrepareEventsTestManager(t, "profile-unsupported-filter")
 	ctx, finish := mgr.BeginRepositoryPreparation(context.Background(), "task-filter", "session-filter")
@@ -72,6 +101,23 @@ func TestRepositoryPreparationPreservesUnsupportedFilterFailureCode(t *testing.T
 	require.Equal(t, repoclone.FailureCodeUnsupportedFilter, steps[0].FailureCode)
 	require.Equal(t, PrepareStepFailed, steps[0].Status)
 	finish(nil)
+}
+
+func TestRepositoryPreparationDoesNotRelabelSkippedWorktreeRefresh(t *testing.T) {
+	mgr, eventBus := newPrepareEventsTestManager(t, "profile-skipped-worktree-refresh")
+	ctx, finish := mgr.BeginRepositoryPreparation(context.Background(), "task-refresh", "session-refresh")
+	mgr.ReportRepositoryPreparationStep(ctx, PrepareStep{
+		Name: "Refresh worktree base (widget)", Kind: PrepareStepKindWorktreeBaseRefresh,
+		Status: PrepareStepSkipped, Output: "The checkout is not eligible for refresh.",
+	})
+
+	finish(errors.New("agent launch failed before lifecycle handoff"))
+
+	completed := prepareCompletedPayloads(eventBus)
+	require.Len(t, completed, 1)
+	require.Len(t, completed[0].Steps, 1)
+	require.Equal(t, PrepareStepSkipped, completed[0].Steps[0].Status)
+	require.Empty(t, completed[0].Steps[0].Error)
 }
 
 func TestRepositoryPreparationKeepsFetchAuthenticationFailureDuringFinalization(t *testing.T) {

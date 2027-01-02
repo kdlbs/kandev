@@ -326,6 +326,8 @@
   "profileInUseIntro": "このプロファイルは現在使用中。削除すると次に影響:",
   "profileInUseTasksIntro_one": "{{count}} 件のタスクがこのプロファイルを使用しています。削除すると、タスクはこのプロファイルを使い続けられません。",
   "profileInUseTasksIntro_other": "{{count}} 件のタスクがこのプロファイルを使用しています。削除すると、タスクはこのプロファイルを使い続けられません。",
+  "opencodeSavedLoginWarningDescription": "保存済みの OpenCode ログインは <0>{{apiKey}}</0> より優先されます。別のアカウントを使うには、このプロファイル用の新しいフォルダーを <1>{{dataHome}}</1> に設定してください。",
+  "opencodeSavedLoginWarningTitle": "OpenCode はこのキーの代わりに保存済みのログインを使用できます",
   "profileName": "プロファイル名",
   "profileNameRequired": "プロファイル名必須。",
   "profileNameRequiredDescription": "保存前にプロファイル名を入力。",

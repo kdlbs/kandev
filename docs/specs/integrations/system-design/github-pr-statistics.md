@@ -15,8 +15,8 @@ The GitHub panel remains independent of the seven sections that control
 
 ## Requirement mapping
 
-| Requirement | Design sections |
-| --- | --- |
+| Requirement                            | Design sections                                    |
+| -------------------------------------- | -------------------------------------------------- |
 | `REQ-INTEGRATIONS-GITHUB-PR-STATS-001` | Selection and rendering, HTTP filters, Aggregation |
 
 ## Selection and rendering
@@ -33,9 +33,8 @@ without resetting the Stats page or scroll container. Include both inputs in the
 Send both values through `fetchGitHubStats` with the existing no-store option.
 A current failure renders the existing localized fallback. A selection change or remount starts a fresh read.
 
-Keep one date control above the scrolling body. Below the full desktop breakpoint, place the overview tabs and
-date control below the title. Let the groups wrap without separating the three dates.
-Keep Copy Stats in the top bar and retain the desktop arrangement.
+Keep one date control above the scrolling body. The [shared shell](../../ui/system-design/stats-overview.md#shared-shell)
+owns its place and its phone menu.
 The grid retains three columns at large widths and two on phones. A successful empty response
 renders the existing cards. `PRsByDayChart` already omits an empty series.
 

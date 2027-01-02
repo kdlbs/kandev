@@ -388,6 +388,8 @@
   "profileInUseIntro": "此配置当前正在使用。删除后将影响以下内容：",
   "profileInUseTasksIntro_one": "{{count}} 个任务仍在使用此配置。删除后，该任务将无法继续使用此配置。",
   "profileInUseTasksIntro_other": "{{count}} 个任务仍在使用此配置。删除后，这些任务将无法继续使用此配置。",
+  "opencodeSavedLoginWarningDescription": "已保存的 OpenCode 登录会优先于 <0>{{apiKey}}</0>。如需使用其他账号，请将 <1>{{dataHome}}</1> 设置为此配置文件的新文件夹。",
+  "opencodeSavedLoginWarningTitle": "OpenCode 可能会使用已保存的登录，而不是此密钥",
   "profileName": "配置名称",
   "profileNameRequired": "配置名称为必填项。",
   "profileNameRequiredDescription": "保存前请输入配置名称。",

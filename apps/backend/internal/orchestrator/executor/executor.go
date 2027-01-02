@@ -264,7 +264,7 @@ var (
 	ErrExecutionNotFound         = errors.New("execution not found")
 	ErrSessionDeletionInProgress = errors.New("session deletion in progress")
 	ErrExecutionAlreadyRunning   = errors.New("execution already running")
-	ErrNoCloneURL                = errors.New("repository has no clone URL: provider owner and name are required")
+	ErrNoCloneURL                = errors.New("repository has no cloneable remote; add an origin remote or choose a local executor")
 	ErrTaskArchived              = errors.New("task is archived")
 	// ErrTaskCleanupActive is the lifecycle admission sentinel for a durable cleanup conflict.
 	ErrTaskCleanupActive   = lifecycle.ErrTaskCleanupActive
@@ -934,6 +934,8 @@ type LaunchOptions struct {
 	// its workflow dispatcher. Nil keeps the caller's existing start policy.
 	RequiredSessionState *models.TaskSessionState
 	TurnID               string
+	// FirstStartTurnID identifies only a turn created by this first-start dispatch.
+	FirstStartTurnID string
 	// DeliverySubmissionID binds a persisted direct first message to the
 	// initial agentctl prompt.
 	DeliverySubmissionID string
@@ -964,6 +966,10 @@ type LaunchOptions struct {
 	// selected session already has an active agent. Other internal launch paths
 	// retain their existing workspace reuse behavior.
 	RefuseIfAgentRunning bool
+	// RequireExecutorActor fails a prepared launch when executor admission does
+	// not establish an identity, preventing internal cold starts from becoming
+	// unscoped launches.
+	RequireExecutorActor bool
 	McpMode              string // MCP tool mode: empty task default, McpModeTaskTitlePending, McpModeConfig, McpModeOffice, McpModeAutomation, McpModeCoordinator, or McpModeManagedConversation
 	McpProfile           *mcpprofile.Context
 	Attachments          []v1.MessageAttachment

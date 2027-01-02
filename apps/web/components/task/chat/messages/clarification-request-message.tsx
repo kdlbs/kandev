@@ -14,6 +14,10 @@ import { QuestionImages } from "../question-images";
 import { QuestionImageGallery } from "../question-image-gallery";
 import { ClarificationChoiceImages } from "../clarification-choice-images";
 import { ClarificationMarkdown } from "../clarification-markdown";
+import {
+  clarificationDraftBundleKey,
+  useIsRetainedClarificationPanelVisible,
+} from "../clarification-draft-context";
 import { ClarificationInputOverlay } from "../clarification-input-overlay";
 import { ClarificationAttachmentSummary } from "../clarification-answer-attachments";
 import { AnswerRegionSummary } from "../question-review/answer-region-summary";
@@ -93,6 +97,10 @@ export function ClarificationRequestMessage({
     requestAnimationFrame(() => answerButtonRef.current?.focus());
   }, []);
   const metadata = comment.metadata as ClarificationRequestMetadata | undefined;
+  const draftBundleKey = metadata?.pending_id
+    ? clarificationDraftBundleKey(comment.session_id, metadata.pending_id)
+    : null;
+  const retainedInPanel = useIsRetainedClarificationPanelVisible(draftBundleKey);
 
   if (!metadata?.question) {
     return null;
@@ -105,7 +113,9 @@ export function ClarificationRequestMessage({
   const isExpired = status === "expired";
   const isCancelled = status === "cancelled";
   const canAnswerAsNewMessage =
-    !metadata.response && (status === "expired" || (status === "pending" && !isCurrentTurn));
+    !retainedInPanel &&
+    !metadata.response &&
+    (status === "expired" || (status === "pending" && !isCurrentTurn));
 
   const getStatusIndicator = () => {
     if (isAnswered) {
@@ -219,6 +229,7 @@ export function ClarificationRequestMessage({
                 <ClarificationInputOverlay
                   messages={messages}
                   mode="late"
+                  retainLateDraft
                   onLateAnswer={onLateAnswer}
                   initialAnswers={lateAnswerState?.snapshot?.answers ?? lateAnswerSnapshot?.answers}
                   lateAnswerState={lateAnswerState}

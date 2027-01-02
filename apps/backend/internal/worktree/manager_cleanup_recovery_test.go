@@ -51,6 +51,61 @@ func TestReleaseWorktreeReference_PreservesCurrentBranchRecoveryMetadata(t *test
 	}
 }
 
+func TestRecoverBranchStatusClassifiesResults(t *testing.T) {
+	repoPath := initGitRepoWithRemote(t)
+	mgr := newRecreateTestManager(t)
+	ctx := context.Background()
+	branchHead := strings.TrimSpace(runGit(t, repoPath, "rev-parse", "feature/pr-branch"))
+
+	cases := []struct {
+		name string
+		wt   *Worktree
+		ctx  context.Context
+		want string
+	}{
+		{
+			name: "local",
+			ctx:  ctx,
+			wt:   &Worktree{RepositoryPath: repoPath, Branch: "feature/pr-branch"},
+			want: BranchStatusLocal,
+		},
+		{
+			name: "changed",
+			ctx:  ctx,
+			wt: &Worktree{
+				RepositoryPath: repoPath, Branch: "main", BranchOwner: BranchOwnerManaged,
+				RecoveryHeadSHA: branchHead,
+			},
+			want: BranchStatusChanged,
+		},
+		{
+			name: "missing",
+			ctx:  ctx,
+			wt:   &Worktree{RepositoryPath: repoPath, Branch: "feature/never-existed"},
+			want: BranchStatusMissing,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := mgr.RecoverBranchStatus(tc.ctx, tc.wt); got != tc.want {
+				t.Fatalf("RecoverBranchStatus() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+
+	archiveDeletesLocalBranch(t, repoPath, "feature/pr-branch")
+	remoteOnly := &Worktree{RepositoryPath: repoPath, Branch: "feature/pr-branch"}
+	if got := mgr.RecoverBranchStatus(ctx, remoteOnly); got != BranchStatusRemote {
+		t.Fatalf("remote-only status = %q, want %q", got, BranchStatusRemote)
+	}
+
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if got := mgr.RecoverBranchStatus(canceled, remoteOnly); got != BranchStatusUnknown {
+		t.Fatalf("status after canceled Git check = %q, want %q", got, BranchStatusUnknown)
+	}
+}
+
 func (h *cleanupOrderRecordingScriptHandler) ExecuteSetupScript(context.Context, ScriptExecutionRequest) error {
 	return nil
 }

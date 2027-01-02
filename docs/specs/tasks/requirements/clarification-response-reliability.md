@@ -31,6 +31,8 @@ result on desktop and phone but does not decide whether a bundle was accepted.
   accepted outcome and can be attempted again without duplicate delivery.
 - **Ambiguous transport result:** A client-side timeout or connection failure
   where the client did not receive the server's authoritative result.
+- **Restart restore:** The background work that reloads an interrupted agent
+  conversation after a backend restart, without sending a prompt.
 
 ## Requirements
 
@@ -48,7 +50,7 @@ response reached the agent.
 
 - **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-001.1:** When a user submits or
   skips an active clarification, the client shall leave the submitting state
-  within 40 seconds. It shall show the accepted outcome, the expired outcome,
+  within 60 seconds. It shall show the accepted outcome, the expired outcome,
   or a retryable error.
 - **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-001.2:** When pre-claim work
   cannot complete within five seconds, the endpoint shall return HTTP 503 with
@@ -67,6 +69,24 @@ response reached the agent.
   pending-ID-leading index after fresh initialization or an existing-database
   startup. Unrelated message history shall not require a full message-table
   scan.
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-001.6:** When a user answers a
+  question while the restart restore of its session is queued or running, the
+  response shall wait up to 20 seconds for that restore. When the restore
+  succeeds within that time, the agent shall receive the answer exactly once
+  from that one submission. While a response waits, no request shall report the
+  question as answered.
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-001.7:** When the restore is
+  still unfinished after that wait, the endpoint shall return HTTP 503 with
+  machine code `session_resuming`. When the restore has ended and the session
+  still needs recovery, the endpoint shall return HTTP 503 with machine code
+  `session_recovery_required`. In both cases the question shall stay answerable
+  and no answer shall be sent to the agent.
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-001.8:** On desktop and phone,
+  the interface shall explain each code from `.7` in the user's language and
+  keep the behavior in `.4`. For `session_resuming` it shall say that the
+  session is still resuming and the answer is kept. For
+  `session_recovery_required` it shall tell the user to open the task and
+  recover the session before they retry.
 
 ### REQ-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002: Unsubmitted answer continuity
 
@@ -101,6 +121,22 @@ without entering their answers again.
 - **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.7:** A desktop/phone layout
   change shall preserve the same draft and question position. Answer retention
   shall not reset unrelated task panels or their pending focus state.
+
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.8:** When a newer turn
+  supersedes a question in which the user has started an answer, the task chat
+  question panel shall stay open with the same choices, text, attachments, and
+  position. It shall say that the agent has moved on and that the response will
+  be sent as a new message.
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.9:** Sending from that panel
+  shall use late-answer delivery. Closing it shall send nothing. Until a reload,
+  the question's transcript entry shall reopen with the unsent answers.
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.10:** When the agent asks
+  another question while that panel is open, the panel shall stay in place and
+  say that another question is waiting. The new question shall open after the
+  user sends or closes the first one.
+- **AC-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-002.11:** The retained panel
+  shall not block the chat composer, workflow progress, or the agent. A
+  superseded question without a started answer shall leave the panel as before.
 
 ### REQ-TASKS-CLARIFICATION-RESPONSE-RELIABILITY-003: Answer keys follow the chat submit setting
 
@@ -142,5 +178,4 @@ shown key that does not send.
   explicit rejection action.
 - Preserving unsubmitted answers across reloads, browser tabs, devices, or
   backend installations.
-- Extending historical late-answer admission, Quick Chat, or Inbox draft
-  retention beyond their existing contracts.
+- Extending Quick Chat or Inbox draft retention beyond their existing contracts.

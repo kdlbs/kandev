@@ -261,28 +261,29 @@ type RelatedTasks struct {
 // than reaching into the repos directly so document writes still go
 // through DocumentService and emit the same revision/event side effects.
 type HandoffService struct {
-	tasks                   repository.TaskRepository
-	docs                    *DocumentService
-	docsRepo                repository.DocumentRepository
-	blockers                BlockerRepository
-	wsGroups                WorkspaceGroupRepo
-	sessions                SessionWorktreeReader
-	cleaner                 WorkspaceCleaner
-	runCanceller            RunCanceller
-	gitArchiveCapture       GitArchiveCapture
-	eventPublisher          TaskEventPublisher
-	vacancyReconciler       VacatedStepReconciler
-	resourceCleaner         TaskResourceCleaner
-	taskAccessCheck         func(ctx context.Context, taskID string) error
-	agentProjectActionCheck func(ctx context.Context, projectID, taskID string) error
-	comments                CommentReader
-	sessionCeilingReleaser  SessionCeilingReleaser
-	logger                  *logger.Logger
-	parentLock              parentMutex
-	archiveCascadeLock      sync.Map
-	partialArchiveMu        sync.Mutex
-	partialArchiveIDs       map[string]string
-	workspaceGroupLock      parentMutex
+	tasks                       repository.TaskRepository
+	docs                        *DocumentService
+	docsRepo                    repository.DocumentRepository
+	blockers                    BlockerRepository
+	wsGroups                    WorkspaceGroupRepo
+	sessions                    SessionWorktreeReader
+	cleaner                     WorkspaceCleaner
+	runCanceller                RunCanceller
+	gitArchiveCapture           GitArchiveCapture
+	eventPublisher              TaskEventPublisher
+	vacancyReconciler           VacatedStepReconciler
+	resourceCleaner             TaskResourceCleaner
+	taskAccessCheck             func(ctx context.Context, taskID string) error
+	agentProjectActionCheck     func(ctx context.Context, projectID, taskID string) error
+	comments                    CommentReader
+	sessionCeilingReleaser      SessionCeilingReleaser
+	logger                      *logger.Logger
+	parentLock                  parentMutex
+	archiveCascadeLock          sync.Map
+	partialArchiveMu            sync.Mutex
+	partialArchiveIDs           map[string]string
+	workspaceGroupLock          parentMutex
+	unarchiveCleanupWaitTimeout time.Duration
 }
 
 // SetAgentProjectActionAuthorizer wires project membership checks for the

@@ -22,6 +22,7 @@ import { useTaskDetachDialog } from "@/hooks/use-detach-task";
 import { useNestTaskByDrag } from "@/hooks/use-nest-task";
 import { useSidebarSelection, SidebarBulkDialogs } from "./task-session-sidebar-selection";
 import { useTaskRemoval } from "@/hooks/use-task-removal";
+import { useUnarchiveTask } from "@/hooks/use-unarchive-task";
 import { repositorySlug } from "@/lib/repository-slug";
 import {
   buildSwitchToSession,
@@ -46,6 +47,7 @@ import type { WipQueueStatus } from "@/lib/kanban/wip-queue";
 import { applySidebarPageMetadata } from "./sidebar-page-metadata";
 import { findSidebarTask } from "./task-session-sidebar-task-lookup";
 import { useArchiveActions } from "./task-session-sidebar-archive-actions";
+import { announceTaskUnarchived } from "@/lib/tasks/task-unarchived-events";
 
 type TaskSessionSidebarProps = {
   workspaceId: string | null;
@@ -485,6 +487,16 @@ export const TaskSessionSidebar = memo(function TaskSessionSidebar({
   const highlightedSelectedTaskId = onTaskRoute ? selectedTaskId : null;
 
   const sidebarActions = useSidebarActions(store, allTasks, workspaceId);
+  const { pendingTaskIds: unarchivingTaskIds, unarchive } = useUnarchiveTask();
+  const handleUnarchiveTask = useCallback(
+    (taskId: string) => {
+      void unarchive(taskId, (settledTaskId, isActive) => {
+        page.refresh();
+        if (isActive) announceTaskUnarchived(settledTaskId);
+      });
+    },
+    [page.refresh, unarchive],
+  );
   const { preparingTaskId, taskMoveError } = sidebarActions;
   const taskLinkHandlers = useSidebarTaskLinking(workspaceId, sidebarActions);
   const repositories =
@@ -555,6 +567,8 @@ export const TaskSessionSidebar = memo(function TaskSessionSidebar({
     collapsedSubtaskParents,
     toggleSubtaskCollapsed,
     sidebarActions,
+    onUnarchiveTask: handleUnarchiveTask,
+    unarchivingTaskIds,
     taskLinkHandlers,
     pinnedTaskIds,
     togglePinnedTask,
