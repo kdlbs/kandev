@@ -99,6 +99,7 @@ export function WorkspaceAppsSettings({
               <Switch
                 id={id}
                 data-testid={`workspace-${app.id}-switch`}
+                aria-label={t(app.labelKey)}
                 checked={enabled}
                 disabled={!canConfigure}
                 onCheckedChange={handleChange}

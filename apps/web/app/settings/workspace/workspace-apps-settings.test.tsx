@@ -131,7 +131,8 @@ describe("WorkspaceAppsSettings", () => {
     const { onChange } = renderSettings(KANBAN_WORKSPACE);
     expect(screen.getByTestId("workspace-kanban-icon")).toBeTruthy();
     expect(screen.getByText("Boards, lists and threads for your tasks")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("workspace-kanban-switch"));
+    const toggle = screen.getByRole("switch", { name: "Kanban" });
+    fireEvent.click(toggle);
     expect(onChange).toHaveBeenCalledWith(false);
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
