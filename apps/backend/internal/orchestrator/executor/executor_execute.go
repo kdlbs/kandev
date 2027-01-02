@@ -18,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/constants"
 	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/gitconfigenv"
@@ -2348,6 +2349,12 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 			ctx, err = e.executorAdmission(ctx, session.ID, executorID, session.ExecutorProfileID)
 			if err != nil {
 				return nil, err
+			}
+		}
+		if startAgent && opts.RequireExecutorActor {
+			identity, ok := authn.IdentityFromContext(ctx)
+			if !ok || (!identity.Synthetic && strings.TrimSpace(identity.UserID) == "") {
+				return nil, ErrExecutorActorUnavailable
 			}
 		}
 		sessionOwned = true

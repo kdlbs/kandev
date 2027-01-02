@@ -964,6 +964,10 @@ type LaunchOptions struct {
 	// selected session already has an active agent. Other internal launch paths
 	// retain their existing workspace reuse behavior.
 	RefuseIfAgentRunning bool
+	// RequireExecutorActor fails a prepared launch when executor admission does
+	// not establish an identity, preventing internal cold starts from becoming
+	// unscoped launches.
+	RequireExecutorActor bool
 	McpMode              string // MCP tool mode: empty task default, McpModeTaskTitlePending, McpModeConfig, McpModeOffice, McpModeAutomation, McpModeCoordinator, or McpModeManagedConversation
 	McpProfile           *mcpprofile.Context
 	Attachments          []v1.MessageAttachment
