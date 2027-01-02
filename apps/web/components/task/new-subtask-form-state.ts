@@ -151,6 +151,7 @@ export function useSubtaskFormState(workspaceId: string | null): CanonicalSubtas
       repos.removeRemoteRepo,
       repos.updateRemoteRepo,
       repos.resetRepositorySelections,
+      repos.clearRepositorySelections,
       branchesByUrl,
       prInfoByUrl,
       agentProfileId,
@@ -228,6 +229,7 @@ function buildSubtaskRepositoryState(repos: SubtaskFormStateValues["repos"]) {
     removeRemoteRepo: repos.removeRemoteRepo,
     updateRemoteRepo: repos.updateRemoteRepo,
     resetRepositorySelections: repos.resetRepositorySelections,
+    clearRepositorySelections: repos.clearRepositorySelections,
   };
 }
 

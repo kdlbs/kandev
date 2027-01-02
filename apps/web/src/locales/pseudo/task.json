@@ -108,6 +108,8 @@
   "workspaceContentsCount_one": "Ŵōŕķśƥàćē ćōńţēńţś ({{count}})",
   "workspaceContentsCount_other": "Ŵōŕķśƥàćē ćōńţēńţś ({{count}})",
   "addRepositoryFolder": "Àďď Ŕēƥōśĩţōŕŷ/Ƒōĺďēŕ",
+  "clearAll": "Ćĺēàŕ àĺĺ",
+  "clearAllHint": "Ŕēḿōvē àĺĺ śēĺēćţēď ŕēƥōśĩţōŕĩēś àńď ƒōĺďēŕś",
   "repositorySources": "Ŕēƥōśĩţōŕŷ śōũŕćēś",
   "repositorySourceLocal": "Ĺōćàĺ",
   "repositoryPickerSearch": "Śēàŕćĥ ŕēƥōśĩţōŕĩēś",

@@ -115,6 +115,7 @@ export function MixedRepositoryChips(props: MixedRepositoryChipsProps) {
     fs: props.fs,
     selectionCount: selections.length,
     isLocalExecutor: props.isLocalExecutor,
+    repositoryLocked: props.repositoryLocked,
     onCreateRepository: props.onCreateRepository,
     onFolderSelectionAdded: props.onFolderSelectionAdded,
     onRepositorySelectionAdded: props.onRepositorySelectionAdded,
@@ -196,6 +197,7 @@ export function MixedRepositoryChips(props: MixedRepositoryChipsProps) {
       repositoriesRefreshing={props.repositoriesRefreshing}
       sourceActionPlacement={props.sourceActionPlacement}
       sourceActionTarget={props.sourceActionTarget}
+      onClearAll={actions.clearAll}
     />
   );
 }

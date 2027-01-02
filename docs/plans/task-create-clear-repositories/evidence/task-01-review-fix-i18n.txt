@@ -1,0 +1,566 @@
+
+> @kandev/web@0.1.0 i18n:check /home/jnmanso/.kandev/tasks/investigate-how-we-c_kiwgkjck/kdlbs-kandev/apps/web
+> node scripts/check-i18n-keys.mjs && node scripts/check-trans-indices.mjs && node scripts/check-inline-plurals.mjs && node scripts/check-module-scope-t.mjs && node scripts/check-no-em-dash-ui.mjs && node scripts/check-nonjsx-copy.mjs
+
+
+⚠ 932 catalog entr(ies) not referenced in source:
+  account:apiTokens
+  account:apiTokensBlurb
+  account:selectWorkspace
+  account:workspace
+  agents:cliVersionLabel
+  agents:cliVersionUnknown
+  agents:detectedAt
+  agents:dynamicCandidatePickerDescription
+  agents:dynamicPolicyOutcomeHelp
+  agents:dynamicPolicyRetryHelp
+  agents:dynamicPolicyWaitHelp
+  agents:dynamicRouteAction
+  agents:dynamicRouteActionInfo
+  agents:dynamicRouteRetryDescription
+  agents:dynamicRouteStopDescription
+  agents:dynamicRouteTryNextDescription
+  agents:mcpStrategyOption
+  agents:runtimeAvailableBody
+  agents:runtimeAvailableTitle
+  agents:runtimeFailedTitle
+  … and 912 more
+✓ i18n keys OK — 11877 key(s) referenced, 16162 en entr(ies), 932 orphan(s), pseudo in sync. fr, ja, ko, pt-pt, zh-cn, zh-hk, zh-tw complete.
+✓ <Trans> indices OK — 112 element(s) checked.
+✓ no inline English plurals — count-bearing messages use _one/_other.
+✓ no module-scope t() — all copy resolves at render.
+✓ no em dashes in public copy or locale values.
+✓ no non-JSX copy — 5213 guarded file(s) checked.
+
+> @kandev/web@0.1.0 i18n:parity /home/jnmanso/.kandev/tasks/investigate-how-we-c_kiwgkjck/kdlbs-kandev/apps/web
+> node scripts/i18n-parity.mjs
+
+scanned 38 namespace(s) / 16162 en key(s) across 7 locale(s) from /home/jnmanso/.kandev/tasks/investigate-how-we-c_kiwgkjck/kdlbs-kandev/apps/web/src/locales
+
+MISSING KEYS — the en column is the denominator, not a finding.
+
+namespace              en    fr    ja    ko  pt-pt  zh-cn  zh-hk  zh-tw
+-----------------------------------------------------------------------
+account.json          112     0     0     0      0      0      0      0
+agents.json           707     0     0     0      0      0      0      0
+auth.json              28     0     0     0      0      0      0      0
+automations.json      464     0     0     0      0      0      0      0
+canvases.json         180     0     0     0      0      0      0      0
+chat.json             256     0     0     0      0      0      0      0
+common.json           584     0     0     0      0      0      0      0
+configChat.json        36     0     0     0      0      0      0      0
+coordinator.json      754     0     0     0      0      0      0      0
+diff.json              66     0     0     0      0      0      0      0
+editors.json           97     0     0     0      0      0      0      0
+executors.json        660     0     0     0      0      0      0      0
+failedInbox.json       16     0     0     0      0      0      0      0
+github.json           715     0     0     0      0      0      0      0
+gitlab.json           388     0     0     0      0      0      0      0
+inboxHistory.json      23     0     0     0      0      0      0      0
+integrations.json     198     0     0     0      0      0      0      0
+jira.json             229     0     0     0      0      0      0      0
+kanban.json           136     0     0     0      0      0      0      0
+linear.json           184     0     0     0      0      0      0      0
+lsp.json               79     0     0     0      0      0      0      0
+needsYouInbox.json     69     0     0     0      0      0      0      0
+office.json          1068     0     0     0      0      0      0      0
+orgs.json              37     0     0     0      0      0      0      0
+plugins.json          348     0     0     0      0      0      0      0
+projects.json         150     0     0     0      0      0      0      0
+review.json           100     0     0     0      0      0      0      0
+sentry.json           174     0     0     0      0      0      0      0
+settings.json        1645     0     0     0      0      0      0      0
+sidebar.json          263     0     0     0      0      0      0      0
+startup.json           49     0     0     0      0      0      0      0
+stats.json            198     0     0     0      0      0      0      0
+system.json          1340     0     0     0      0      0      0      0
+task.json            3849     0     0     0      0      0      0      0
+tasks.json             92     0     0     0      0      0      0      0
+threads.json          152     0     0     0      0      0      0      0
+workflows.json        386     0     0     0      0      0      0      0
+workspaces.json       330     0     0     0      0      0      0      0
+-----------------------------------------------------------------------
+TOTAL               16162     0     0     0      0      0      0      0
+
+EXTRA KEYS — present in the locale, absent from en; a rename or deletion nobody propagated.
+
+  fr / account: selectedWorkspaceCount_many
+  fr / account: unavailableWorkspaceCount_many
+  fr / agents: availableCommandsCount_many
+  fr / agents: cliFlagsEnabledCount_many
+  fr / agents: profileCount_many
+  fr / agents: modelConfigurationDimensions_many
+  fr / agents: runtimeSummaryTitle_many
+  fr / agents: runtimeOtherRegistrations_many
+  fr / agents: copilotRuntimeProfilesAffected_many
+  fr / agents: runtimeGroupAvailable_many
+  fr / agents: runtimeGroupUpToDate_many
+  fr / agents: runtimeGroupUnknown_many
+  fr / agents: runtimeGroupExternal_many
+  fr / agents: runtimeGroupUnavailable_many
+  fr / agents: runtimeIndividualOnlyNote_many
+  fr / agents: runtimeUpdatesOpen_many
+  fr / agents: runtimeUpdateAll_many
+  fr / agents: runtimeUpdateSelected_many
+  fr / agents: runtimeUpdateRetryFailed_many
+  fr / agents: runtimeUpdatePreviewFailed_many
+  fr / agents: runtimeUpdateSelectAllLabel_many
+  fr / automations: recentRuns_many
+  fr / automations: runsCount_many
+  fr / automations: toolsSummaryPluginTools_many
+  fr / automations: importSkippedOtherModes_many
+  fr / canvases: fileCount_many
+  fr / chat: providerRecoveryExhaustedBody_many
+  fr / chat: queueCapacityFull_many
+  fr / chat: queueCapacity_many
+  fr / chat: queueChipExpand_many
+  fr / chat: queueCount_many
+  fr / chat: queuedCount_many
+  fr / chat: retainedTurnRecoveryAttemptsStarted_many
+  fr / chat: retainedTurnRecoveryExhaustedBody_many
+  fr / chat: retainedTurnRecoveryWindowExpiredBody_many
+  fr / chat: turnGroupToolCalls_many
+  fr / chat: activityCommands_many
+  fr / chat: activityReads_many
+  fr / chat: activityEdits_many
+  fr / chat: activitySearches_many
+  fr / common: activeSubagents_many
+  fr / common: andMoreFiles_many
+  fr / common: gitOperationFailedInRepos_many
+  fr / common: gitOperationPartialDescription_many
+  fr / common: gitOperationSucceededInRepos_many
+  fr / common: newReleases_many
+  fr / common: resetWatchDeleteTasks_many
+  fr / common: showingRange_many
+  fr / common: demoFileOption_many
+  fr / common: demoShowingFixtures_many
+  fr / common: demoShowingMessages_many
+  fr / common: relativeDaysAgo_many
+  fr / common: relativeHoursAgo_many
+  fr / common: relativeMinutesAgo_many
+  fr / common: relativeSecondsAgo_many
+  fr / common: sidebarSeconds_many
+  fr / common: sidebarMinutes_many
+  fr / common: sidebarHours_many
+  fr / common: sidebarDays_many
+  fr / common: sidebarWeeks_many
+  fr / common: sidebarYears_many
+  fr / coordinator: unresolvedThreads_many
+  fr / coordinator: emptyNeedsYouWorkingCount_many
+  fr / coordinator: toastNextCount_many
+  fr / coordinator: activityChipSources_many
+  fr / coordinator: activityChipFailed_many
+  fr / coordinator: activityAuthDeniedRepeated_many
+  fr / coordinator: goalNoteCriteria_many
+  fr / coordinator: cardWatchesBoards_many
+  fr / coordinator: cardNeedsApproval_many
+  fr / coordinator: cardStandingOrders_many
+  fr / coordinator: setupGoalValue_many
+  fr / coordinator: autonomyPending_many
+  fr / coordinator: autonomyWhy_many
+  fr / coordinator: wokenByEvents_many
+  fr / coordinator: wokenByDenied_many
+  fr / coordinator: watchesProjectSetCount_many
+  fr / coordinator: copilotProjectsMore_many
+  fr / coordinator: learningWindowDays_many
+  fr / coordinator: learningMeasureDollars_many
+  fr / coordinator: learningMeasureWait_many
+  fr / coordinator: learningTurns_many
+  fr / coordinator: learningItems_many
+  fr / diff: staleFindingsForThisFile_many
+  fr / diff: walkthroughCommentCount_many
+  fr / diff: walkthroughStepOption_many
+  fr / editors: commentCount_many
+  fr / editors: commentMarkerTitle_many
+  fr / executors: connectedActiveSprites_many
+  fr / executors: envVarsConfiguredCount_many
+  fr / executors: kubernetesConfirmCombinedSessions_many
+  fr / executors: kubernetesConfirmConnectionSessions_many
+  fr / executors: kubernetesConfirmWorkloadSessions_many
+  fr / executors: kubernetesRestarts_many
+  fr / executors: providerLifetimeDays_many
+  fr / executors: providerLifetimeHours_many
+  fr / executors: providerLifetimeMinutes_many
+  fr / executors: providerLifetimeSeconds_many
+  fr / executors: relatedDockerContainersRemoved_many
+  fr / executors: sshConfirmRunningSessions_many
+  fr / executors: sshReachabilityConsecutiveFailures_many
+  fr / github: blockedNeedsApprovals_many
+  fr / github: checksFailedCount_many
+  fr / github: checksPassedCount_many
+  fr / github: checksPendingCount_many
+  fr / github: checksSkippedCount_many
+  fr / github: deletedTasks_many
+  fr / github: foundNewIssues_many
+  fr / github: foundNewPrs_many
+  fr / github: prDiscoveryAffectedTargets_many
+  fr / github: pendingReviews_many
+  fr / github: prsOnDay_many
+  fr / github: pullRequestCount_many
+  fr / github: pullRequestCountCiStatusAria_many
+  fr / github: pullRequestStatuses_many
+  fr / github: pullRequestsLinkedToTask_many
+  fr / github: resetCompleteDeletedTasks_many
+  fr / github: thisAppRegistrationIsShared_many
+  fr / github: unresolvedComments_many
+  fr / github: usedByWorkspaces_many
+  fr / github: timeAgoMinutes_many
+  fr / github: timeAgoHours_many
+  fr / github: timeAgoDays_many
+  fr / github: timeAgoWeeks_many
+  fr / github: timeAgoMonths_many
+  fr / github: timeAgoYears_many
+  fr / github: mergeQueueEstimate_many
+  fr / github: mergeQueuePositionAndEstimate_many
+  fr / github: automationEnabled_many
+  fr / gitlab: approvedCount_many
+  fr / gitlab: foundMatchingIssues_many
+  fr / gitlab: foundMatchingMergeRequests_many
+  fr / gitlab: intervalMinutesLabel_many
+  fr / gitlab: intervalMinutes_many
+  fr / gitlab: issueWatchReset_many
+  fr / gitlab: reviewWatchReset_many
+  fr / gitlab: mrPopoverAwaitingCount_many
+  fr / gitlab: mrPopoverUnresolvedComments_many
+  fr / gitlab: mergeRequestStatuses_many
+  fr / gitlab: mrChipAriaLabelMulti_many
+  fr / integrations: approvedCount_many
+  fr / integrations: botComments_many
+  fr / integrations: changesRequestedCount_many
+  fr / integrations: commentCount_many
+  fr / integrations: commitChangedFiles_many
+  fr / integrations: createPrCommitsAhead_many
+  fr / integrations: failedCount_many
+  fr / integrations: filesChanged_many
+  fr / integrations: otherCount_many
+  fr / integrations: passedCount_many
+  fr / integrations: pendingCount_many
+  fr / integrations: pullRequestCount_many
+  fr / integrations: pullRequestShortCount_many
+  fr / integrations: linkedProviderPullRequests_many
+  fr / integrations: pushCommitsToRemote_many
+  fr / integrations: requestedCount_many
+  fr / integrations: reviewCount_many
+  fr / integrations: unresolvedComments_many
+  fr / integrations: cursorPaginationSummary_many
+  fr / integrations: resultCount_many
+  fr / jira: cookieExpiresInDays_many
+  fr / jira: cookieExpiresInHours_many
+  fr / jira: foundNewTickets_many
+  fr / jira: intervalMinutes_many
+  fr / jira: matchedTickets_many
+  fr / jira: resetCompleteDeletedTasks_many
+  fr / jira: ticketOnThisPage_many
+  fr / kanban: archiveCount_many
+  fr / kanban: blockedByCount_many
+  fr / kanban: deleteCount_many
+  fr / kanban: queuedCount_many
+  fr / kanban: selectedFilterCount_many
+  fr / kanban: sessionCount_many
+  fr / kanban: bulkSelected_many
+  fr / linear: foundNewIssues_many
+  fr / linear: intervalMinutes_many
+  fr / linear: resetCompleteDeletedTasks_many
+  fr / lsp: activeWorkItems_many
+  fr / lsp: elapsedHours_many
+  fr / lsp: elapsedMinutes_many
+  fr / lsp: elapsedSeconds_many
+  fr / needsYouInbox: hiddenNotice_many
+  fr / needsYouInbox: questionCount_many
+  fr / needsYouInbox: failedClauseSome_many
+  fr / office: activeSessionCount_many
+  fr / office: agentCount_many
+  fr / office: agentWorkedForSecondsRanCommands_many
+  fr / office: agentWorkingForSecondsRanCommands_many
+  fr / office: configSyncEverySeconds_many
+  fr / office: configSyncWarningsRemainder_many
+  fr / office: countAvailable_many
+  fr / office: countDone_many
+  fr / office: countInProgress_many
+  fr / office: countLive_many
+  fr / office: exportFilesCount_many
+  fr / office: foundWorkspacesOnFilesystem_many
+  fr / office: missingCount_many
+  fr / office: participantsSelected_many
+  fr / office: pauseWorkspacePartialFailure_many
+  fr / office: pausedConsecutiveFailures_many
+  fr / office: repoCount_many
+  fr / office: routineSavedScheduleDeleteFailed_many
+  fr / office: runCount_many
+  fr / office: skillCount_many
+  fr / office: taskCount_many
+  fr / plugins: canvasesAvailable_many
+  fr / plugins: managedChatPaused_many
+  fr / plugins: managedChatQueuedCount_many
+  fr / plugins: managedChatTokenTotal_many
+  fr / plugins: pluginsAvailable_many
+  fr / plugins: syncInstalled_many
+  fr / plugins: syncMissing_many
+  fr / plugins: syncSideloaded_many
+  fr / review: acrossFileCount_many
+  fr / review: findingCount_many
+  fr / review: goToFindings_many
+  fr / review: openFindingCount_many
+  fr / review: pendingCommentCount_many
+  fr / sentry: cantDeleteInstanceInUse_many
+  fr / sentry: eventsCount_many
+  fr / sentry: foundNewIssues_many
+  fr / sentry: intervalMinutes_many
+  fr / sentry: projectsSelected_many
+  fr / sentry: resetCompleteDeletedTasks_many
+  fr / sentry: usersCount_many
+  fr / settings: activeSprites_many
+  fr / settings: diagnosticSelectedSessions_many
+  fr / settings: diagnosticSessionsDescription_many
+  fr / settings: externalMcpCategoryCount_many
+  fr / settings: externalMcpToolCount_many
+  fr / settings: settingsSearchResults_many
+  fr / settings: mcpChoiceCount_many
+  fr / settings: mcpSelectedCount_many
+  fr / settings: mcpProfileUsage_many
+  fr / settings: mcpAutomationUsage_many
+  fr / settings: mcpRepositoryUsage_many
+  fr / settings: mcpTaskUsage_many
+  fr / settings: mcpSessionUsage_many
+  fr / settings: builtinMcp.registeredTools_many
+  fr / settings: promptRemovedWhileEditing_many
+  fr / settings: promptConflictBanner_many
+  fr / settings: promptConflictReviewIntro_many
+  fr / settings: promptConflictBannerTitle_many
+  fr / settings: promptRemovalDeleteRepositoryOnly_many
+  fr / settings: sshManager.usedBy_many
+  fr / settings: sshManager.ui.references_many
+  fr / settings: sshManager.experience.issueCount_many
+  fr / sidebar: pluginPageStatus_many
+  fr / sidebar: bulkArchiveFailed_many
+  fr / sidebar: bulkDeleteFailed_many
+  fr / sidebar: maxViews_many
+  fr / sidebar: queuedPromptCount_many
+  fr / sidebar: quickChatTerminalTab_many
+  fr / sidebar: quickChatCloseTerminal_many
+  fr / sidebar: runErrors_many
+  fr / sidebar: selectedTaskCount_many
+  fr / sidebar: controlCircuits.blocking_many
+  fr / sidebar: controlCircuits.failures_many
+  fr / startup: duration.milliseconds_many
+  fr / startup: duration.minutes_many
+  fr / startup: duration.seconds_many
+  fr / startup: unit.bytes_many
+  fr / startup: unit.messages_many
+  fr / startup: unit.rows_many
+  fr / startup: unit.sessions_many
+  fr / startup: unit.stores_many
+  fr / startup: unit.turns_many
+  fr / stats: completedCount_many
+  fr / stats: filesChangedCount_many
+  fr / stats: inProgressCount_many
+  fr / stats: repoMessagesCount_many
+  fr / stats: repoSessionsCount_many
+  fr / stats: repoTasksCount_many
+  fr / stats: repoTurnsCount_many
+  fr / stats: subtitleSessionCount_many
+  fr / stats: subtitleTaskCount_many
+  fr / stats: summaryGitActivity_many
+  fr / stats: summaryRepos_many
+  fr / stats: summaryTopRepo_many
+  fr / system: backupsRetention_many
+  fr / system: archivedData.targetRemoved_many
+  fr / system: archivedData.targetEstimated_many
+  fr / system: archivedData.targetOversized_many
+  fr / system: archivedData.skipped_many
+  fr / system: healthIssueCount_many
+  fr / system: issuesNeedAttention_many
+  fr / system: retentionDeletionTotal_many
+  fr / system: retentionRecords_many
+  fr / system: storageTemporaryOtherObserved_many
+  fr / system: storageTemporaryCleanupCandidates_many
+  fr / system: storageManagedContainerCount_many
+  fr / system: storagePurgeEligibleCount_many
+  fr / system: storagePurgeProtectedCount_many
+  fr / system: storageQuarantineEligibleCount_many
+  fr / system: storageQuarantineMovedAside_many
+  fr / system: storageQuarantineProtectedCount_many
+  fr / system: storageQuarantineScheduleOn_many
+  fr / system: storageTemporaryArtifactsActiveCount_many
+  fr / system: storageTemporaryArtifactsProtectedCount_many
+  fr / system: storageTemporaryArtifactsStaleCount_many
+  fr / system: storageSystemTemporarySkippedCount_many
+  fr / system: updatesRetryAfter_many
+  fr / system: toolPayload.removed_many
+  fr / system: toolPayload.skipped_many
+  fr / system: toolPayload.historyExpired_many
+  fr / system: toolPayload.historyRefsDeleted_many
+  fr / system: toolPayload.historyRetry_many
+  fr / task: repositorySetsSaveDuplicateRows_many
+  fr / task: agentCount_many
+  fr / task: alsoArchiveSubtasks_many
+  fr / task: alsoDeleteSubtasks_many
+  fr / task: annotationCount_many
+  fr / task: archiveTasksConfirm_many
+  fr / task: archiveTasksTitle_many
+  fr / task: archiveTasks_many
+  fr / task: automaticColorsRuleCount_many
+  fr / task: automaticColorsSummaryRules_many
+  fr / task: awaitingApprovalFromAgents_many
+  fr / task: backgroundJobs_many
+  fr / task: backgroundRunningCount_many
+  fr / task: backgroundTabActive_many
+  fr / task: backgroundTabHistory_many
+  fr / task: backgroundUnknownCount_many
+  fr / task: backgroundWaitingCount_many
+  fr / task: changesHiddenBanner_many
+  fr / task: clarificationAnswerOverLimit_many
+  fr / task: commentCount_many
+  fr / task: commentsOnFiles_many
+  fr / task: deleteFolderWithFilesConfirm_many
+  fr / task: deleteItemsLabel_many
+  fr / task: deleteItemsTitle_many
+  fr / task: deleteFolderNoticeTitle_many
+  fr / task: deleteFolderNoticeDescription_many
+  fr / task: deleteFolderNoticeMore_many
+  fr / task: deleteTasksConfirm_many
+  fr / task: deleteTasksCount_many
+  fr / task: deleteTasksTitle_many
+  fr / task: dependencyCountBlockedBy_many
+  fr / task: dependencyCountBlocks_many
+  fr / task: taskDependencyRelatedCount_many
+  fr / task: dependencyCount_many
+  fr / task: discardAllChangesToFiles_many
+  fr / task: documentCount_many
+  fr / task: documentSummary_many
+  fr / task: earlierUpdates_many
+  fr / task: editSummaryLines_many
+  fr / task: eventCount_many
+  fr / task: fileCountLabel_many
+  fr / task: filesChanged_many
+  fr / task: foundFiles_many
+  fr / task: hiddenMessagesInPreview_many
+  fr / task: mcpToolCount_many
+  fr / task: mcpStoredToolCount_many
+  fr / task: mcpToolCatalogTruncated_many
+  fr / task: mcpTokenEstimate_many
+  fr / task: messageCommentCount_many
+  fr / task: messageCount_many
+  fr / task: moreNotShown_many
+  fr / task: workflowMovePreviewAdditionalChanges_many
+  fr / task: relatedTaskCount_many
+  fr / task: pendingReviewCommentsHelp_many
+  fr / task: pinTasksCount_many
+  fr / task: planCommentCount_many
+  fr / task: previewFeedbackCount_many
+  fr / task: previewAnnotateWithCount_many
+  fr / task: previewCommentSaved_many
+  fr / task: previewUnsavedDrafts_many
+  fr / task: planRevisionCharCount_many
+  fr / task: portForwardingTunnelActive_many
+  fr / task: profileCount_many
+  fr / task: questionCount_many
+  fr / task: wipQueueAdmittedCount_many
+  fr / task: wipQueueAdmittedUnlimited_many
+  fr / task: ranCommands_many
+  fr / task: readLines_many
+  fr / task: remoteContributionTaskCommits_many
+  fr / task: remoteContributionPublishedCommits_many
+  fr / task: remoteContributionNewBaseCommits_many
+  fr / task: repeatedTerminalCommandsHidden_many
+  fr / task: repeatedTerminalCommandsShown_many
+  fr / task: repositorySetsSaveMemberSummary_many
+  fr / task: repositorySetsSaveExcludedRows_many
+  fr / task: repositorySetsMemberCount_many
+  fr / task: repositorySetsMissingMembers_many
+  fr / task: repositorySetsApplied_many
+  fr / task: repositorySetsSkippedMissing_many
+  fr / task: reviewCommentsReadyToSend_many
+  fr / task: reviewsCount_many
+  fr / task: sessionCount_many
+  fr / task: sharedWorkspaceMembers_many
+  fr / task: showOlderSessions_many
+  fr / task: sidebarReorderMoved_many
+  fr / task: sidebarReorderPickedUp_many
+  fr / task: taskRowDetailsCount_many
+  fr / task: snapshotMessageCount_many
+  fr / task: stepCount_many
+  fr / task: subtasksHeading_many
+  fr / task: taskCount_many
+  fr / task: tasksAffected_many
+  fr / task: terminalCount_many
+  fr / task: tokenCount_many
+  fr / task: toolCallCount_many
+  fr / task: toolCount_many
+  fr / task: turnMessageCount_many
+  fr / task: unpinTasksCount_many
+  fr / task: viewLimitReached_many
+  fr / task: walkthroughNoteCount_many
+  fr / task: workedRanCommands_many
+  fr / task: workflowCount_many
+  fr / task: workspaceCount_many
+  fr / task: bulkMoveAndMore_many
+  fr / task: movedTasksStepDescription_many
+  fr / task: movedTasksToStep_many
+  fr / task: movedTasksToWorkflow_many
+  fr / task: movedTasksWorkflowDescription_many
+  fr / task: dynamicRouteRetryOrdinal_many
+  fr / task: archiveBulkWorktreeCleanup_many
+  fr / task: cleanupBulkLocal_many
+  fr / task: cleanupBulkKubernetes_many
+  fr / task: cleanupBulkLocalDocker_many
+  fr / task: cleanupBulkRemoteDocker_many
+  fr / task: cleanupBulkSprites_many
+  fr / task: cleanupBulkSsh_many
+  fr / task: cleanupBulkWorktree_many
+  fr / task: cleanupBulkFoldersKept_many
+  fr / task: uploadConflictTitle_many
+  fr / task: uploadComplete_many
+  fr / task: uploadPartiallyFailed_many
+  fr / task: checkoutOptions.folderCount_many
+  fr / task: bulkColorTitle_many
+  fr / task: conversationUsage.responseCount_many
+  fr / task: conversationUsage.estimatedCount_many
+  fr / task: turnChangesFileCount_many
+  fr / task: turnChangesBinaryCount_many
+  fr / task: turnChangesUnknownCount_many
+  fr / task: turnChangesLoadedFileCount_many
+  fr / task: turnChangesFolderAccessibleLabel_many
+  fr / task: allPRsMergedNoticeMobile_many
+  fr / task: allPRsMergedNotice_many
+  fr / task: allPRsClosedNoticeMobile_many
+  fr / task: allPRsClosedNotice_many
+  fr / task: taskGraphTruncated_many
+  fr / task: taskGraphStepParallel_many
+  fr / task: turnChangesRepositoryChangeCount_many
+  fr / task: turnChangesAvailableChangeCount_many
+  fr / task: questionReviewSegmentImages_many
+  fr / task: questionReviewDiffResult_many
+  fr / task: questionReviewRegions_many
+  fr / task: questionReviewRegionsButton_many
+  fr / task: repositoriesSelected_many
+  fr / task: executorHintLocal_many
+  fr / task: envPanelPendingNotice_many
+  fr / task: envPanelPendingCount_many
+  fr / tasks: showingRange_many
+  fr / tasks: unarchivedBranchesMissing_many
+  fr / tasks: filteredCount_many
+  fr / tasks: filtersButton_many
+  fr / threads: selectedTaskCount_many
+  fr / threads: taskSelectionLimitReached_many
+  fr / threads: filterLimitReached_many
+  fr / threads: hiddenCount_many
+  fr / threads: viewLimitReached_many
+  fr / threads: queuedPromptCount_many
+  fr / threads: subagentCount_many
+  fr / workflows: deleteStepAffectsTasks_many
+  fr / workflows: deleteStepWithMigration_many
+  fr / workflows: deleteWorkflowWithTasks_many
+  fr / workflows: everySeconds_many
+  fr / workflows: compactStepCount_many
+  fr / workflows: authorExclusionRoutingDisabledFixHere_many
+  fr / workflows: authorExclusionRoutingDisabledFixElsewhere_many
+  fr / workflows: authorExclusionSingleProviderFixHere_many
+  fr / workflows: authorExclusionSingleProviderFixElsewhere_many
+  fr / workflows: authorExclusionAgentSingleProviderFixHere_many
+  fr / workflows: authorExclusionAgentSingleProviderFixElsewhere_many
+  fr / workspaces: customScripts_many
+  fr / workspaces: deleteRepositoryActiveSessions_many
+  fr / workspaces: resourceCount_many
+
+  478 extra entr(ies).

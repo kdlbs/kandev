@@ -17,6 +17,7 @@ type MobileMixedRepositoryActions = {
   addFolder: (path: string) => void;
   openNewLocalRepository: () => void;
   removeFolder: (key: string) => void;
+  clearAll?: () => void;
 };
 
 export function MobileMixedRepositorySurface({
@@ -78,6 +79,7 @@ export function MobileMixedRepositorySurface({
         repositoryCreationOpen={props.repositoryCreationOpen}
         folderAvailable={props.executorSourcePolicy?.folderAvailable ?? props.isLocalExecutor}
         folderDisabledReason={props.folderDisabledReason}
+        onClearAll={actions.clearAll}
       />
     </>
   );

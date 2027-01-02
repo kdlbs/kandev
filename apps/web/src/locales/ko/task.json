@@ -3688,6 +3688,8 @@
   "workspaceContentsCount_one": "작업 공간 콘텐츠 ({{count}})",
   "workspaceContentsCount_other": "작업 공간 콘텐츠 ({{count}})",
   "addRepositoryFolder": "저장소 또는 폴더 추가",
+  "clearAll": "모두 지우기",
+  "clearAllHint": "선택한 저장소와 폴더를 모두 제거",
   "repositorySources": "저장소 소스",
   "repositorySourceLocal": "로컬",
   "repositoryPickerSearch": "저장소 검색",

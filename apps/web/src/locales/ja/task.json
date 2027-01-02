@@ -3007,6 +3007,8 @@
   "workspaceContentsCount_one": "ワークスペースの内容（{{count}}）",
   "workspaceContentsCount_other": "ワークスペースの内容（{{count}}）",
   "addRepositoryFolder": "リポジトリ/フォルダを追加",
+  "clearAll": "すべてクリア",
+  "clearAllHint": "すべての選択したリポジトリとフォルダを削除",
   "addRepositorySet": "リポジトリセット",
   "addRepositorySource": "リポジトリ",
   "branchLocked": "ブランチはロックされています",

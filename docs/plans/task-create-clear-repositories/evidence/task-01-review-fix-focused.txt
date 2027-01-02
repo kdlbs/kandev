@@ -1,0 +1,9 @@
+
+ RUN  v4.1.11 /home/jnmanso/.kandev/tasks/investigate-how-we-c_kiwgkjck/kdlbs-kandev/apps/web
+
+
+ Test Files  2 passed (2)
+      Tests  46 passed (46)
+   Start at  14:06:09
+   Duration  2.37s (transform 118.40s, setup 1.65s, import 2.50s, tests 145ms, environment 235ms)
+

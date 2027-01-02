@@ -317,6 +317,85 @@ test.describe("Create task mixed repository selection on mobile", () => {
     expect(searchText).not.toContain(taskWorktree.localPath.toLowerCase());
     await assertNoDocumentHorizontalOverflow(testPage, "mobile kandev repository search");
   });
+
+  // @covers AC-TASKS-CLEAR-REPOSITORIES-001.1, AC-TASKS-CLEAR-REPOSITORIES-001.2, AC-TASKS-CLEAR-REPOSITORIES-002.2
+  test("clears a multi-row draft from the management sheet", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+    prCapture,
+  }) => {
+    test.setTimeout(90_000);
+    let extraRepository: { id: string } | undefined;
+    try {
+      extraRepository = await createLocalTarget(
+        apiClient,
+        backend.tmpDir,
+        seedData.workspaceId,
+        "Mobile Clear All Target",
+        "mobile-clear-all-local-target",
+      );
+
+      const mobile = new MobileKanbanPage(testPage);
+      await mobile.goto();
+      await mobile.mobileFab.tap();
+      const dialog = testPage.getByTestId("create-task-dialog");
+      await expect(dialog).toBeVisible();
+      const manager = dialog.getByTestId("mobile-repository-manager");
+
+      await openTaskRepositoryPicker(testPage, { mobile: true, provider: "local" });
+      const localOption = testPage
+        .getByTestId("task-repository-local-option")
+        .filter({ hasText: "Mobile Clear All Target" });
+      await expect(localOption).toBeVisible({ timeout: 10_000 });
+      await localOption.dispatchEvent("click");
+      await expect(testPage.getByTestId("mobile-repository-sheet-content")).toBeHidden();
+
+      await manager.tap();
+      const sheet = testPage.getByTestId("mobile-repository-sheet-content");
+      await expect(sheet).toBeVisible();
+      const clearRow = testPage.getByTestId("mobile-repository-clear-all");
+      await expect(clearRow).toBeVisible();
+      const clearBox = await clearRow.boundingBox();
+      expect(clearBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+      await prCapture.screenshot("mobile-clear-all-row", {
+        caption: "The management sheet shows the 44px Clear all row with two unlocked rows.",
+      });
+
+      await clearRow.tap();
+
+      await expect(sheet).toBeVisible();
+      await expect(testPage.getByTestId("repo-chip")).toHaveCount(0);
+      await expect(testPage.getByTestId("remote-repo-chip")).toHaveCount(0);
+      await expect(clearRow).toBeHidden();
+      await expect(manager).toContainText("Add repository or folder");
+      await assertNoDocumentHorizontalOverflow(testPage, "mobile clear all repository sheet");
+      await prCapture.screenshot("mobile-clear-all-repositories", {
+        caption: "Tapping Clear all empties the management sheet and keeps it open.",
+      });
+
+      await testPage.getByTestId("mobile-repository-done").tap();
+      await dialog.getByTestId("task-title-input").fill("Mobile clear all task");
+      await dialog
+        .getByTestId("task-description-input")
+        .fill("Create a scratch task after clearing every row");
+      const submit = dialog.getByTestId("submit-start-agent");
+      await expect(submit).toBeEnabled({ timeout: 15_000 });
+      const responsePromise = testPage.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/v1/tasks") && response.request().method() === "POST",
+      );
+      await submit.tap();
+      const response = await responsePromise;
+      expect(response.ok()).toBe(true);
+      const created = (await response.json()) as { id: string };
+      await expect(dialog).not.toBeVisible({ timeout: 10_000 });
+      expect(await getTaskRepositories(apiClient, created.id)).toHaveLength(0);
+    } finally {
+      if (extraRepository) await apiClient.deleteRepository(extraRepository.id);
+    }
+  });
 });
 
 // @covers AC-TASKS-REPO-ORDER-001.1, AC-TASKS-REPO-ORDER-001.2, AC-TASKS-REPO-ORDER-002.2, AC-TASKS-REPO-ORDER-002.3

@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "You can now remove every selected repository and folder at once in the New Task and New Subtask dialogs: the Clear all button beside Add appears when at least two sources are selected."
+}

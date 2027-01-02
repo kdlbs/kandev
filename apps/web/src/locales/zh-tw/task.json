@@ -108,6 +108,8 @@
   "workspaceContentsCount_one": "工作區內容（{{count}}）",
   "workspaceContentsCount_other": "工作區內容（{{count}}）",
   "addRepositoryFolder": "新增儲存庫/資料夾",
+  "clearAll": "全部清除",
+  "clearAllHint": "移除全部所選儲存庫和資料夾",
   "repositorySources": "儲存庫來源",
   "repositorySourceLocal": "本地",
   "repositoryPickerSearch": "搜尋儲存庫",

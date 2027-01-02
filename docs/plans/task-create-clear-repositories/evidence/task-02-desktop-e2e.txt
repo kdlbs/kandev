@@ -1,0 +1,24 @@
+
+> @kandev/web@0.1.0 e2e:run /home/jnmanso/.kandev/tasks/investigate-how-we-c_kiwgkjck/kdlbs-kandev/apps/web
+> e2e/scripts/run-e2e.sh --no-build -- tests/task/create-task-mixed-repositories.spec.ts
+
+[36m[e2e][0m mode=host  shards=1  project=chromium  strict=1  workers=1
+
+Running 4 tests using 1 worker
+
+(node:2738097) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+To file:///tmp/kandev-e2e-0-nV8c9j/repos/e2e-remote.git
+ * [new branch]      main -> main
+Switched to a new branch 'develop'
+Switched to a new branch 'develop'
+
+  ✓  1 [chromium] › e2e/tests/task/create-task-mixed-repositories.spec.ts:94:7 › Create task mixed repository selection › submits local, remote, and local rows in insertion order (5.4s)
+  ✓  2 [chromium] › e2e/tests/task/create-task-mixed-repositories.spec.ts:320:7 › Create task mixed repository selection › removing the last row leaves an explicit empty draft (7.1s)
+Switched to a new branch 'develop'
+  ✓  3 [chromium] › e2e/tests/task/create-task-mixed-repositories.spec.ts:412:7 › Create task mixed repository selection › clears a multi-row draft in one action (1.4s)
+Switched to a new branch 'develop'
+Switched to a new branch 'develop'
+  ✓  4 [chromium] › e2e/tests/task/create-task-mixed-repositories.spec.ts:472:5 › orders local and remote task repositories across search, filters and refresh (5.0s)
+
+  4 passed (21.4s)

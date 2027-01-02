@@ -108,6 +108,8 @@
   "workspaceContentsCount_one": "工作区内容（{{count}}）",
   "workspaceContentsCount_other": "工作区内容（{{count}}）",
   "addRepositoryFolder": "添加仓库/文件夹",
+  "clearAll": "全部清除",
+  "clearAllHint": "移除全部所选仓库和文件夹",
   "repositorySources": "仓库来源",
   "repositorySourceLocal": "本地",
   "repositoryPickerSearch": "搜索仓库",

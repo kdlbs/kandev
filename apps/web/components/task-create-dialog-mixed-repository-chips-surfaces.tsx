@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   IconArrowLeft,
+  IconEraser,
   IconPlus,
   IconChevronRight,
   IconChevronDown,
@@ -20,6 +21,7 @@ import {
   WorkspaceSourceMenuContent,
   type WorkspaceSourceMenuProps,
 } from "@/components/task-create-dialog-workspace-source-menu";
+import { ClearRepositoriesButton } from "@/components/task-create-dialog-clear-repositories-button";
 import type { TaskWorkspaceSelection } from "@/components/task-create-dialog-types";
 import {
   computeRepoChipDisplay,
@@ -36,6 +38,7 @@ type MobileMixedRepositoryChipsProps = WorkspaceSourceMenuProps & {
   freshBranchToggle?: React.ReactNode;
   branchLocked?: boolean;
   repositoryCreationOpen?: boolean;
+  onClearAll?: () => void;
 };
 
 function selectionSummary(
@@ -125,6 +128,7 @@ export function MobileMixedRepositoryChips({
   repositoryCreationOpen,
   sourceActionPlacement = "inline",
   sourceActionTarget,
+  onClearAll,
   ...sourceProps
 }: MobileMixedRepositoryChipsProps) {
   const { t } = useTranslation();
@@ -196,6 +200,7 @@ export function MobileMixedRepositoryChips({
       freshBranchToggle={freshBranchToggle}
       branchLocked={branchLocked}
       repositoryLocked={repositoryLocked}
+      onClearAll={onClearAll}
       repositoryCreationOpen={repositoryCreationOpen}
       sourceProps={sourceProps}
       trigger={triggerForSheet}
@@ -226,6 +231,7 @@ type MobileRepositorySheetProps = {
   branchLocked?: boolean;
   repositoryLocked?: boolean;
   repositoryCreationOpen?: boolean;
+  onClearAll?: () => void;
   sourceProps: WorkspaceSourceMenuProps;
   trigger?: React.ReactElement;
   triggerPortalTarget?: HTMLElement | null;
@@ -247,6 +253,7 @@ function MobileRepositorySheet({
   branchLocked,
   repositoryLocked,
   repositoryCreationOpen,
+  onClearAll,
   sourceProps,
   trigger,
   triggerPortalTarget,
@@ -314,6 +321,7 @@ function MobileRepositorySheet({
           repositoryLocked={repositoryLocked}
           inline={inline}
           selectionsCount={selectionsCount}
+          onClearAll={onClearAll}
           onAdd={() => {
             sourceProps.onOpenRepositoryPicker?.();
             sourceProps.onRefreshRepositories?.();
@@ -334,6 +342,7 @@ function MobileRepositoryManagement({
   repositoryLocked,
   inline,
   selectionsCount,
+  onClearAll,
   onAdd,
 }: {
   selectionRows: React.ReactNode;
@@ -342,14 +351,39 @@ function MobileRepositoryManagement({
   repositoryLocked?: boolean;
   inline: boolean;
   selectionsCount: number;
+  onClearAll?: () => void;
   onAdd: () => void;
 }) {
   const { t } = useTranslation();
+  const managementRef = useRef<HTMLDivElement>(null);
+  const handleClearAll = () => {
+    onClearAll?.();
+    // The clear click removes the control from this list; keep keyboard focus
+    // on the Add row that takes its place.
+    managementRef.current
+      ?.querySelector<HTMLElement>('[data-testid="mobile-repository-add"]')
+      ?.focus();
+  };
   if (inline) {
     return (
-      <div className="flex flex-col gap-2" data-testid="mobile-repository-management">
+      <div
+        ref={managementRef}
+        className="flex flex-col gap-2"
+        data-testid="mobile-repository-management"
+      >
         <div className="mobile-source-list flex flex-col divide-y divide-border/70 rounded-lg border bg-muted/40">
           <TaskPickerDrawerContext.Provider value>{selectionRows}</TaskPickerDrawerContext.Provider>
+          {onClearAll ? (
+            <button
+              type="button"
+              onClick={handleClearAll}
+              data-testid="mobile-repository-clear-all"
+              className="flex min-h-11 w-full cursor-pointer items-center gap-2 px-2.5 py-2 text-left text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground active:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <IconEraser className="size-4 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 wrap-anywhere">{t("task:clearAll")}</span>
+            </button>
+          ) : null}
           {!repositoryLocked && (
             <button
               type="button"
@@ -397,6 +431,7 @@ type DesktopMixedRepositoryChipsProps = WorkspaceSourceMenuProps & {
   compact?: boolean;
   sourceActionPlacement?: "inline" | "toolbar";
   sourceActionTarget?: HTMLElement | null;
+  onClearAll?: () => void;
 };
 
 export function DesktopMixedRepositoryChips({
@@ -406,19 +441,31 @@ export function DesktopMixedRepositoryChips({
   compact,
   sourceActionPlacement = "inline",
   sourceActionTarget,
+  onClearAll,
   ...sourceProps
 }: DesktopMixedRepositoryChipsProps) {
+  const chipsContainerRef = useRef<HTMLDivElement>(null);
   const sourceMenu = (
     <DesktopWorkspaceSourceMenu {...sourceProps} iconOnly={sourceActionPlacement === "toolbar"} />
   );
+  const handleClearAll = () => {
+    onClearAll?.();
+    // The clear click removes the control from this row; keep keyboard focus
+    // on the Add control that takes its place.
+    chipsContainerRef.current
+      ?.querySelector<HTMLElement>('[data-testid="add-repository"]')
+      ?.focus();
+  };
   return (
     <>
       <div
+        ref={chipsContainerRef}
         className={`flex min-h-9 flex-wrap items-center gap-2 ${compact ? "w-auto" : "w-full"}`}
         data-testid="mixed-repository-chips"
       >
         {selectionRows}
         {branchLocked ? null : freshBranchToggle}
+        {onClearAll ? <ClearRepositoriesButton onClear={handleClearAll} /> : null}
         {sourceProps.repositoryLocked || sourceActionPlacement === "toolbar" ? null : sourceMenu}
       </div>
       {!sourceProps.repositoryLocked && sourceActionPlacement === "toolbar" && sourceActionTarget

@@ -108,6 +108,8 @@
   "workspaceContentsCount_one": "Workspace contents ({{count}})",
   "workspaceContentsCount_other": "Workspace contents ({{count}})",
   "addRepositoryFolder": "Add Repository/Folder",
+  "clearAll": "Clear all",
+  "clearAllHint": "Remove all selected repositories and folders",
   "repositorySources": "Repository sources",
   "repositorySourceLocal": "Local",
   "repositoryPickerSearch": "Search repositories",

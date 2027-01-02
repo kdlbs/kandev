@@ -3902,6 +3902,8 @@
   "workspaceContentsCount_one": "Contenu de l’espace de travail ({{count}})",
   "workspaceContentsCount_other": "Contenu de l’espace de travail ({{count}})",
   "addRepositoryFolder": "Ajouter un dépôt ou un dossier",
+  "clearAll": "Tout effacer",
+  "clearAllHint": "Supprimer tous les dépôts et dossiers sélectionnés",
   "repositorySources": "Sources des dépôts",
   "repositorySourceLocal": "Dépôts locaux",
   "repositoryPickerSearch": "Rechercher des dépôts",

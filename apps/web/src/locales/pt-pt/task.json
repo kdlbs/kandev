@@ -108,6 +108,8 @@
   "workspaceContentsCount_one": "Conteúdo do espaço de trabalho ({{count}})",
   "workspaceContentsCount_other": "Conteúdo do espaço de trabalho ({{count}})",
   "addRepositoryFolder": "Adicionar repositório/pasta",
+  "clearAll": "Limpar tudo",
+  "clearAllHint": "Remover todos os repositórios e pastas selecionados",
   "repositorySources": "Fontes dos repositórios",
   "repositorySourceLocal": "No computador",
   "repositoryPickerSearch": "Pesquisar repositórios",

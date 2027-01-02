@@ -445,6 +445,8 @@ export type DialogFormState = {
   /** Replaces selections as a user edit, keeping async defaults from overwriting them. */
   applyRepositorySelections?: (v: TaskWorkspaceSelection[]) => void;
   hydrateRepositorySelections?: (v: TaskWorkspaceSelection[]) => void;
+  /** Removes every selection as a user edit; late defaults cannot refill the draft. */
+  clearRepositorySelections?: () => void;
   /** False while rows are hydrated from an existing task; true after user edits. */
   repositoriesDirty: boolean;
   setRepositories: React.Dispatch<React.SetStateAction<TaskRepoRow[]>>;
