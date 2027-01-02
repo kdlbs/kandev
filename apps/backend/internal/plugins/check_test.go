@@ -252,6 +252,18 @@ func TestRecipeCheckBindsFilePicker(t *testing.T) {
 	if !strings.Contains(string(cardRecipeDTS), "declare function FilePicker(") {
 		t.Fatalf("card.d.ts missing FilePicker declaration")
 	}
+	dts := string(cardRecipeDTS)
+	for _, want := range []string{
+		"--strict",
+		`useSaved<Item[]>("items", [])`,
+		"useState<string[]>([])",
+		"Record<string, number>",
+		"replaceAll",
+	} {
+		if !strings.Contains(dts, want) {
+			t.Fatalf("card.d.ts missing first-try guidance %q", want)
+		}
+	}
 	if !reservedViewNames["FilePicker"] {
 		t.Fatalf("reservedViewNames missing FilePicker")
 	}
@@ -741,8 +753,19 @@ func TestRecipeCheckRegexAndTS1127Hints(t *testing.T) {
 		t.Fatalf("forbidden_slash message missing split hint: %q", result.Diagnostics[0].Message)
 	}
 	diags := compileDiagnostics("view.tsx(12,81): error TS1127: Invalid character.\n")
-	if len(diags) != 1 || !strings.Contains(diags[0].Message, `text.split("\n")`) {
-		t.Fatalf("TS1127 diagnostic missing split hint: %+v", diags)
+	if len(diags) != 1 || !strings.Contains(diags[0].Message, `text.split("\n")`) || !strings.Contains(diags[0].Message, `literal \n escapes in edits`) {
+		t.Fatalf("TS1127 diagnostic missing split or edit newline hint: %+v", diags)
+	}
+}
+
+func TestRecipeCheckImplicitAnyAndJSXHints(t *testing.T) {
+	anyDiags := compileDiagnostics("view.tsx(20,23): error TS7006: Parameter 'next' implicitly has an 'any' type.\n")
+	if len(anyDiags) != 1 || !strings.Contains(anyDiags[0].Message, "Add an explicit type to the parameter") {
+		t.Fatalf("TS7006 diagnostic missing explicit type hint: %+v", anyDiags)
+	}
+	jsxDiags := compileDiagnostics("view.tsx(7,8): error TS17008: JSX element 'TasksFrame' has no corresponding closing tag.\n")
+	if len(jsxDiags) != 1 || !strings.Contains(jsxDiags[0].Message, "pass complete source when reordering JSX blocks") {
+		t.Fatalf("TS17008 diagnostic missing JSX hint: %+v", jsxDiags)
 	}
 }
 

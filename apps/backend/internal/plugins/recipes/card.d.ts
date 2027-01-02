@@ -1,3 +1,8 @@
+// Checked with TypeScript --strict: type empty lists (useSaved<Item[]>("items", []),
+// useState<string[]>([])), empty object maps (Record<string, number>), and helper parameters
+// (e.g. (next: "focus" | "break") => ...). Do not use regex literals or comments; parse text with
+// string methods such as split("\n"), replaceAll("$", ""), and trim(). No style or className props.
+
 type AgentState =
   | "CREATED"
   | "STARTING"
@@ -109,6 +114,7 @@ declare function Column(props: {
   children?: React.ReactNode;
 }): React.ReactElement;
 
+/** Strict TypeScript: give empty lists or nulls a type, e.g. useState<string[]>([]). */
 declare function useState<T>(initial: T): [T, (next: T | ((previous: T) => T)) => void];
 
 type SaveState = {
@@ -117,7 +123,7 @@ type SaveState = {
   readonly error: string;
 };
 
-/** Use functional updates for lists so edits replay on fresh data after a conflict. */
+/** Use functional updates for lists so edits replay on fresh data after a conflict. Give empty lists a type, e.g. useSaved<Item[]>("items", []). */
 declare function useSaved<T>(
   key: string,
   initial: T,

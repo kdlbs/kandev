@@ -178,7 +178,9 @@ var tsErrorLine = regexp.MustCompile(`^([^\s(]+)\((\d+),(\d+)\): error (TS\d+): 
 const (
 	emptyListNeverHint = ` Give empty lists a type, e.g. useSaved<Item[]>("items", []).`
 	noStylePropHint    = ` Components take no style or className; use Stack, Row, Card, Columns, and Badge for layout.`
-	noRegexSyntaxHint  = ` Do not use regex literals or stray backslashes outside strings; parse text with string methods like text.split("\n") and trim().`
+	noRegexSyntaxHint  = ` Do not use regex literals, stray backslashes outside strings, or literal \n escapes in edits; parse text with string methods like text.split("\n") and trim().`
+	implicitAnyHint    = ` Add an explicit type to the parameter, e.g. (value: string) => ...`
+	jsxUnclosedHint    = ` Check matching JSX tags; pass complete source when reordering JSX blocks.`
 )
 
 func withDiagnosticHints(code, message string) string {
@@ -190,6 +192,12 @@ func withDiagnosticHints(code, message string) string {
 	}
 	if code == "TS1127" {
 		return message + noRegexSyntaxHint
+	}
+	if code == "TS7006" {
+		return message + implicitAnyHint
+	}
+	if code == "TS17008" {
+		return message + jsxUnclosedHint
 	}
 	return message
 }
