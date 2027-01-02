@@ -178,6 +178,7 @@ var tsErrorLine = regexp.MustCompile(`^([^\s(]+)\((\d+),(\d+)\): error (TS\d+): 
 const (
 	emptyListNeverHint = ` Give empty lists a type, e.g. useSaved<Item[]>("items", []).`
 	noStylePropHint    = ` Components take no style or className; use Stack, Row, Card, Columns, and Badge for layout.`
+	noRegexSyntaxHint  = ` Do not use regex literals or stray backslashes outside strings; parse text with string methods like text.split("\n") and trim().`
 )
 
 func withDiagnosticHints(code, message string) string {
@@ -186,6 +187,9 @@ func withDiagnosticHints(code, message string) string {
 	}
 	if code == "TS2322" && (strings.Contains(message, "{ style:") || strings.Contains(message, " style:") || strings.Contains(message, "{ className:") || strings.Contains(message, " className:")) {
 		return message + noStylePropHint
+	}
+	if code == "TS1127" {
+		return message + noRegexSyntaxHint
 	}
 	return message
 }
@@ -565,7 +569,7 @@ func (t *jsTokenizer) scan(inTemplate bool, braceDepth int) error {
 				state.record(t.tokens[len(t.tokens)-1], false)
 				continue
 			}
-			return &jsTokenError{code: "forbidden_slash", message: "The view cannot use / outside text", offset: t.pos}
+			return &jsTokenError{code: "forbidden_slash", message: `The view cannot use regex literals, comments, or / outside safe division; parse text with string methods like text.split("\n") and trim().`, offset: t.pos}
 		}
 		if inTemplate && braceDepth == 0 && c == '}' {
 			t.pos++

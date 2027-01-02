@@ -728,6 +728,24 @@ func TestRecipeCheckEnvDTSTags(t *testing.T) {
 	}
 }
 
+func TestRecipeCheckRegexAndTS1127Hints(t *testing.T) {
+	view := "export default function CsvCard() {\n  const lines = text.split(/\\r?\\n/);\n  return React.createElement(Card, null, lines.length);\n}\n"
+	result, err := NewRecipeChecker(viewCompiler(view)).Check(context.Background(), "kandev-plugin-x", "status", statusRecipeStarter)
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	if result.OK || !hasDiagnosticCode(result.Diagnostics, "forbidden_slash") {
+		t.Fatalf("Check = %+v, want forbidden_slash", result)
+	}
+	if !strings.Contains(result.Diagnostics[0].Message, `text.split("\n")`) {
+		t.Fatalf("forbidden_slash message missing split hint: %q", result.Diagnostics[0].Message)
+	}
+	diags := compileDiagnostics("view.tsx(12,81): error TS1127: Invalid character.\n")
+	if len(diags) != 1 || !strings.Contains(diags[0].Message, `text.split("\n")`) {
+		t.Fatalf("TS1127 diagnostic missing split hint: %+v", diags)
+	}
+}
+
 func TestRecipeCheckNoStyleHint(t *testing.T) {
 	cases := []struct {
 		name     string
