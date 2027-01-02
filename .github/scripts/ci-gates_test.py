@@ -98,7 +98,7 @@ class GateTests(unittest.TestCase):
     def test_direct_pr_always_skips_expensive_jobs(self):
         workflow_routes = {
             "backend-tests.yml": {
-                "quick": {"changes", "static_checks", "test"},
+                "quick": {"changes", "static_checks", "sdk_compatibility", "test"},
                 "full": {
                     "sdk_builder", "sdk_package", "test_shards", "repository_tests",
                     "test_ambient_env", "postgres-boot", "sidebar-resources", "postgres-18", "postgres-selection",
@@ -842,6 +842,7 @@ class GateTests(unittest.TestCase):
                 quick = {"RUN_REQUIRED": "true", "FULL_REQUIRED": "false"}
                 if job == "test":
                     quick["STATIC_CHECKS_RESULT"] = "success"
+                    quick["SDK_COMPATIBILITY_RESULT"] = "success"
                 elif job == "frontend-gate":
                     quick["FRONTEND_RESULT"] = "success"
                 self.assertEqual(run({**skipped, **quick}), 0)

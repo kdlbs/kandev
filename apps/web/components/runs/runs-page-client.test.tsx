@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: { workspaces: { activeId: string | undefined } }) => unknown) =>
     selector({ workspaces: { activeId: mocks.activeWorkspaceId.current } }),
+  useOptionalAppStore: <T,>(_selector: (state: unknown) => T, fallback: T) => fallback,
 }));
 
 vi.mock("@/lib/api/domains/automation-api", () => ({
