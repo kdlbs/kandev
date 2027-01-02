@@ -60,32 +60,64 @@ describe("token usage detail requests", () => {
   it("uses the selected model, agent, task or session for at most two lists", () => {
     const row = detailRow();
 
-    expect(buildTokenUsageDetailsQueries(row, "models", "all", "all", "UTC")).toEqual({
+    expect(
+      buildTokenUsageDetailsQueries({
+        row,
+        view: "models",
+        provider: "all",
+        agent: "all",
+        timezone: "UTC",
+      }),
+    ).toEqual({
       tasks: {
         group: "task",
         query: expect.objectContaining({ model: CLAUDE_MODEL_LABEL, provider: "anthropic" }),
       },
     });
-    expect(buildTokenUsageDetailsQueries(row, "agents", "all", "all", "UTC")).toEqual({
+    expect(
+      buildTokenUsageDetailsQueries({
+        row,
+        view: "agents",
+        provider: "all",
+        agent: "all",
+        timezone: "UTC",
+      }),
+    ).toEqual({
       tasks: { group: "task", query: expect.objectContaining({ agent: "claude-code" }) },
       models: { group: "model", query: expect.objectContaining({ agent: "claude-code" }) },
     });
-    expect(buildTokenUsageDetailsQueries(row, "tasks", "all", "all", "UTC")).toEqual({
+    expect(
+      buildTokenUsageDetailsQueries({
+        row,
+        view: "tasks",
+        provider: "all",
+        agent: "all",
+        timezone: "UTC",
+      }),
+    ).toEqual({
       models: { group: "model", query: expect.objectContaining({ taskId: "task-1" }) },
     });
-    expect(buildTokenUsageDetailsQueries(row, "sessions", "all", "all", "UTC")).toEqual({
+    expect(
+      buildTokenUsageDetailsQueries({
+        row,
+        view: "sessions",
+        provider: "all",
+        agent: "all",
+        timezone: "UTC",
+      }),
+    ).toEqual({
       models: { group: "model", query: expect.objectContaining({ sessionId: "session-1" }) },
     });
   });
 
   it("uses half-open local calendar bounds across daylight saving changes", () => {
-    const queries = buildTokenUsageDetailsQueries(
-      detailRow({ period: "2026-03-08" }),
-      "daily",
-      "all",
-      "all",
-      "America/New_York",
-    );
+    const queries = buildTokenUsageDetailsQueries({
+      row: detailRow({ period: "2026-03-08" }),
+      view: "daily",
+      provider: "all",
+      agent: "all",
+      timezone: "America/New_York",
+    });
 
     expect(queries.tasks?.query).toMatchObject({
       start: "2026-03-08T05:00:00.000Z",
@@ -203,6 +235,48 @@ describe("token usage detail behavior", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("leaves Escape handling to editable controls inside desktop details", () => {
+    mocks.fetchTokenUsage.mockResolvedValue(report([]));
+    const onClose = vi.fn();
+    renderUsage(
+      <TokenUsageDetailPanel
+        workspaceId="workspace-1"
+        range="all"
+        timezone="UTC"
+        provider="all"
+        agent="all"
+        totals={detailRow()}
+        entryColors={new Map()}
+        row={detailRow()}
+        view="agents"
+        limitations={[]}
+        open
+        onClose={onClose}
+      />,
+    );
+
+    const editableTargets = [
+      document.createElement("input"),
+      document.createElement("textarea"),
+      document.createElement("select"),
+      Object.assign(document.createElement("div"), { contentEditable: "true" }),
+    ];
+    for (const target of editableTargets) {
+      document.body.append(target);
+      const event = new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      });
+      target.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(onClose).not.toHaveBeenCalled();
+      target.remove();
+    }
+  });
+});
+
+describe("token usage detail totals", () => {
   it("shows cost and token shares, the complete token breakdown and the chart color", async () => {
     mocks.fetchTokenUsage.mockResolvedValue(report([]));
     const row = detailRow({

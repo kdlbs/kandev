@@ -21,7 +21,6 @@ acceptance_criteria:
   - AC-COSTS-USAGE-EXPLORE-001.5
   - AC-COSTS-USAGE-EXPLORE-001.6
   - AC-COSTS-USAGE-EXPLORE-001.7
-  - AC-COSTS-USAGE-EXPLORE-003.1
   - AC-COSTS-USAGE-EXPLORE-003.6
   - AC-COSTS-TOKEN-USAGE-004.13
 system_design:
@@ -132,7 +131,6 @@ UI-02 and UI-07, as described in [the plan](plan.md#ui-mocks).
         "AC-COSTS-USAGE-EXPLORE-001.3",
         "AC-COSTS-USAGE-EXPLORE-001.4",
         "AC-COSTS-USAGE-EXPLORE-001.7",
-        "AC-COSTS-USAGE-EXPLORE-003.1",
         "AC-COSTS-USAGE-EXPLORE-003.6",
         "AC-COSTS-TOKEN-USAGE-004.13"
       ],
@@ -406,6 +404,76 @@ The most likely failure is an incomplete amount that is drawn or added as zero. 
         "visual_verdict": "pass",
         "visual": "The page matches UI-04 without sideways scrolling."
       }
+    }
+  },
+  {
+    "id": "usage-series",
+    "attempt": 4,
+    "revision": "33103e57c6105b7da0eb0124c77ca78e27af7302 + working tree",
+    "digest": "90309a8e75c1dc8d2ae510dfd7032ecb62487ded3c3e11fcb21243cda8eb72e8",
+    "observed": "The Statistics Vitest suite passed 181 tests, including date-column aggregation, exact decimals, incomplete and zero amounts, currency separation, Other grouping and stable colors.",
+    "resolution": "Appended a current passing receipt after the latest code and formatting changes, retaining earlier attempts.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/web-stats.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/web-stats.log": "0842e52938934c1a2322bb380c599c7d4804144ebbd1806299ada9725ccb76a5"
+    }
+  },
+  {
+    "id": "usage-page-journey",
+    "attempt": 4,
+    "revision": "33103e57c6105b7da0eb0124c77ca78e27af7302 + working tree",
+    "digest": "90309a8e75c1dc8d2ae510dfd7032ecb62487ded3c3e11fcb21243cda8eb72e8",
+    "observed": "Current desktop and phone stats journeys passed (22 desktop, 15 phone). Usage history rows, rates, filter-empty recovery, chart totals, and phone model navigation passed. The optional Session Cost startup case on each device skipped because the package was not configured; both native startup journeys passed. Current Models, Partial data, empty-filter and phone model captures were reviewed against UI-02, UI-04 and UI-07.",
+    "resolution": "Reran the full desktop and phone usage journeys and refreshed current selected-Model, partial-data and empty-filter captures; prior attempts remain.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-e2e.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-e2e.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-usage-captures.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-usage-details.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/models": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-test-results/layout-stats-usage-history-837f5-vider-filter-has-no-matches-chromium/desktop-token-usage-models.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The Models view shows the totals, chart and rows in one hierarchy.",
+        "visual_verdict": "pass",
+        "visual": "The selected model table and chart follow UI-02."
+      },
+      "desktop/partial-data": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-test-results/layout-stats-usage-history-837f5-vider-filter-has-no-matches-chromium/desktop-token-usage-partial-data.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One Partial data control groups the limitations.",
+        "visual_verdict": "pass",
+        "visual": "The explanatory panel follows UI-07."
+      },
+      "desktop/filter-empty": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-test-results/layout-stats-usage-history-837f5-vider-filter-has-no-matches-chromium/desktop-token-usage-filter-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A filter with no matches names the filter and offers a clear action.",
+        "visual_verdict": "pass",
+        "visual": "The empty chart does not conflict with the filter state."
+      },
+      "phone/models": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-test-results/layout-mobile-stats-usage--1af46-ges-metrics-and-table-views-mobile-chrome/phone-token-usage-models.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The Models view remains readable in one phone column.",
+        "visual_verdict": "pass",
+        "visual": "The page fits UI-04 and keeps its top bar visible."
+      }
+    },
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-e2e.log": "4785e893a5a054c2158f17e6c686cb355037ad41c504760c3bcc8fae1f4a25fb",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-test-results/layout-stats-usage-history-837f5-vider-filter-has-no-matches-chromium/desktop-token-usage-filter-empty.png": "b766f5f7b841439311b186c4b4557d81fd4054661dff1baea84a3a7a6b6a84f1",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-test-results/layout-stats-usage-history-837f5-vider-filter-has-no-matches-chromium/desktop-token-usage-models.png": "5977f71c63fa7627e920fd20a2e698a6aa9f0c9c383e41170f40792eaef6414d",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-test-results/layout-stats-usage-history-837f5-vider-filter-has-no-matches-chromium/desktop-token-usage-partial-data.png": "dc87af06d7dd4296586b19f0aca42c496bb2e75b2213f08e65aa73ef02f30cf8",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-usage-captures.log": "ea6b64ead7fab34a17fcf195a82fd38570af1bf729c78b81453ac11c5f8771c0",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-usage-details.log": "1ed7622fe1983972f8823456a40b1538f12e62813fe82eddb40592666b103869",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-e2e.log": "c7a36f332bbc1930c67b6a3f6e63da2f804a2e43cf1255f99a6d7e70c054dbad",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-test-results/layout-mobile-stats-usage--1af46-ges-metrics-and-table-views-mobile-chrome/phone-token-usage-models.png": "99f16aea3b21a2c6a666fdceca4aeb41d0fe5a239257285da74153d1d687a7f1"
     }
   }
 ]

@@ -4,6 +4,7 @@ import {
   formatMoneySubcents,
   formatStatCount,
   formatStatDuration,
+  formatStatPeriodRange,
   formatStatWeekday,
 } from "./stats-format";
 
@@ -109,6 +110,39 @@ describe("Stats number and date formatting", () => {
     });
   });
 
+  it.each(["10000", "-10000"])(
+    "does not label whole-unit amount %s as below precision",
+    async (value) => {
+      await withLocale("en", () => {
+        const expected = new Intl.NumberFormat("en", {
+          style: "currency",
+          currency: "USD",
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        }).format(Number(value) / 10_000);
+
+        expect(formatMoneySubcents(value, "USD").short).toBe(expected);
+        expect(formatMoneySubcents(value, "USD").short).not.toContain("less than");
+      });
+    },
+  );
+});
+
+describe("weekly chart labels", () => {
+  it("shows the start and end date in chart ticks", () => {
+    const start = new Date("2026-09-07T00:00:00Z");
+    const end = new Date("2026-09-13T00:00:00Z");
+    const expected = new Intl.DateTimeFormat("en", {
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    }).formatRange(start, end);
+
+    expect(formatStatPeriodRange("2026-09-07", "week")).toBe(expected);
+  });
+});
+
+describe("stat count formatting", () => {
   it("shortens counts only from ten thousand", async () => {
     await withLocale("en", () => {
       expect(formatStatCount(1_064)).toEqual({ short: "1,064", exact: "1,064" });

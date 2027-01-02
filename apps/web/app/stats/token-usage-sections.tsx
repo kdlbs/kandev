@@ -8,7 +8,11 @@ import { useTranslation } from "react-i18next";
 import { useOptionalAppStore } from "@/components/state-provider";
 import type { TokenUsageResponse } from "@/lib/types/http";
 import { StatsSection } from "./stats-section";
-import { usageProviderLabel, type UsageTranslate } from "./token-usage-metadata";
+import {
+  UNKNOWN_PROVIDER_FILTER,
+  usageProviderLabel,
+  type UsageTranslate,
+} from "./token-usage-metadata";
 import { tokenUsageAgentEntryKey, tokenUsageEntryKey } from "./token-usage-series";
 import { MobileSortControl } from "./token-usage-sort";
 import { TokenUsageTables } from "./token-usage-table";
@@ -21,7 +25,6 @@ import type {
 import { usageAgentLabel } from "./usage-agent-names";
 
 const VIEW_KEYS: TokenUsageView[] = ["models", "agents", "tasks", "sessions", "daily", "monthly"];
-const UNKNOWN_PROVIDER = "__unknown_provider__";
 const NO_AGENTS: Array<{ name: string; display_name: string }> = [];
 
 type TokenUsageBreakdownProps = {
@@ -53,7 +56,8 @@ export function TokenUsageBreakdown(props: TokenUsageBreakdownProps) {
     () => presentRows(props.response, props.view, availableAgents, t),
     [availableAgents, props.response, props.view, t],
   );
-  const emptyForFilters = props.response.has_range_data && props.response.total_rows === 0;
+  const emptyForFilters =
+    props.response.total_rows === 0 && (props.agent !== "all" || props.provider !== "all");
 
   return (
     <StatsSection testId="token-usage-breakdown">
@@ -229,6 +233,7 @@ function ViewTabs({
           <TabsTrigger
             key={key}
             value={key}
+            data-testid={`token-usage-tab-${key}`}
             className="h-full cursor-pointer rounded-none px-2.5 text-xs font-normal max-md:min-w-11 max-md:after:!bottom-0 md:first:!rounded-l-[5px] md:last:!rounded-r-[5px] md:after:hidden md:data-active:!bg-muted"
           >
             {labels[key]}
@@ -241,7 +246,7 @@ function ViewTabs({
 
 function providerFilterLabel(provider: string, t: UsageTranslate): string {
   if (provider === "all") return t("stats:allProviders");
-  return provider === UNKNOWN_PROVIDER ? t("common:unknown") : provider;
+  return provider === UNKNOWN_PROVIDER_FILTER ? t("common:unknown") : provider;
 }
 
 function agentFilterLabel(
@@ -267,12 +272,20 @@ function ProviderSelector({
   const { t } = useTranslation();
   return (
     <Select value={provider} onValueChange={onChange}>
-      <SelectTrigger className={FILTER_CLASS} aria-label={t("stats:provider")}>
+      <SelectTrigger
+        className={FILTER_CLASS}
+        aria-label={t("stats:provider")}
+        data-testid="token-usage-provider-filter"
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
         {["all", ...providers].map((value) => (
-          <SelectItem key={value} value={value}>
+          <SelectItem
+            key={value}
+            value={value}
+            data-testid={`token-usage-provider-option-${value}`}
+          >
             {providerFilterLabel(value, t)}
           </SelectItem>
         ))}
@@ -296,12 +309,16 @@ function AgentSelector({
   const listed = agent === "all" || options.includes(agent) ? options : [...options, agent];
   return (
     <Select value={agent} onValueChange={onChange}>
-      <SelectTrigger className={FILTER_CLASS} aria-label={t("stats:agentFilter")}>
+      <SelectTrigger
+        className={FILTER_CLASS}
+        aria-label={t("stats:agentFilter")}
+        data-testid="token-usage-agent-filter"
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
         {["all", ...listed].map((value) => (
-          <SelectItem key={value} value={value}>
+          <SelectItem key={value} value={value} data-testid={`token-usage-agent-option-${value}`}>
             {agentFilterLabel(value, availableAgents, t)}
           </SelectItem>
         ))}

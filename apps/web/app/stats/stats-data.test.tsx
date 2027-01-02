@@ -121,6 +121,7 @@ it("cancels retries on range and workspace change", async () => {
   expect(result.current.daily.kind).toBe("error");
 
   rerender({ workspaceId: "ws-2", range: "week" });
+  expect(result.current.daily.kind).toBe("loading");
   await act(async () => {
     await vi.advanceTimersByTimeAsync(10_000);
   });
@@ -134,6 +135,23 @@ it("cancels retries on range and workspace change", async () => {
     undefined,
     112,
   );
+});
+
+it("retries failed daily activity when only the range changes", async () => {
+  vi.useFakeTimers();
+  mocks.fetchDailyActivity.mockRejectedValue(new Error("offline"));
+  const { result, rerender } = renderHook(
+    ({ range }: { range: "month" | "week" }) => useStatsSections("ws-1", range),
+    { initialProps: { range: "month" as "month" | "week" } },
+  );
+  await flushRequests();
+  expect(result.current.daily.kind).toBe("error");
+  expect(mocks.fetchDailyActivity).toHaveBeenCalledTimes(1);
+
+  rerender({ range: "week" });
+  expect(result.current.daily.kind).toBe("loading");
+  await flushRequests();
+  expect(mocks.fetchDailyActivity).toHaveBeenCalledTimes(2);
 });
 
 it("coalesces recovery triggers while a section request is active", async () => {

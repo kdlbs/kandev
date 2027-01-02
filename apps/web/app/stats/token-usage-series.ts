@@ -47,6 +47,7 @@ export type TokenUsageSeriesOptions = {
   currency?: string | null;
   start?: string | null;
   end?: string | null;
+  timezone?: string;
   entryLimit?: number;
   /** Entries that own a color. All others are combined as Other. */
   visibleEntries?: ReadonlySet<string>;
@@ -108,7 +109,13 @@ export function buildTokenUsageSeries(
   const currencies = [...new Set(rows.map((row) => row.currency).filter(isCurrency))].sort();
   const currency = selectCurrency(currencies, options.currency);
   const selectedRows = selectRows(rows, options.metric, currency);
-  const range = resolveRange(selectedRows, options.start, options.end, options.unit);
+  const range = resolveRange(
+    selectedRows,
+    options.start,
+    options.end,
+    options.unit,
+    options.timezone ?? "UTC",
+  );
   if (!range) return { currency, currencies, entries: [], points: [] };
   const selectedEntries = selectEntries(selectedRows, options);
   const accumulators = accumulateSeries(selectedRows, options, range, selectedEntries);
@@ -135,6 +142,7 @@ function selectRows(
 ): TokenUsageRow[] {
   return rows.filter((row) => {
     if (!parseDate(row.period)) return false;
+    if (metric === "tokens" && row.token_metric_present === false) return false;
     if (metric !== "cost") return true;
     return currency ? row.currency === currency : !isCurrency(row.currency);
   });
@@ -315,12 +323,13 @@ function resolveRange(
   startValue: string | null | undefined,
   endValue: string | null | undefined,
   unit: TokenUsageChartUnit,
+  timezone: string,
 ): { start: string; end: string; periods: string[] } | null {
   const dates = rows
     .map((row) => parseDate(row.period))
     .filter((date): date is Date => date !== null);
-  const start = parseDate(startValue ?? "") ?? minDate(dates);
-  const end = parseDate(endValue ?? "") ?? maxDate(dates);
+  const start = parseRangeBound(startValue ?? "", timezone) ?? minDate(dates);
+  const end = parseRangeBound(endValue ?? "", timezone) ?? maxDate(dates);
   if (!start || !end || start > end) return null;
   const first = periodFor(start, unit);
   const last = periodFor(end, unit);
@@ -331,6 +340,27 @@ function resolveRange(
     cursor = nextPeriod(cursor, unit);
   }
   return { start: first, end: last, periods };
+}
+
+function parseRangeBound(value: string, timezone: string): Date | null {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return parseDate(value);
+  const instant = new Date(value);
+  if (!Number.isFinite(instant.getTime())) return null;
+  try {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: timezone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      })
+        .formatToParts(instant)
+        .map(({ type, value: part }) => [type, part]),
+    );
+    return parseDate(`${parts.year}-${parts.month}-${parts.day}`);
+  } catch {
+    return parseDate(value);
+  }
 }
 
 function parseDate(value: string): Date | null {

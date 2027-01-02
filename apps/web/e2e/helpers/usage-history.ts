@@ -299,9 +299,9 @@ export async function expectUsageCopy(page: Page, expected: string, touch: boole
   );
   if (touch) {
     await page.getByTestId("stats-actions-menu-trigger").tap();
-    await page.getByRole("menuitem", { name: "Copy", exact: true }).tap();
+    await page.getByTestId("stats-copy-menu-item").tap();
   } else {
-    await page.getByRole("button", { name: "Copy", exact: true }).click();
+    await page.getByTestId("stats-copy-button").click();
   }
   await expect
     .poll(() => page.evaluate(() => (window as Window & { usageCopy?: string }).usageCopy))

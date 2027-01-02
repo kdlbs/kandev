@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { useOptionalAppStore } from "@/components/state-provider";
 import type { TokenUsageRow } from "@/lib/types/http";
 import type { RangeKey } from "./stats-utils";
-import { formatStatPeriod } from "./stats-format";
+import { formatStatPeriodRange } from "./stats-format";
 import { SegmentedControl, StatsSection } from "./stats-section";
 import { formatUsageAxisTick, usageAxisTicks } from "./token-usage-axis";
 import {
@@ -36,6 +36,7 @@ type TokenUsageChartProps = {
   range: RangeKey;
   rangeStart?: string | null;
   rangeEnd?: string | null;
+  timezone: string;
   entryColors: ReadonlyMap<string, number>;
   split?: "model" | "agent";
   selectedEntryKey?: string | null;
@@ -71,6 +72,7 @@ export function TokenUsageChart({
   range,
   rangeStart,
   rangeEnd,
+  timezone,
   entryColors,
   split = "model",
   selectedEntryKey,
@@ -95,15 +97,17 @@ export function TokenUsageChart({
         currency: selectedCurrency,
         start: rangeStart,
         end: rangeEnd,
+        timezone,
         split,
         visibleEntries: entriesWithOwnColor(entryColors),
       }),
-    [entryColors, metric, rangeEnd, rangeStart, rows, selectedCurrency, split, unit],
+    [entryColors, metric, rangeEnd, rangeStart, rows, selectedCurrency, split, timezone, unit],
   );
   const title = t(TITLE_KEYS[metric][unit][split]);
   const text: UsageChartText = {
     title,
     metric,
+    unit,
     currency: series.currency ?? "",
     unavailable: t("common:unavailable"),
     agents,
@@ -245,7 +249,7 @@ function StackedUsageBars({
         <CartesianGrid vertical={false} />
         <XAxis
           dataKey="period"
-          tickFormatter={(value: string) => formatStatPeriod(value, withYear)}
+          tickFormatter={(value: string) => formatStatPeriodRange(value, text.unit, withYear)}
           tickLine={false}
           axisLine={false}
           interval="equidistantPreserveStart"

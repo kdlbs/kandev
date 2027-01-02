@@ -166,6 +166,7 @@ type TokenUsageRow struct {
 	TaskArchived            bool     `json:"task_archived"`
 	AgentClient             string   `json:"agent_client,omitempty"`
 	Agent                   string   `json:"agent"`
+	TokenMetricPresent      bool     `json:"token_metric_present"`
 	ModelCount              int      `json:"model_count"`
 	TaskTitle               string   `json:"task_title,omitempty"`
 	Key                     string   `json:"key"`

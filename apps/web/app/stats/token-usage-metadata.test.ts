@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { actorAttributionLabel, usageRowLabel, usageTaskDestination } from "./token-usage-metadata";
+import {
+  actorAttributionLabel,
+  usageProviderLabel,
+  usageRowLabel,
+  usageTaskDestination,
+} from "./token-usage-metadata";
 import { presentTokenRows } from "./token-usage-utils";
 import { retainedRow } from "./token-usage.test-helpers";
 const translate = (key: string, options?: Record<string, unknown>) => `${key}:${options?.id ?? ""}`;
@@ -24,6 +29,13 @@ describe("trusted metric actor labels", () => {
         translate,
       ),
     ).toBe(`${label}:proven-id`);
+  });
+});
+
+describe("usage provider labels", () => {
+  it("localizes the unknown-provider sentinel", () => {
+    expect(usageProviderLabel("__unknown_provider__", translate)).toBe("common:unknown:");
+    expect(usageProviderLabel("openai", translate)).toBe("openai");
   });
 });
 

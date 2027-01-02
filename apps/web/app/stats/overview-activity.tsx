@@ -339,6 +339,7 @@ function ActivitySummary({ weekday, counts }: { weekday: number | null; counts: 
           {t("stats:bestWeekdayInRange", {
             weekday: formatStatWeekday(weekday, "long"),
             count: counts[weekday] ?? 0,
+            countText: formatStatCount(counts[weekday] ?? 0).exact,
           })}
         </span>
       )}

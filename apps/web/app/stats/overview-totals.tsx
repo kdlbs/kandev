@@ -14,7 +14,7 @@ import {
 } from "./stats-format";
 import { StatValue } from "./stat-value";
 import type { SectionStatus } from "./stats-data";
-import { StatsSection, StatsTotal, StatsTotals } from "./stats-section";
+import { StatsTotal, StatsTotals } from "./stats-section";
 import { OverviewTotalsSkeleton } from "./stats-skeletons";
 
 function RetryNotice({
@@ -81,7 +81,6 @@ export function OverviewTotals({
   onRetryGit: () => void;
   onRetryUsage: () => void;
 }) {
-  const { t } = useTranslation();
   const globalData = sectionData(global);
   const gitData = sectionData(git);
   const usageData = sectionData(usage);
@@ -94,56 +93,20 @@ export function OverviewTotals({
   const showUsage = usage.kind !== "ready" || usage.data !== null;
 
   if (global.kind === "loading") return <OverviewTotalsSkeleton />;
-  if (!globalData) return <OverviewTotalsError status={global} onRetry={onRetryGlobal} />;
 
-  const turnsPerSession = globalData.total_turns / Math.max(globalData.total_sessions, 1);
   return (
     <div className="space-y-2">
-      <StatsTotals
-        testId="stats-overview-totals"
-        label={t("stats:totals")}
-        className={
-          showUsage
-            ? "md:grid-cols-3 xl:grid-cols-5 md:max-xl:[&>:last-child]:col-span-2"
-            : "md:grid-cols-4"
-        }
-      >
-        <StatsTotal
-          label={t("stats:completedTasksOfTotal")}
-          detail={[
-            t("stats:ofTotal", { total: formatStatCount(globalData.total_tasks).exact }),
-            t("stats:inProgressCount", { count: globalData.in_progress_tasks }),
-          ].join(" · ")}
-        >
-          <StatValue value={formatStatCount(globalData.completed_tasks)} />
-        </StatsTotal>
-        <StatsTotal
-          label={t("stats:agentTime")}
-          detail={
-            globalData.avg_duration_ms_per_task > 0 &&
-            t("stats:durationPerTask", {
-              duration: formatStatDuration(globalData.avg_duration_ms_per_task).short,
-            })
-          }
-        >
-          <StatValue value={formatStatDuration(globalData.total_duration_ms)} />
-        </StatsTotal>
-        {showUsage && (
-          <UsageCostTotal usage={usage} data={usageData} money={money} onRetry={onRetryUsage} />
-        )}
-        <CodeChangesTotal git={git} data={gitData} onRetry={onRetryGit} />
-        <StatsTotal
-          label={t("stats:sessions")}
-          detail={
-            globalData.total_sessions > 0 &&
-            t("stats:turnsEach", {
-              turns: formatNumber(turnsPerSession, { maximumFractionDigits: 1 }),
-            })
-          }
-        >
-          <StatValue value={formatStatCount(globalData.total_sessions)} />
-        </StatsTotal>
-      </StatsTotals>
+      <OverviewTotalsGrid
+        globalData={globalData}
+        git={git}
+        gitData={gitData}
+        usage={usage}
+        usageData={usageData}
+        money={money}
+        showUsage={showUsage}
+        onRetryUsage={onRetryUsage}
+        onRetryGit={onRetryGit}
+      />
       {global.kind === "error" && (
         <RetryNotice message={global.message} onRetry={onRetryGlobal} retrying={global.retrying} />
       )}
@@ -151,21 +114,101 @@ export function OverviewTotals({
   );
 }
 
-function OverviewTotalsError({
-  status,
-  onRetry,
+function OverviewTotalsGrid({
+  globalData,
+  git,
+  gitData,
+  usage,
+  usageData,
+  money,
+  showUsage,
+  onRetryUsage,
+  onRetryGit,
 }: {
-  status: SectionStatus<GlobalStatsDTO>;
-  onRetry: () => void;
+  globalData?: GlobalStatsDTO;
+  git: SectionStatus<GitStatsDTO>;
+  gitData?: GitStatsDTO;
+  usage: SectionStatus<TokenUsageResponse | null>;
+  usageData: TokenUsageResponse | null | undefined;
+  money: ReturnType<typeof formatMoneySubcents> | null;
+  showUsage: boolean;
+  onRetryUsage: () => void;
+  onRetryGit: () => void;
 }) {
   const { t } = useTranslation();
-  const message = status.kind === "error" ? status.message : t("stats:failedToLoadSection");
-  const retrying = status.kind === "error" && status.retrying;
+  const turnsPerSession = globalData
+    ? globalData.total_turns / Math.max(globalData.total_sessions, 1)
+    : 0;
+  const unavailable = t("common:unavailable");
   return (
-    <StatsSection>
-      <RetryNotice message={message} onRetry={onRetry} retrying={retrying} />
-    </StatsSection>
+    <StatsTotals
+      testId="stats-overview-totals"
+      label={t("stats:totals")}
+      className={
+        showUsage
+          ? "md:grid-cols-3 xl:grid-cols-5 md:max-xl:[&>:last-child]:col-span-2"
+          : "md:grid-cols-4"
+      }
+    >
+      <StatsTotal
+        label={t("stats:completedTasksOfTotal")}
+        detail={
+          globalData
+            ? [
+                t("stats:ofTotal", { total: formatStatCount(globalData.total_tasks).exact }),
+                t("stats:inProgressCount", { count: globalData.in_progress_tasks }),
+              ].join(" · ")
+            : undefined
+        }
+      >
+        {globalData ? (
+          <StatValue value={formatStatCount(globalData.completed_tasks)} />
+        ) : (
+          <UnavailableTotal value={unavailable} />
+        )}
+      </StatsTotal>
+      <StatsTotal
+        label={t("stats:agentTime")}
+        detail={
+          globalData &&
+          globalData.avg_duration_ms_per_task > 0 &&
+          t("stats:durationPerTask", {
+            duration: formatStatDuration(globalData.avg_duration_ms_per_task).short,
+          })
+        }
+      >
+        {globalData ? (
+          <StatValue value={formatStatDuration(globalData.total_duration_ms)} />
+        ) : (
+          <UnavailableTotal value={unavailable} />
+        )}
+      </StatsTotal>
+      {showUsage && (
+        <UsageCostTotal usage={usage} data={usageData} money={money} onRetry={onRetryUsage} />
+      )}
+      <CodeChangesTotal git={git} data={gitData} onRetry={onRetryGit} />
+      <StatsTotal
+        label={t("stats:sessions")}
+        detail={
+          globalData &&
+          globalData.total_sessions > 0 &&
+          t("stats:turnsEach", {
+            turns: formatNumber(turnsPerSession, { maximumFractionDigits: 1 }),
+          })
+        }
+      >
+        {globalData ? (
+          <StatValue value={formatStatCount(globalData.total_sessions)} />
+        ) : (
+          <UnavailableTotal value={unavailable} />
+        )}
+      </StatsTotal>
+    </StatsTotals>
   );
+}
+
+function UnavailableTotal({ value }: { value: string }) {
+  return <span className="text-sm font-normal text-muted-foreground">{value}</span>;
 }
 
 function UsageCostTotal({

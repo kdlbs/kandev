@@ -27,7 +27,7 @@ import {
   TOKEN_USAGE_LIMITATION_TEXT,
   type TokenUsageLimitationKey,
 } from "./token-usage-limitations";
-import { usageRowLabel, usageTaskDestination } from "./token-usage-metadata";
+import { usageProviderLabel, usageRowLabel, usageTaskDestination } from "./token-usage-metadata";
 import { usageCostShare, usageShare } from "./token-usage-series";
 import { usageRowColorIndex } from "./token-usage-table";
 import type { TokenUsageAggregate, TokenUsageView } from "./token-usage-utils";
@@ -38,6 +38,8 @@ type DetailTitle = { text: string; secondary?: string; colorIndex?: number };
 export function TokenUsageDetailPanel({
   workspaceId,
   range,
+  rangeStart,
+  rangeEnd,
   timezone,
   provider,
   agent,
@@ -51,6 +53,8 @@ export function TokenUsageDetailPanel({
 }: {
   workspaceId: string;
   range: RangeKey;
+  rangeStart?: string | null;
+  rangeEnd?: string | null;
   timezone: string;
   provider: string;
   agent: string;
@@ -68,8 +72,19 @@ export function TokenUsageDetailPanel({
   const [modelRetry, setModelRetry] = useState(0);
   useDesktopEscape(open && isFullDesktop, onClose);
   const queries = useMemo(
-    () => (row ? buildTokenUsageDetailsQueries(row, view, provider, agent, timezone) : {}),
-    [agent, provider, row, timezone, view],
+    () =>
+      row
+        ? buildTokenUsageDetailsQueries({
+            row,
+            view,
+            provider,
+            agent,
+            timezone,
+            rangeStart,
+            rangeEnd,
+          })
+        : {},
+    [agent, provider, rangeEnd, rangeStart, row, timezone, view],
   );
   const tasks = useDetailList(
     workspaceId,
@@ -117,13 +132,22 @@ function useDesktopEscape(active: boolean, onClose: () => void) {
     if (!active) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       // An open menu or tooltip handles Escape first.
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || isEditableTarget(event.target))
+        return;
       event.preventDefault();
       onClose();
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [active, onClose]);
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    target.closest("input, textarea, select, [contenteditable='true']") !== null
+  );
 }
 
 function DetailSurface({
@@ -259,7 +283,7 @@ function EntryDetails({
             value={formatMoneySubcents(usageAmount(row, "cost_subcents") ?? "", row.currency)}
           />
         </div>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground" data-testid="token-usage-details-entry-shares">
           {t("stats:entryShares", {
             cost: formatUsageShare(usageCostShare(row, totals)),
             tokens: formatUsageShare(tokenShare),
@@ -283,11 +307,17 @@ function EntryDetails({
       />
       <div>
         {view !== "models" && (
-          <Disclosure label={t("stats:tokenBreakdown")}>
+          <Disclosure
+            label={t("stats:tokenBreakdown")}
+            testId="token-usage-details-breakdown-toggle"
+          >
             <TokenBreakdown row={row} />
           </Disclosure>
         )}
-        <Disclosure label={t("stats:usageSourcesAndCoverage")}>
+        <Disclosure
+          label={t("stats:usageSourcesAndCoverage")}
+          testId="token-usage-details-coverage-toggle"
+        >
           <UsageDetails row={row} view={view} />
         </Disclosure>
       </div>
@@ -295,10 +325,21 @@ function EntryDetails({
   );
 }
 
-function Disclosure({ label, children }: { label: string; children: ReactNode }) {
+function Disclosure({
+  label,
+  children,
+  testId,
+}: {
+  label: string;
+  children: ReactNode;
+  testId?: string;
+}) {
   return (
     <details className="group/disclosure border-t">
-      <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11 pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+      <summary
+        data-testid={testId}
+        className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11 pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden"
+      >
         <IconChevronRight
           className="size-3.5 shrink-0 transition-transform group-open/disclosure:rotate-90"
           aria-hidden="true"
@@ -325,13 +366,22 @@ function TokenBreakdown({ row }: { row: TokenUsageAggregate }) {
   const { t } = useTranslation();
   const rate = formatStatRate(row.effective_cost_per_million, row.currency);
   return (
-    <section aria-label={t("stats:tokenBreakdown")} className="border-t">
+    <section
+      aria-label={t("stats:tokenBreakdown")}
+      className="border-t"
+      data-testid="token-usage-details-token-breakdown"
+    >
       <UsageDetailFields
         fields={[
-          [t("stats:costPerMillion"), <StatValue key="rate" value={rate} />],
-          ...TOKEN_FIELDS.map(([label, key]): [string, ReactNode] => [
+          [
+            t("stats:costPerMillion"),
+            <StatValue key="rate" value={rate} />,
+            "token-usage-details-cost-per-million",
+          ],
+          ...TOKEN_FIELDS.map(([label, key]): [string, ReactNode, string] => [
             t(`stats:${label}`),
             <StatValue key={key} value={formatUsageCount(usageAmount(row, key))} />,
+            `token-usage-details-field-${key}`,
           ]),
         ]}
       />
@@ -355,7 +405,10 @@ function DetailList({
   const { t } = useTranslation();
   if (!state) return null;
   return (
-    <section aria-label={title}>
+    <section
+      aria-label={title}
+      data-testid={kind === "model" ? "token-usage-details-models" : "token-usage-details-tasks"}
+    >
       <h3 className="mb-1 text-sm font-semibold">{title}</h3>
       {state.status === "loading" && (
         <p className="py-1.5 text-xs text-muted-foreground" role="status">
@@ -392,7 +445,12 @@ function DetailListRow({ row, kind }: { row: TokenUsageRow; kind: "task" | "mode
   const destination =
     kind === "task" ? usageTaskDestination(row as TokenUsageAggregate, "tasks") : null;
   return (
-    <li className="flex min-h-8 min-w-0 max-md:min-h-11 items-center justify-between gap-3">
+    <li
+      className="flex min-h-8 min-w-0 max-md:min-h-11 items-center justify-between gap-3"
+      data-testid={
+        kind === "task" ? "token-usage-details-task-row" : "token-usage-details-model-row"
+      }
+    >
       {destination ? (
         <TaskLink
           {...destination}
@@ -406,8 +464,10 @@ function DetailListRow({ row, kind }: { row: TokenUsageRow; kind: "task" | "mode
           <span className="truncate" title={label}>
             {label}
           </span>
-          {kind === "model" && row.provider && (
-            <span className="shrink-0 text-muted-foreground">{row.provider}</span>
+          {kind === "model" && (
+            <span className="shrink-0 text-muted-foreground">
+              {usageProviderLabel(row.provider, t)}
+            </span>
           )}
         </span>
       )}

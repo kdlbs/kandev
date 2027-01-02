@@ -9,17 +9,29 @@ import type { TokenUsageRow } from "@/lib/types/http";
 import type { RangeKey } from "./stats-utils";
 import type { TokenUsageAggregate, TokenUsageView } from "./token-usage-utils";
 import { usageAgentFilterValue } from "./usage-agent-names";
+import { usageModelFilterValue, usageProviderFilterValue } from "./token-usage-metadata";
 
 type DetailsQuery = { group: TokenUsageGroup; query: TokenUsageQuery };
 type DetailsQueries = { tasks?: DetailsQuery; models?: DetailsQuery };
+type DetailsQueryOptions = {
+  row: TokenUsageAggregate;
+  view: TokenUsageView;
+  provider: string;
+  agent: string;
+  timezone: string;
+  rangeStart?: string | null;
+  rangeEnd?: string | null;
+};
 
-export function buildTokenUsageDetailsQueries(
-  row: TokenUsageAggregate,
-  view: TokenUsageView,
-  provider: string,
-  agent: string,
-  timezone: string,
-): DetailsQueries {
+export function buildTokenUsageDetailsQueries({
+  row,
+  view,
+  provider,
+  agent,
+  timezone,
+  rangeStart,
+  rangeEnd,
+}: DetailsQueryOptions): DetailsQueries {
   const filters = {
     ...(provider !== "all" && { provider }),
     ...(agent !== "all" && { agent }),
@@ -30,12 +42,18 @@ export function buildTokenUsageDetailsQueries(
     limit: 5,
     offset: 0,
   };
-  const period = periodQuery(row.period, view, timezone);
+  const period = periodQuery(row.period, view, timezone, rangeStart, rangeEnd);
   if (view === "models") {
     return {
       tasks: {
         group: "task",
-        query: { ...filters, model: row.model, provider: row.provider || filters.provider },
+        query: {
+          ...filters,
+          model: usageModelFilterValue(row.model),
+          provider:
+            filters.provider ??
+            (row.provider === "mixed" ? undefined : usageProviderFilterValue(row.provider)),
+        },
       },
     };
   }
@@ -66,11 +84,32 @@ function periodQuery(
   period: string,
   view: TokenUsageView,
   timezone: string,
+  rangeStart?: string | null,
+  rangeEnd?: string | null,
 ): Pick<TokenUsageQuery, "start" | "end"> {
   if (view !== "daily" && view !== "monthly") return {};
   const startDate = view === "monthly" ? `${period.slice(0, 7)}-01` : period.slice(0, 10);
   const nextDate = nextPeriodDate(startDate, view === "monthly");
-  return { start: localMidnight(startDate, timezone), end: localMidnight(nextDate, timezone) };
+  const start = localMidnight(startDate, timezone);
+  const end = localMidnight(nextDate, timezone);
+  return {
+    start: laterInstant(rangeStart, start),
+    end: earlierInstant(rangeEnd, end),
+  };
+}
+
+function laterInstant(candidate: string | null | undefined, fallback: string): string {
+  const candidateTime = candidate ? Date.parse(candidate) : Number.NaN;
+  return Number.isFinite(candidateTime) && candidateTime > Date.parse(fallback)
+    ? candidate!
+    : fallback;
+}
+
+function earlierInstant(candidate: string | null | undefined, fallback: string): string {
+  const candidateTime = candidate ? Date.parse(candidate) : Number.NaN;
+  return Number.isFinite(candidateTime) && candidateTime < Date.parse(fallback)
+    ? candidate!
+    : fallback;
 }
 
 function nextPeriodDate(date: string, month: boolean): string {

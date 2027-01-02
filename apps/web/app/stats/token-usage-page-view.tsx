@@ -247,7 +247,7 @@ function TokenUsageContent(props: TokenUsageContentProps) {
     colorAssignments.current.colors,
   );
   colorAssignments.current.colors = entryColors;
-  const agentOptionsData = props.view === "agents" ? props.data : readyReport(props.agentState);
+  const agentOptionsData = readyReport(props.agentState);
   const agentOptions = agentOptionsData
     ? [...new Set(agentOptionsData.rows.map((row) => usageAgentFilterValue(row.agent)))]
     : [];
@@ -274,36 +274,37 @@ type TokenUsageContentLayoutProps = TokenUsageContentProps & {
   selectedEntryKey: string | null;
 };
 
-function TokenUsageContentLayout({
-  data,
-  trendState,
-  workspaceId,
-  range,
-  timezone,
-  onRetry,
-  view,
-  onViewChange,
-  provider,
-  agent,
-  onAgentChange,
-  selectedRow,
-  onSelectRow,
-  partialDetailsOpen,
-  onOpenPartialDetails,
-  onCloseDetails,
-  onProviderChange,
-  onSort,
-  sortKey,
-  sortDirection,
-  offset,
-  onPageChange,
-  onClearFilters,
-  trendData,
-  entryColors,
-  agentOptions,
-  limitations,
-  selectedEntryKey,
-}: TokenUsageContentLayoutProps) {
+function TokenUsageContentLayout(props: TokenUsageContentLayoutProps) {
+  const {
+    data,
+    trendState,
+    workspaceId,
+    range,
+    timezone,
+    onRetry,
+    view,
+    onViewChange,
+    provider,
+    agent,
+    onAgentChange,
+    selectedRow,
+    onSelectRow,
+    partialDetailsOpen,
+    onOpenPartialDetails,
+    onCloseDetails,
+    onProviderChange,
+    onSort,
+    sortKey,
+    sortDirection,
+    offset,
+    onPageChange,
+    onClearFilters,
+    trendData,
+    entryColors,
+    agentOptions,
+    limitations,
+    selectedEntryKey,
+  } = props;
   const detailsOpen = selectedRow !== null || partialDetailsOpen;
   return (
     <>
@@ -327,6 +328,7 @@ function TokenUsageContentLayout({
               fallback={data}
               onRetry={onRetry}
               range={range}
+              timezone={timezone}
               entryColors={entryColors}
               split={view === "agents" ? "agent" : "model"}
               selectedEntryKey={selectedEntryKey}
@@ -354,24 +356,69 @@ function TokenUsageContentLayout({
             onSelectRow={onSelectRow}
           />
         </div>
-        {detailsOpen && (
-          <TokenUsageDetailPanel
-            workspaceId={workspaceId}
-            range={range}
-            timezone={timezone}
-            provider={provider}
-            agent={agent}
-            totals={data.totals}
-            entryColors={entryColors}
-            row={selectedRow}
-            view={view}
-            limitations={limitations}
-            open
-            onClose={onCloseDetails}
-          />
-        )}
+        <TokenUsageContentDetails
+          open={detailsOpen}
+          workspaceId={workspaceId}
+          range={range}
+          data={data}
+          timezone={timezone}
+          provider={provider}
+          agent={agent}
+          entryColors={entryColors}
+          selectedRow={selectedRow}
+          view={view}
+          limitations={limitations}
+          onCloseDetails={onCloseDetails}
+        />
       </div>
     </>
+  );
+}
+
+function TokenUsageContentDetails({
+  open,
+  workspaceId,
+  range,
+  data,
+  timezone,
+  provider,
+  agent,
+  entryColors,
+  selectedRow,
+  view,
+  limitations,
+  onCloseDetails,
+}: Pick<
+  TokenUsageContentLayoutProps,
+  | "workspaceId"
+  | "range"
+  | "timezone"
+  | "provider"
+  | "agent"
+  | "entryColors"
+  | "selectedRow"
+  | "view"
+  | "limitations"
+  | "onCloseDetails"
+> & { open: boolean; data: TokenUsageResponse }) {
+  if (!open) return null;
+  return (
+    <TokenUsageDetailPanel
+      workspaceId={workspaceId}
+      range={range}
+      rangeStart={data.range_start}
+      rangeEnd={data.range_end}
+      timezone={timezone}
+      provider={provider}
+      agent={agent}
+      totals={data.totals}
+      entryColors={entryColors}
+      row={selectedRow}
+      view={view}
+      limitations={limitations}
+      open
+      onClose={onCloseDetails}
+    />
   );
 }
 
@@ -398,6 +445,7 @@ function TokenUsageTrendState({
   fallback,
   onRetry,
   range,
+  timezone,
   entryColors,
   split,
   selectedEntryKey,
@@ -406,6 +454,7 @@ function TokenUsageTrendState({
   fallback: TokenUsageResponse;
   onRetry: () => void;
   range: RangeKey;
+  timezone: string;
   entryColors: ReadonlyMap<string, number>;
   split: "model" | "agent";
   selectedEntryKey: string | null;
@@ -431,6 +480,7 @@ function TokenUsageTrendState({
         range={range}
         rangeStart={data.range_start}
         rangeEnd={data.range_end}
+        timezone={timezone}
         entryColors={entryColors}
         split={split}
         selectedEntryKey={selectedEntryKey}

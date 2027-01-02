@@ -7,7 +7,7 @@ function SkeletonRows({ count }: { count: number }) {
       {[...Array(count)].map((_, index) => (
         <div key={index} className="flex items-center justify-between gap-6">
           <Skeleton className="h-4 w-2/5" />
-          <Skeleton className="h-4 w-20" />
+          <Skeleton className="h-4 w-1/4 max-w-20" />
         </div>
       ))}
     </div>
@@ -17,8 +17,8 @@ function SkeletonRows({ count }: { count: number }) {
 function SkeletonHeader({ control = false }: { control?: boolean }) {
   return (
     <div className="mb-3 flex items-center justify-between md:min-h-7">
-      <Skeleton className="h-4 w-32" />
-      {control && <Skeleton className="h-7 w-32" />}
+      <Skeleton className="h-4 w-1/3 max-w-32" />
+      {control && <Skeleton className="h-7 w-1/3 max-w-32" />}
     </div>
   );
 }

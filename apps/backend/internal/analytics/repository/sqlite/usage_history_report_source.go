@@ -236,6 +236,10 @@ func reportScopePredicate(scope, generation string, filter models.SessionUsageFi
 				q.sql += ` AND c.provider=''`
 				continue
 			}
+			if dimension.name == usageGroupModel && dimension.value == unknownModelFilter {
+				q.sql += ` AND c.model=''`
+				continue
+			}
 			q.sql += ` AND c.` + dimension.name + `=?`
 			q.args = append(q.args, dimension.value)
 		}

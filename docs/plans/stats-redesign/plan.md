@@ -119,12 +119,15 @@ Tasks 01 and 02 are independent. Task 03 follows 02. Task 04 follows 01 and 02. 
 
 ## Verification results
 
-All five work orders have current passing receipts from the quality review that followed implementation.
-The review compared every approved view with the running app and corrected layout, wording, touch
-targets and states. Statistics Vitest passed 22 files and 183 tests, with typecheck, lint, i18n checks,
-parity and the E2E web build. Statistics E2E passed 21 desktop and 14 phone tests, and the usage
-history startup journeys passed on both. Go report and handler tests passed on SQLite. PostgreSQL was
-not run locally, so CI covers that cohort. Specification and public documentation validation passed.
+All five work orders have current passing receipts from the delivery refresh. Statistics Vitest passed
+21 files and 181 tests. Web typecheck, lint, i18n checks and parity passed. The current stats E2E run
+passed 22 desktop and 15 phone tests; each project skipped its optional Session Cost startup case
+because no package was configured. The native usage-history restart journeys passed on both devices.
+Desktop calendar labels passed in Los Angeles, UTC and Tokyo, and the phone bucket-tap attribution passed.
+The E2E web build succeeded. SQLite report, scan-budget and handler tests passed. PostgreSQL was not run
+locally, so CI covers that cohort. Specification and public documentation validation passed. Phone evidence
+uses Playwright phone emulation. Physical-device validation was unavailable and remains a follow-up
+closure gate for device-specific touch behavior.
 
 ## Risks
 

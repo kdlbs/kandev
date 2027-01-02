@@ -98,11 +98,15 @@ export function UsageDetails({ row, view }: RowProps) {
   );
 }
 
-export function UsageDetailFields({ fields }: { fields: Array<[string, ReactNode]> }) {
+export function UsageDetailFields({ fields }: { fields: Array<[string, ReactNode, string?]> }) {
   return (
     <dl className="divide-y text-xs">
-      {fields.map(([label, value]) => (
-        <div key={label} className="flex min-w-0 items-baseline justify-between gap-4 py-1.5">
+      {fields.map(([label, value, testId]) => (
+        <div
+          key={label}
+          className="flex min-w-0 items-baseline justify-between gap-4 py-1.5"
+          data-testid={testId}
+        >
           <dt className="shrink-0 text-muted-foreground">{label}</dt>
           <dd className="min-w-0 text-right tabular-nums [overflow-wrap:anywhere]">{value}</dd>
         </div>

@@ -13,7 +13,8 @@ The date range and provider and agent filters apply to the totals, chart, breakd
 
 Choose **Models**, **Agents**, **Tasks**, **Sessions**, **Days**, or **Months** to group the
 breakdown. Agent rows combine connection types for the same agent and show how many models it used.
-An agent that is no longer available is labeled by its recorded ID.
+Codex and Claude use their built-in names. Other agents use the available display name; if an agent
+is no longer available, its canonical recorded ID remains visible.
 
 Select a row to open its details beside the chart and table. On a phone, details open in a sheet
 with its own scroll area. Depending on the selected view, details list up to five tasks and models
@@ -21,7 +22,9 @@ for the same range and filters. Each list can retry independently. Task links ap
 is still available; deleted tasks remain in the accounting but have no link.
 
 **Partial data** opens the same details surface and explains which history, token, or cost evidence
-is incomplete. Cost per million tokens is unavailable when coverage cannot support the calculation.
+is incomplete. It also identifies usage without a consumption date and multiple currencies. Kandev
+keeps different currencies separate, so a combined monetary total and cost per million tokens are
+unavailable when the report contains more than one currency.
 
 ## Enabling retained usage
 

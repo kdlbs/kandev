@@ -1,5 +1,6 @@
 import type { TokenUsageResponse } from "@/lib/types/http";
 import { usageAmount } from "@/lib/api/domains/token-usage-amounts";
+import { usageAgentLabel, type UsageAgentOption } from "./usage-agent-names";
 import {
   actorAttributionLabel,
   isUsageUnallocated,
@@ -20,7 +21,13 @@ import {
 
 export function buildTokenUsageCopySummary(
   data: TokenUsageResponse,
-  filters: { rangeLabel: string; view: TokenUsageView; provider: string; agent: string },
+  filters: {
+    rangeLabel: string;
+    view: TokenUsageView;
+    provider: string;
+    agent: string;
+    availableAgents: UsageAgentOption[];
+  },
   t: UsageTranslate,
 ): string {
   const metrics = data.totals;
@@ -43,7 +50,7 @@ export function buildTokenUsageCopySummary(
       ? [t("stats:unallocatedUsageNotice", { label: t("stats:unallocatedUsage") })]
       : []),
     `${t("stats:provider")}: ${filters.provider === "all" ? t("stats:allProviders") : usageProviderLabel(filters.provider, t)}`,
-    `${t("stats:agentFilter")}: ${usageAgentFilterLabel(filters.agent, t)}`,
+    `${t("stats:agentFilter")}: ${usageAgentFilterLabel(filters.agent, filters.availableAgents, t)}`,
     `${t("stats:cost")}: ${formatCost(usageAmount(metrics, "cost_subcents"), metrics.currency, unavailable)}`,
     `${t("stats:costBasis")}: ${costBasisLabel(metrics.cost_basis, t)}`,
     `${t("stats:currency")}: ${usageCurrencyLabel(metrics.currency, t)}`,
@@ -67,10 +74,13 @@ export function buildTokenUsageCopySummary(
   ].join("\n");
 }
 
-function usageAgentFilterLabel(agent: string, t: UsageTranslate): string {
+function usageAgentFilterLabel(
+  agent: string,
+  availableAgents: UsageAgentOption[],
+  t: UsageTranslate,
+): string {
   if (agent === "all") return t("stats:allAgents");
-  if (agent === "unknown") return t("common:unknown");
-  return agent;
+  return usageAgentLabel(agent, availableAgents, t);
 }
 
 function copyCoverageKey(data: TokenUsageResponse): string {

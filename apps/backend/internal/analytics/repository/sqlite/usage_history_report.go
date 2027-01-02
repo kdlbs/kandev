@@ -225,9 +225,9 @@ func usageReportRow(row usageReportAggregate) models.TokenUsageRow {
 	if source == "" {
 		source = row.CostSource
 	}
-	key, _ := json.Marshal([]string{row.Entity, row.Model, row.Provider, row.Calendar, row.CalendarBasis, row.Currency, row.Period})
+	key, _ := json.Marshal([]string{row.Entity, row.Agent, row.Model, row.Provider, row.Calendar, row.CalendarBasis, row.Currency, row.Period})
 	return models.TokenUsageRow{UsageReportAccounting: usageReportAccounting(row), Key: uuid.NewSHA1(uuid.NameSpaceURL, key).String(),
-		Period: row.Period, Model: row.Model, Provider: row.Provider, SubjectID: row.SubjectID, TaskID: row.TaskID, SessionID: row.SessionID, AgentClient: row.AgentClient, Agent: row.Agent, ModelCount: row.ModelCount, Source: source,
+		Period: row.Period, Model: row.Model, Provider: row.Provider, SubjectID: row.SubjectID, TaskID: row.TaskID, SessionID: row.SessionID, AgentClient: row.AgentClient, Agent: row.Agent, TokenMetricPresent: row.TokenCount > 0, ModelCount: row.ModelCount, Source: source,
 		InputTokens: row.InputTokens, OutputTokens: row.OutputTokens, CacheReadTokens: row.CacheReadTokens, CacheWriteTokens: row.CacheWriteTokens, ReasoningTokens: row.ReasoningTokens, TotalTokens: row.TotalTokens, SourceTotalTokens: row.SourceTotalTokens, Turns: row.Turns, CostSubcents: row.CostSubcents,
 		Currency: row.Currency, CostBasis: row.CostBasis, CostCoverage: reportCoverage(row.CostCount, row.CostPartial, row.CostMissing), Coverage: reportCoverage(row.TokenCount, row.TokenPartial, row.TotalMissing), Estimated: row.EstimatedCount > 0, Stale: row.StaleCount > 0, Undated: row.UndatedCount > 0, EffectiveCostPerMillion: row.EffectiveCostPerMillion()}
 }

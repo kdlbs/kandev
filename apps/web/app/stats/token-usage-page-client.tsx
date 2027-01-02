@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRouter, useSearchParams } from "@/lib/routing/client-router";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
+import { useOptionalAppStore } from "@/components/state-provider";
 import { browserTimeZone } from "@/components/automations/schedule-expression";
 import { DEFAULT_RANGE, isRangeKey, type RangeKey } from "./stats-utils";
 import { RANGE_LABEL_KEYS } from "./stats-navigation";
@@ -12,6 +13,9 @@ import { isUsagePreparing } from "./token-usage-data";
 import { useTokenUsageControls, useTokenUsagePageRequests } from "./token-usage-page-requests";
 import { TokenUsagePageView, type TokenUsagePageViewProps } from "./token-usage-page-view";
 import type { TokenUsageAggregate, TokenUsageView } from "./token-usage-utils";
+import type { UsageAgentOption } from "./usage-agent-names";
+
+const NO_AGENTS: UsageAgentOption[] = [];
 
 type TokenUsagePageClientProps = {
   workspaceId?: string;
@@ -35,6 +39,7 @@ function useTokenUsagePageController({
   const router = useRouter();
   const searchParams = useSearchParams();
   const { copied, copy } = useCopyToClipboard();
+  const availableAgents = useOptionalAppStore((state) => state.availableAgents.items, NO_AGENTS);
   const [retryKey, setRetryKey] = useState(0);
   const controls = useTokenUsageControls();
   const selection = useTokenUsageSelection(controls.breakdownView);
@@ -63,10 +68,19 @@ function useTokenUsagePageController({
         view: controls.breakdownView,
         provider: controls.provider,
         agent: controls.agent,
+        availableAgents,
       },
       t,
     );
-  }, [controls.agent, controls.breakdownView, controls.provider, rangeLabel, state, t]);
+  }, [
+    availableAgents,
+    controls.agent,
+    controls.breakdownView,
+    controls.provider,
+    rangeLabel,
+    state,
+    t,
+  ]);
   const onRetry = useCallback(() => setRetryKey((key) => key + 1), []);
   const actions = useTokenUsagePageActions({
     copyText,
@@ -76,6 +90,16 @@ function useTokenUsagePageController({
     controls,
     selection,
   });
+  const onSort = useCallback(
+    (
+      key: TokenUsagePageViewProps["sortKey"],
+      direction?: TokenUsagePageViewProps["sortDirection"],
+    ) => {
+      selection.reset();
+      controls.handleSort(key, direction);
+    },
+    [controls.handleSort, selection.reset],
+  );
 
   return {
     workspaceId,
@@ -95,7 +119,7 @@ function useTokenUsagePageController({
     copied,
     onRetry,
     ...actions,
-    onSort: controls.handleSort,
+    onSort,
     ...selection,
   };
 }

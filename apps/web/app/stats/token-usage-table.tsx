@@ -229,6 +229,7 @@ function MobileUsageRow({ row, view, totals, colorIndex, selected, onSelect }: U
       type="button"
       className="flex w-full min-w-0 cursor-pointer items-center gap-2 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:bg-primary/15"
       data-testid="token-usage-mobile-row"
+      data-agent-id={view === "agents" ? row.agent : undefined}
       aria-pressed={selected}
       aria-label={label}
       onClick={(event) => onSelect(event.currentTarget)}

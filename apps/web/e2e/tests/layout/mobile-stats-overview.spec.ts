@@ -24,6 +24,7 @@ test("keeps Overview values reachable by touch on a phone", async ({
   const chart = testPage.getByTestId("stats-completed-chart");
   for (const unit of ["Day", "Week", "Month"]) {
     const control = chart.getByRole("button", { name: unit, exact: true });
+    await expect(control).toBeVisible();
     const bounds = await control.boundingBox();
     expect(bounds?.height).toBeGreaterThanOrEqual(44);
     await control.tap();

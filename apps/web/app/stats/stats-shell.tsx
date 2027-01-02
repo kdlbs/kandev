@@ -43,7 +43,7 @@ function StatsRangeMenu({
         <Button
           type="button"
           variant="outline"
-          className="phone-action cursor-pointer text-xs"
+          className="phone-action cursor-pointer text-xs pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           aria-label={`${t("stats:dateRange")}: ${t(RANGE_LABEL_KEYS[range])}`}
           data-testid="stats-range-menu-trigger"
         >
@@ -93,7 +93,7 @@ function StatsActionsMenu({
           type="button"
           variant="ghost"
           size="icon"
-          className="phone-action cursor-pointer"
+          className="phone-action cursor-pointer pointer-coarse:min-h-11 pointer-coarse:min-w-11"
           aria-label={t("stats:statisticsActions")}
           data-testid="stats-actions-menu-trigger"
         >
@@ -105,6 +105,7 @@ function StatsActionsMenu({
           className="min-h-11 cursor-pointer"
           disabled={copyDisabled}
           onSelect={onCopy}
+          data-testid="stats-copy-menu-item"
         >
           {copied ? t("stats:copied") : t("stats:copyStats")}
         </DropdownMenuItem>
@@ -143,6 +144,7 @@ export function StatsShell({
               className="cursor-pointer"
               onClick={onCopy}
               disabled={copyDisabled}
+              data-testid="stats-copy-button"
             >
               {copied ? t("stats:copied") : t("stats:copyStats")}
             </Button>

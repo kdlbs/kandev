@@ -110,7 +110,7 @@ export function formatMoneySubcents(value: StatInteger, currency: string): Forma
     exactFraction.length,
   );
 
-  if (amount !== BigInt(0) && roundedCents === BigInt(0)) {
+  if (amount !== BigInt(0) && whole === BigInt(0) && roundedCents === BigInt(0)) {
     const lowerBound = formatCurrencySubcents(BigInt(0), "01", currency, false, 2);
     const short = negative
       ? t("stats:rateAboveNegativePrecision", { amount: lowerBound })
@@ -175,6 +175,24 @@ export function formatStatPeriod(key: string, withYear = false): string {
     ...(withYear && { year: "numeric" }),
     timeZone: "UTC",
   });
+}
+
+export function formatStatPeriodRange(
+  key: string,
+  unit: "day" | "week" | "month",
+  withYear = false,
+): string {
+  if (unit !== "week") return formatStatPeriod(key, withYear);
+  const start = /^\d{4}-\d{2}-\d{2}$/.test(key) ? new Date(`${key}T00:00:00Z`) : null;
+  if (!start || !Number.isFinite(start.getTime())) return key;
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 6);
+  return new Intl.DateTimeFormat(intlLocale(), {
+    month: "short",
+    day: "numeric",
+    ...(withYear && { year: "numeric" }),
+    timeZone: "UTC",
+  }).formatRange(start, end);
 }
 
 /** A rate per million tokens, in currency units. */

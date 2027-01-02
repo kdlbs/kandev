@@ -209,6 +209,9 @@ func TestDailyActivityRequestedHorizonRegisteredRoute(t *testing.T) {
 		recorder := httptest.NewRecorder()
 		request := httptest.NewRequest(http.MethodGet, "/api/v1/workspaces/main/stats/daily-activity?days=112", nil)
 		f.router.ServeHTTP(recorder, request)
+		if time.Now().UTC().Truncate(24*time.Hour) != f.today {
+			t.Skip("UTC date changed during fixture")
+		}
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
 		}

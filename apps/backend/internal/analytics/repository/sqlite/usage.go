@@ -24,6 +24,7 @@ const (
 	usageGroupMonth        = "month"
 	usageGroupModel        = "model"
 	usageGroupAgent        = "agent"
+	usageSplitNone         = "none"
 	usageGroupDaily        = "daily"
 	usageGroupMonthly      = "monthly"
 	usageMixedValue        = "mixed"
@@ -585,6 +586,7 @@ func usageCostBasisRank(value string) int {
 }
 
 const unknownProviderFilter = "__unknown_provider__"
+const unknownModelFilter = "__unknown_model__"
 
 func tokenCategoriesFitTotal(input, output, cacheRead, cacheWrite, reasoning *int64, total int64) bool {
 	if total < 0 {

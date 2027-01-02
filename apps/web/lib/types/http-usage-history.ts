@@ -95,6 +95,7 @@ export type TokenUsageRow = TokenUsageMetrics &
     key: string;
     period: string;
     agent?: string;
+    token_metric_present?: boolean;
     model_count?: number;
     task_title?: string;
     model: string;

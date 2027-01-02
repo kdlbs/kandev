@@ -210,7 +210,7 @@ function dailySectionAfterScopeChange(
   keepDaily: boolean,
 ): SectionStatus<DailyActivityDTO[]> {
   if (!keepDaily) return LOADING;
-  if (previous.kind === "error") return { ...previous, retrying: false };
+  if (previous.kind === "error") return LOADING;
   if (previous.kind === "ready") return previous;
   return LOADING;
 }

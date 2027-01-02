@@ -65,7 +65,7 @@ test.describe("Token usage agents exploration", () => {
       const copied = await testPage.evaluate(
         () => (window as Window & { usageCopy?: string }).usageCopy,
       );
-      expect(copied).toContain("Agent: codex");
+      expect(copied).toContain("Agent: Codex");
       expect(copied).toContain("Provider: openai");
 
       const codexTrigger = table

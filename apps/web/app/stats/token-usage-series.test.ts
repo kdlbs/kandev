@@ -131,6 +131,48 @@ it("fills week and month periods across year boundaries", () => {
   expect(months.points.map((point) => point.period)).toEqual(["2026-12", "2027-01", "2027-02"]);
 });
 
+it("uses the report timezone when date range bounds are instants", () => {
+  const series = buildTokenUsageSeries(
+    [
+      retainedRow({ key: "dec-30", period: "2026-12-30", total_tokens: 10 }),
+      retainedRow({ key: "dec-31", period: "2026-12-31", total_tokens: 20 }),
+    ],
+    {
+      unit: DAY_UNIT,
+      metric: "tokens",
+      start: "2026-12-31T02:00:00Z",
+      end: "2027-01-01T03:00:00Z",
+      timezone: "America/Los_Angeles",
+    },
+  );
+
+  expect(series.points.map((point) => point.period)).toEqual(["2026-12-30", "2026-12-31"]);
+  expect(series.points.map((point) => point.total)).toEqual([BigInt(10), BigInt(20)]);
+});
+
+it("does not chart cost-only rows as token series entries", () => {
+  const series = buildTokenUsageSeries(
+    [
+      retainedRow({
+        key: "cost-only",
+        model: "cost-only-model",
+        total_tokens: 0,
+        token_metric_present: false,
+      }),
+      retainedRow({
+        key: "token-bearing",
+        model: "token-model",
+        total_tokens: 10,
+        token_metric_present: true,
+      }),
+    ],
+    { unit: DAY_UNIT, metric: "tokens", start: "2026-10-12", end: "2026-10-12" },
+  );
+
+  expect(series.entries.map((entry) => entry.label)).toEqual(["token-model"]);
+  expect(series.points[0]?.total).toBe(BigInt(10));
+});
+
 it("combines models beyond the eight color slots as Other", () => {
   const rows = Array.from({ length: 10 }, (_, index) =>
     retainedRow({

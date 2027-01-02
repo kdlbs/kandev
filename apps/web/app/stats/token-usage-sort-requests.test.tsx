@@ -39,7 +39,8 @@ const DEFAULT_SORT = "cost_subcents";
 const DIRECTIONS = ["asc", "desc"] as const;
 const LABEL_SORTS = [
   { label: "Models", column: "Model", group: "model", sort: "model", initial: DEFAULT_SORT },
-  { label: "Tasks", column: "Task", group: "task", sort: "task", initial: DEFAULT_SORT },
+  { label: "Agents", column: "Agent", group: "agent", sort: "agent", initial: DEFAULT_SORT },
+  { label: "Tasks", column: "Task", group: "task", sort: "task_title", initial: DEFAULT_SORT },
   {
     label: "Sessions",
     column: "Session",
@@ -114,6 +115,19 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe("desktop usage sort requests", () => {
+  it("loads the agent filter options without provider or row-page restrictions", async () => {
+    await waitFor(() => {
+      const request = http.fetchJson.mock.calls
+        .map(([path]) => new URL(path, "http://usage.test"))
+        .find((url) => url.searchParams.get("group") === "agent");
+      expect(request).toBeDefined();
+      expect(request!.searchParams.get("provider")).toBeNull();
+      expect(request!.searchParams.get("agent")).toBeNull();
+      expect(request!.searchParams.get("limit")).toBe("1000");
+      expect(request!.searchParams.get("offset")).toBe("0");
+    });
+  });
+
   it.each([
     ["Total tokens", "total_tokens"],
     ["Cost", DEFAULT_SORT],

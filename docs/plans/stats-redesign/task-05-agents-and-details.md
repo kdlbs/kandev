@@ -20,6 +20,7 @@ acceptance_criteria:
   - AC-COSTS-USAGE-EXPLORE-003.4
   - AC-COSTS-USAGE-EXPLORE-003.5
   - AC-COSTS-USAGE-EXPLORE-003.7
+  - AC-COSTS-USAGE-EXPLORE-003.1
   - AC-COSTS-USAGE-EXPLORE-004.1
   - AC-COSTS-USAGE-EXPLORE-004.2
 system_design:
@@ -92,6 +93,7 @@ UI-02, UI-03, UI-04 and UI-07, as described in [the plan](plan.md#ui-mocks).
     "apps/web/src/locales/zh-hk/stats.json",
     "apps/web/src/locales/zh-tw/stats.json",
     "apps/web/app/stats/token-usage-detail-lists.ts",
+    "apps/web/app/stats/token-usage-detail-lists.test.ts",
     "apps/web/app/stats/token-usage-chart-text.tsx",
     "apps/web/app/stats/token-usage-render.test-helpers.tsx",
     "docs/public/sessions-and-review.md"
@@ -119,6 +121,7 @@ UI-02, UI-03, UI-04 and UI-07, as described in [the plan](plan.md#ui-mocks).
         "AC-COSTS-USAGE-EXPLORE-002.4",
         "AC-COSTS-USAGE-EXPLORE-003.3",
         "AC-COSTS-USAGE-EXPLORE-003.4",
+        "AC-COSTS-USAGE-EXPLORE-003.1",
         "AC-COSTS-USAGE-EXPLORE-004.1",
         "AC-COSTS-USAGE-EXPLORE-004.2"
       ],
@@ -373,6 +376,76 @@ git diff --check
         "visual_verdict": "pass",
         "visual": "It scrolls on its own and keeps a visible close button."
       }
+    }
+  },
+  {
+    "id": "details-requests",
+    "attempt": 4,
+    "revision": "33103e57c6105b7da0eb0124c77ca78e27af7302 + working tree",
+    "digest": "2f981916438abfa94272707b75f397e50c9eff58ccf3085ac0900b3d524ecfcb",
+    "observed": "The focused token usage panel test passed 7 tests after the Escape regression group was split to satisfy the lint threshold; the full Statistics Vitest suite passed 181 tests.",
+    "resolution": "Reran the changed panel test after the final test-file edit and appended current suite evidence.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/token-usage-panel.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/web-stats.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/token-usage-panel.log": "a6edb0cf41781aa15ab434dbd5ff47d8eeff003b9a533c022ba7d2facf20a9d6",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/web-stats.log": "0842e52938934c1a2322bb380c599c7d4804144ebbd1806299ada9725ccb76a5"
+    }
+  },
+  {
+    "id": "agents-journey",
+    "attempt": 4,
+    "revision": "33103e57c6105b7da0eb0124c77ca78e27af7302 + working tree",
+    "digest": "2f981916438abfa94272707b75f397e50c9eff58ccf3085ac0900b3d524ecfcb",
+    "observed": "The current desktop and phone agent journeys passed against the real backend as part of the full stats E2E run. Agent grouping, equal totals, selected chart highlight, details content, keyboard Escape, phone contained scrolling and focus return passed. One optional Session Cost startup check per device skipped because the package was not configured; both native startup journeys passed. Current agent and details captures were compared with UI-02, UI-03 and UI-04.",
+    "resolution": "Reran the managed desktop and phone journeys against the final build and captured current model and agent details views; earlier attempts remain.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-e2e.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-e2e.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-usage-details.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/agents": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-assets/stats-usage-agents-groups-connection-variants-and-keeps-filtered-charts-totals-and-details-aligned--stats-usage-agents-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Agent filters, model counts, totals, chart and table remain visible together.",
+        "visual_verdict": "pass",
+        "visual": "The desktop agents view matches the layout in UI-03."
+      },
+      "desktop/details": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-token-usage-details.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A selected model keeps its cost, rate and usage context in the details panel.",
+        "visual_verdict": "pass",
+        "visual": "The Models detail panel follows the structure in UI-02; the agent details journey confirms the shared panel behavior."
+      },
+      "phone/agents": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-assets/mobile-stats-usage-agents-opens-the-details-sheet-by-touch-scrolls-inside-it-and-returns-focus--stats-usage-agents-phone-details.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The Agents page remains behind the selected-agent sheet.",
+        "visual_verdict": "pass",
+        "visual": "The phone context and sheet align with UI-04."
+      },
+      "phone/details": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-test-results/layout-mobile-stats-usage--53f69-inside-it-and-returns-focus-mobile-chrome/phone-agents-details.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The sheet exposes the selected agent details and contained scrolling.",
+        "visual_verdict": "pass",
+        "visual": "The expanded detail sections remain readable with a visible close control."
+      }
+    },
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-assets/stats-usage-agents-groups-connection-variants-and-keeps-filtered-charts-totals-and-details-aligned--stats-usage-agents-desktop.png": "714be5c1d9ac947dc0321b3d1348feb338e7bd120845cfa9d5d1e217342b0d21",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-e2e.log": "4785e893a5a054c2158f17e6c686cb355037ad41c504760c3bcc8fae1f4a25fb",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-token-usage-details.png": "54d603373b3a6afb3ca80881638d0756cbfebadf7c814d32cdae26b24e239d66",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-usage-details.log": "1ed7622fe1983972f8823456a40b1538f12e62813fe82eddb40592666b103869",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-assets/mobile-stats-usage-agents-opens-the-details-sheet-by-touch-scrolls-inside-it-and-returns-focus--stats-usage-agents-phone-details.png": "c7609a8ed22f6b5a86bcdc246c259d07a78d0237f9ad0cfe302cdb368a805b81",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-e2e.log": "c7a36f332bbc1930c67b6a3f6e63da2f804a2e43cf1255f99a6d7e70c054dbad",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-test-results/layout-mobile-stats-usage--53f69-inside-it-and-returns-focus-mobile-chrome/phone-agents-details.png": "0e7c5ff953e72c5c34b9df5b15b9dbb93c3db44e87304208f474ab8a4b5a6a1c"
     }
   }
 ]

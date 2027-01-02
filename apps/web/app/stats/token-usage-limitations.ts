@@ -92,12 +92,18 @@ function hasLimitedTokens(response: TokenUsageResponse, trendRows: TokenUsageRow
   if (
     usageAmount(total, "total_tokens") === null ||
     usageAmount(total, "input_tokens") === null ||
+    usageAmount(total, "output_tokens") === null ||
     usageAmount(total, "cache_read_tokens") === null ||
-    usageAmount(total, "cache_write_tokens") === null
+    usageAmount(total, "cache_write_tokens") === null ||
+    usageAmount(total, "reasoning_tokens") === null
   ) {
     return true;
   }
   return [...response.rows, ...trendRows].some(
-    (row) => usageAmount(row, "total_tokens") === null || row.coverage !== "complete",
+    (row) =>
+      usageAmount(row, "total_tokens") === null ||
+      usageAmount(row, "output_tokens") === null ||
+      usageAmount(row, "reasoning_tokens") === null ||
+      row.coverage !== "complete",
   );
 }

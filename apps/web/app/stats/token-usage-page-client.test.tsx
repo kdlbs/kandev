@@ -11,13 +11,21 @@ const EMPTY_HISTORY_TEST_ID = "token-usage-empty-history";
 const EMPTY_RANGE_TEST_ID = "token-usage-empty-range";
 const SUMMARY_TEST_ID = "token-usage-summary";
 const PARTIAL_DATA_TEST_ID = "token-usage-partial-data";
+const DETAILS_PANEL_TEST_ID = "token-usage-details-panel";
 const BUTTON_ROLE = "button";
 
 const mocks = vi.hoisted(() => ({
   state: null as TokenUsageLoadState | null,
   copy: vi.fn(),
+  fetchDetails: vi.fn(),
   replace: vi.fn(),
   requests: [] as unknown[][],
+}));
+vi.mock("@/lib/api/domains/stats-api", async () => ({
+  ...(await vi.importActual<typeof import("@/lib/api/domains/stats-api")>(
+    "@/lib/api/domains/stats-api",
+  )),
+  fetchTokenUsage: mocks.fetchDetails,
 }));
 vi.mock("./token-usage-data", async () => ({
   ...(await vi.importActual<typeof import("./token-usage-data")>("./token-usage-data")),
@@ -58,6 +66,8 @@ import { TokenUsagePageClient } from "./token-usage-page-client";
 afterEach(cleanup);
 beforeEach(() => {
   mocks.copy.mockReset();
+  mocks.fetchDetails.mockReset();
+  mocks.fetchDetails.mockResolvedValue(retainedReport({ rows: [], total_rows: 0 }));
   mocks.replace.mockReset();
   mocks.requests.length = 0;
   mocks.state = { status: "ready", key: QUERY_KEY, data: retainedReport() };
@@ -154,7 +164,7 @@ describe("retained usage page ranges and summary", () => {
       screen.getAllByText("Saved values remain visible. Updating history...").length,
     ).toBeGreaterThan(0);
     fireEvent.click(screen.getByTestId(PARTIAL_DATA_TEST_ID));
-    expect(screen.getByTestId("token-usage-details-panel")).toBeTruthy();
+    expect(screen.getByTestId(DETAILS_PANEL_TEST_ID)).toBeTruthy();
     expect(screen.getByText("Some history is missing")).toBeTruthy();
     expect(screen.getAllByText("temporarily busy").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole(BUTTON_ROLE, { name: COPY_STATS_LABEL }));
@@ -331,6 +341,56 @@ describe("token usage table requests", () => {
     );
     const taskRequest = queryForGroup("task");
     expect(taskRequest?.split).toBe("none");
+  });
+
+  it("opens the details panel from an unavailable retained session row", async () => {
+    const row = retainedRow({
+      key: "removed-session",
+      task_id: "",
+      session_id: "session-removed",
+      session_available: false,
+      task_available: false,
+      model: "",
+      provider: "",
+    });
+    mocks.state = {
+      status: "ready",
+      key: QUERY_KEY,
+      data: retainedReport({ rows: [row], total_rows: 1 }),
+    };
+    renderUsage(<TokenUsagePageClient workspaceId="a" />);
+
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Sessions" }), { button: 0 });
+    fireEvent.click(
+      await within(screen.getByTestId("token-usage-table")).findByRole(BUTTON_ROLE, {
+        name: /View details for Unavailable session/,
+      }),
+    );
+
+    expect(await screen.findByTestId(DETAILS_PANEL_TEST_ID)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Unavailable session" })).toBeTruthy();
+    await screen.findByTestId("token-usage-details-models");
+    expect(mocks.fetchDetails).toHaveBeenCalledWith(
+      "a",
+      expect.any(Object),
+      expect.any(String),
+      "model",
+      expect.objectContaining({ sessionId: "session-removed" }),
+    );
+  });
+
+  it("closes the selected details panel when the table sort changes", () => {
+    renderUsage(<TokenUsagePageClient workspaceId="a" />);
+    fireEvent.click(
+      within(screen.getByTestId("token-usage-table")).getByRole(BUTTON_ROLE, {
+        name: /View details for exact-model-id/,
+      }),
+    );
+    expect(screen.getByTestId(DETAILS_PANEL_TEST_ID)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole(BUTTON_ROLE, { name: "Total tokens" }));
+
+    expect(screen.queryByTestId(DETAILS_PANEL_TEST_ID)).toBeNull();
   });
 });
 

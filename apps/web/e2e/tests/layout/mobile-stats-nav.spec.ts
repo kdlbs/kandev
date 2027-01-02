@@ -49,8 +49,22 @@ test.describe("Stats on mobile", () => {
     if (!rangeBox) throw new Error("token usage mobile range geometry unavailable");
     expect(actionBox.x).toBeGreaterThanOrEqual(0);
     expect(actionBox.x + actionBox.width).toBeLessThanOrEqual(viewport.width + 1);
+    expect(actionBox.width).toBeGreaterThanOrEqual(44);
+    expect(actionBox.height).toBeGreaterThanOrEqual(44);
     expect(rangeBox.x).toBeGreaterThanOrEqual(0);
     expect(rangeBox.x + rangeBox.width).toBeLessThanOrEqual(viewport.width + 1);
+    expect(rangeBox.width).toBeGreaterThanOrEqual(44);
+    expect(rangeBox.height).toBeGreaterThanOrEqual(44);
+
+    await testPage.setViewportSize({ width: 900, height: 900 });
+    await expect(range).toBeVisible();
+    await expect(tokenActions).toBeVisible();
+    const tabletRange = await range.boundingBox();
+    const tabletActions = await tokenActions.boundingBox();
+    expect(tabletRange?.width).toBeGreaterThanOrEqual(44);
+    expect(tabletRange?.height).toBeGreaterThanOrEqual(44);
+    expect(tabletActions?.width).toBeGreaterThanOrEqual(44);
+    expect(tabletActions?.height).toBeGreaterThanOrEqual(44);
     expect(await testPage.evaluate(() => document.documentElement.scrollWidth)).toBe(
       await testPage.evaluate(() => document.documentElement.clientWidth),
     );

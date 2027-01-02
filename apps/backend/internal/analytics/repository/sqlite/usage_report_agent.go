@@ -46,11 +46,15 @@ func usageCanonicalAgentSQL(column string) string {
 }
 
 func usageAgentFilter(filter string) (string, []any) {
+	return usageAgentFilterColumn(filter, "c.agent_client")
+}
+
+func usageAgentFilterColumn(filter, column string) (string, []any) {
 	if filter == "" {
 		return "", nil
 	}
 	if filter == usageUnknownAgent {
-		return `COALESCE(c.agent_client,'')=''`, nil
+		return `COALESCE(` + column + `,'')=''`, nil
 	}
-	return usageCanonicalAgentSQL("c.agent_client") + "=?", []any{canonicalUsageAgentID(filter)}
+	return usageCanonicalAgentSQL(column) + "=?", []any{canonicalUsageAgentID(filter)}
 }

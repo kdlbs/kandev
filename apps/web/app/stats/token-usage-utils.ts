@@ -352,6 +352,18 @@ export function formatTokenPeriod(value: string, view: TokenUsageView): string {
   );
 }
 
+export function formatTokenPeriodRange(value: string, unit: "day" | "week" | "month"): string {
+  if (unit !== "week") return formatTokenPeriod(value, unit === "month" ? "monthly" : "daily");
+  const start = validDateParts(value, 10);
+  if (!start) return value;
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 6);
+  return new Intl.DateTimeFormat(intlLocale(), {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  }).formatRange(start, end);
+}
+
 export function formatTokens(value: UsageIntegerValue, unavailable: string): string {
   const amount = parseUsageInteger(value);
   return amount === null ? unavailable : new Intl.NumberFormat(intlLocale()).format(amount);

@@ -63,9 +63,11 @@ task to the selected workspace and its recorded incarnation. Titles are not stor
 
 ## Report query
 
-`usageReportGrouped` keeps its `currencies` step at model, provider, period and calendar.
-Tokens therefore join their cost currency exactly as today, and summary and fact paths
-continue to agree. Only the final grouping changes with `split`:
+`usageReportGrouped` resolves currencies at the selected row dimensions. An omitted `split`
+keeps the existing model, provider, period and calendar scope. `split=none` uses entity,
+period and calendar; `split=agent` adds the canonical agent to those dimensions. Tokens
+therefore join their cost currency only within the row that will be returned, and summary
+and fact paths continue to agree. Final grouping changes with `split`:
 
 | Split   | Final grouping besides entity and currency |
 | ------- | ------------------------------------------ |
@@ -74,9 +76,11 @@ continue to agree. Only the final grouping changes with `split`:
 | `agent` | canonical agent                            |
 | `none`  | none                                       |
 
-With an explicit split, a row without currency joins the entity's only known currency. With
-several currencies it stays separate. Different calendars are combined; `calendar` then reads
-`mixed`. The row key covers the chosen grouping, so pagination stays stable.
+With an explicit split, a row without currency joins the only known currency within the
+selected entity, split, period and calendar scope. With several currencies, token amounts
+remain in one unpriced row while each cost currency stays separate. Different calendars are
+combined; `calendar` then reads `mixed`. The row key covers the chosen grouping, so pagination
+stays stable.
 
 `reportScopePredicate` applies the agent filter once for contributions and both summary
 tables. The UTC-month and all-time summary paths reuse that predicate in their safety checks,
@@ -93,7 +97,7 @@ already selected. The existing scan tests gain agent cases to hold that bound.
 | --------------------- | ---------------------------------------------------------------------- |
 | Table and totals      | `group=<view>`, `split=none` (`model` for Models), filters, sort, page |
 | Chart and busiest day | `group=day`, `split=model` or `agent`, filters, all pages              |
-| Agent choices         | `group=agent`, `split=none`, without the agent filter                  |
+| Agent choices         | `group=agent`, `split=none`, without the provider or agent filter      |
 | Details               | At most two requests, described below                                  |
 
 On the Agents view without an agent filter, the choices and the table are one request.

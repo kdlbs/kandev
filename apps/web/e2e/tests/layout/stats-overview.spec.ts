@@ -92,6 +92,42 @@ test.describe("Statistics Overview", () => {
     });
   });
 
+  test("keeps independent cost and code totals available when global stats fail", async ({
+    testPage,
+    seedData,
+  }) => {
+    const state = await installOverviewRoutes(testPage, seedData.workspaceId, {
+      globalInitiallyAvailable: false,
+    });
+    const failedGlobalRead = waitForHttp(
+      testPage,
+      "GET",
+      new RegExp(`/api/v1/workspaces/${seedData.workspaceId}/stats/global(?:\\?|$)`),
+      { predicate: (response) => response.status() === 503 },
+    );
+
+    await testPage.goto(`/stats?workspaceId=${seedData.workspaceId}&range=week`);
+    await failedGlobalRead;
+
+    const totals = testPage.getByTestId("stats-overview-totals");
+    await expect(totals).toContainText("Unavailable");
+    await expect(totals).toContainText("$1.23");
+    await expect(totals).toContainText("+280");
+    const retry = testPage.getByRole("button", { name: "Retry", exact: true });
+    await expect(retry).toBeVisible();
+
+    state.setGlobalAvailable(true);
+    const recoveredGlobalRead = waitForHttp(
+      testPage,
+      "GET",
+      new RegExp(`/api/v1/workspaces/${seedData.workspaceId}/stats/global(?:\\?|$)`),
+      { predicate: (response) => response.ok() },
+    );
+    await retry.click();
+    await recoveredGlobalRead;
+    await expect(totals).toContainText("6");
+  });
+
   test("keeps zero completion periods without drawing bars", async ({
     testPage,
     seedData,
@@ -138,7 +174,11 @@ test.describe("Portuguese Overview cost tile", () => {
   test("keeps Unavailable and Retry inside the 1280px cost tile", async ({
     testPage,
     seedData,
+    backend,
   }) => {
+    await testPage
+      .context()
+      .addCookies([{ name: "kandev_locale", value: "pt-pt", url: backend.frontendUrl }]);
     await testPage.setViewportSize({ width: 1280, height: 800 });
     await installOverviewRoutes(testPage, seedData.workspaceId, { costInitiallyAvailable: false });
     await testPage.goto(`/stats?workspaceId=${seedData.workspaceId}&range=week`);

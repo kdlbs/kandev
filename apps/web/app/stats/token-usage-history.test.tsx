@@ -1,4 +1,4 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TokenUsageRow } from "@/lib/types/http";
 import { UsageDetails } from "./token-usage-details";
@@ -136,6 +136,9 @@ describe("unallocated usage presentation", () => {
       expect(
         within(unallocated).getByRole("button", { name: /View details for Unallocated usage/ }),
       ).toBeTruthy();
+      expect(phoneRows[0]!.getAttribute("aria-label")).toContain(
+        "View details for Unallocated usage",
+      );
       expect(phoneRows[0]!.getAttribute("aria-label")).toContain("$1.2345");
       const unavailableLabel = view === "tasks" ? "Deleted task" : "Unavailable session";
       const deleted = within(table).getByText(unavailableLabel).closest("tr")!;
@@ -161,4 +164,42 @@ describe("unallocated usage presentation", () => {
       expect(within(phoneRows[3]).getByText("Archived")).toBeTruthy();
     },
   );
+});
+
+describe("filtered empty usage", () => {
+  afterEach(cleanup);
+
+  it("offers Clear filters when active filters return no rows", () => {
+    const onClearFilters = vi.fn();
+    const renderFiltered = (agent: string) =>
+      renderUsage(
+        <TokenUsageBreakdown
+          response={retainedReport({ rows: [], total_rows: 0, has_range_data: false })}
+          view="models"
+          onViewChange={vi.fn()}
+          provider="all"
+          onProviderChange={vi.fn()}
+          agent={agent}
+          onAgentChange={vi.fn()}
+          agentOptions={[]}
+          providers={[]}
+          onSort={vi.fn()}
+          sortKey="cost_subcents"
+          sortDirection="desc"
+          offset={0}
+          limit={200}
+          onPageChange={vi.fn()}
+          onClearFilters={onClearFilters}
+          entryColors={new Map()}
+        />,
+      );
+
+    renderFiltered("codex");
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(onClearFilters).toHaveBeenCalledOnce();
+    cleanup();
+    renderFiltered("all");
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
 });

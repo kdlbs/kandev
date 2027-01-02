@@ -152,22 +152,34 @@ const usageReport = retainedReport({ summary: usageRow, totals: usageRow, rows: 
 export type OverviewRouteState = {
   dailyRequests: number;
   costRequests: number;
+  globalRequests: number;
   setCostAvailable: (available: boolean) => void;
+  setGlobalAvailable: (available: boolean) => void;
 };
 
 export async function installOverviewRoutes(
   page: Page,
   workspaceId: string,
-  options: { costInitiallyAvailable?: boolean; emptyCompletions?: boolean } = {},
+  options: {
+    costInitiallyAvailable?: boolean;
+    emptyCompletions?: boolean;
+    globalInitiallyAvailable?: boolean;
+  } = {},
 ): Promise<OverviewRouteState> {
   const state: OverviewRouteState = {
     dailyRequests: 0,
     costRequests: 0,
+    globalRequests: 0,
     setCostAvailable: () => undefined,
+    setGlobalAvailable: () => undefined,
   };
   let costAvailable = options.costInitiallyAvailable ?? true;
+  let globalAvailable = options.globalInitiallyAvailable ?? true;
   state.setCostAvailable = (available) => {
     costAvailable = available;
+  };
+  state.setGlobalAvailable = (available) => {
+    globalAvailable = available;
   };
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url());
@@ -179,6 +191,15 @@ export async function installOverviewRoutes(
     const section = url.pathname.slice(prefix.length);
     switch (section) {
       case "global":
+        state.globalRequests += 1;
+        if (!globalAvailable) {
+          await route.fulfill({
+            status: 503,
+            contentType: "application/json",
+            json: { error: "global statistics unavailable" },
+          });
+          return;
+        }
         await route.fulfill({ json: globalStats });
         return;
       case "tasks":

@@ -153,20 +153,18 @@ export function useTokenUsagePageRequests({
   });
   const agentQuery = useMemo<TokenUsageLoadOptions>(
     () => ({
-      provider: provider === "all" ? undefined : provider,
       timezone,
       split: "none",
       limit: 1000,
       offset: 0,
       allPages: true,
     }),
-    [provider, timezone],
+    [timezone],
   );
   const agentState = useTokenUsage(workspaceId, range, {
     retryKey,
     group: "agent",
     queryOptions: agentQuery,
-    enabled: breakdownView !== "agents",
   });
   return { state, trendState, agentState };
 }
@@ -201,7 +199,7 @@ function labelSortKey(view: TokenUsageView): string {
     case "monthly":
       return "period";
     case "tasks":
-      return "task";
+      return "task_title";
     case "sessions":
       return "session";
     case "agents":

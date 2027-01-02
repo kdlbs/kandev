@@ -33,4 +33,14 @@ describe("tokenUsageLimitations", () => {
       "partialTokenAmounts",
     ]);
   });
+
+  it.each(["output_tokens", "reasoning_tokens"] as const)(
+    "warns when %s is missing even if total tokens are present",
+    (metric) => {
+      const row = retainedRow({ [metric]: null });
+      const report = retainedReport({ rows: [row], totals: row });
+
+      expect(tokenUsageLimitations(report)).toContain("partialTokenAmounts");
+    },
+  );
 });

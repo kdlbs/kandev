@@ -3,11 +3,15 @@ import type { BackendContext } from "../../fixtures/backend";
 import { waitForHttp } from "../../helpers/causal-waits";
 import type { CompletedTaskActivityDTO, DailyActivityDTO } from "../../../lib/types/http";
 
-const completedActivity: CompletedTaskActivityDTO[] = [
-  { date: "2025-12-31", completed_tasks: 2 },
-  { date: "2026-01-01", completed_tasks: 3 },
-  { date: "2026-01-05", completed_tasks: 4 },
-];
+const completedCounts = new Map([
+  ["2025-12-31", 2],
+  ["2026-01-01", 3],
+  ["2026-01-05", 4],
+]);
+const completedActivity: CompletedTaskActivityDTO[] = Array.from({ length: 30 }, (_, index) => {
+  const date = new Date(Date.UTC(2025, 11, 7 + index)).toISOString().slice(0, 10);
+  return { date, completed_tasks: completedCounts.get(date) ?? 0 };
+});
 const dailyActivity: DailyActivityDTO[] = [
   { date: "2026-01-01", turn_count: 2, message_count: 3, task_count: 1 },
   ...["2026-01-02", "2026-01-03", "2026-01-04", "2026-01-05"].map((date) => ({
@@ -20,9 +24,31 @@ const dailyActivity: DailyActivityDTO[] = [
 
 // Literal oracles describe the API calendar keys, independently of Date formatting.
 const buckets = [
-  { name: "Day", labels: ["Dec 31"], counts: [2], visibleBars: 3 },
-  { name: "Week", labels: ["Dec 29"], counts: [5], points: 2, visibleBars: 2 },
-  { name: "Month", labels: ["Dec 2025"], counts: [2], points: 2, visibleBars: 2 },
+  {
+    name: "Day",
+    barCount: 3,
+    positivePoints: [
+      { label: "Dec 31, 2025", count: 2 },
+      { label: "Jan 1, 2026", count: 3 },
+      { label: "Jan 5, 2026", count: 4 },
+    ],
+  },
+  {
+    name: "Week",
+    barCount: 2,
+    positivePoints: [
+      { label: "Dec 29, 2025", count: 5 },
+      { label: "Jan 5, 2026", count: 4 },
+    ],
+  },
+  {
+    name: "Month",
+    barCount: 2,
+    positivePoints: [
+      { label: "Dec 2025", count: 2 },
+      { label: "Jan 2026", count: 7 },
+    ],
+  },
 ];
 
 export async function openCalendarStats(
@@ -72,17 +98,21 @@ export async function assertCalendarBuckets(page: Page, card: Locator, touch = f
     else await control.click();
     await expect(chart).toHaveAttribute("aria-label", `Completed tasks by ${bucket.name}`);
     const bars = chart.locator(".recharts-rectangle");
-    await expect(bars).toHaveCount(bucket.visibleBars);
+    await expect(bars).toHaveCount(bucket.barCount);
     const positiveBars = await bars.evaluateAll(
       (elements) => elements.filter((element) => element.getBoundingClientRect().height > 0).length,
     );
-    expect(positiveBars).toBe(bucket.visibleBars);
+    expect(positiveBars).toBe(bucket.positivePoints.length);
     if (!touch) {
       await page.mouse.move(0, 0);
-      await bars.first().hover();
       const tooltip = chart.locator(".recharts-tooltip-wrapper");
-      await expect(tooltip).toContainText(bucket.labels[0]!);
-      await expect(tooltip).toContainText(`${bucket.counts[0]} completed`);
+      for (const [barIndex, point] of bucket.positivePoints.entries()) {
+        await expect(tooltip).toBeHidden();
+        await bars.nth(barIndex).hover();
+        await expect(tooltip).toContainText(point.label);
+        await expect(tooltip).toContainText(point.count + " completed");
+        await page.mouse.move(0, 0);
+      }
     }
   }
 }

@@ -7,7 +7,7 @@ import type {
   TokenUsageSeriesEntry,
   TokenUsageSeriesPoint,
 } from "./token-usage-series";
-import { formatCost, formatTokenPeriod, formatTokens } from "./token-usage-utils";
+import { formatCost, formatTokenPeriodRange, formatTokens } from "./token-usage-utils";
 import type { UsageTranslate } from "./token-usage-metadata";
 import { usageAgentLabel, type UsageAgentOption } from "./usage-agent-names";
 import { usageEntryColor } from "./usage-entry-colors";
@@ -20,6 +20,7 @@ export type UsageChartPoint = TokenUsageSeriesPoint & { topEntry: number } & Rec
 export type UsageChartText = {
   title: string;
   metric: TokenUsageChartMetric;
+  unit: "day" | "week" | "month";
   currency: string;
   unavailable: string;
   agents: UsageAgentOption[];
@@ -81,9 +82,14 @@ export function ChartLegend({
     <ul
       className="mb-2 flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"
       aria-label={t(byAgent ? "stats:agents" : "stats:models")}
+      data-testid="token-usage-trend-legend"
     >
       {entries.map((entry) => (
-        <li key={entry.key} className="flex min-w-0 items-center gap-1.5">
+        <li
+          key={entry.key}
+          className="flex min-w-0 items-center gap-1.5"
+          data-testid={entry.agent ? `token-usage-trend-agent-${entry.agent}` : undefined}
+        >
           <EntrySwatch color={usageSeriesColor(entry, colors)} />
           <span className="truncate">{usageSeriesLabel(entry, entries, agents, t)}</span>
         </li>
@@ -114,7 +120,7 @@ export function UsageChartTooltip({
   });
   return (
     <div className="max-h-64 max-w-72 overflow-y-auto rounded-md border bg-popover p-3 text-xs text-popover-foreground shadow-sm">
-      <div className="mb-2 font-medium">{periodLabel(point.period)}</div>
+      <div className="mb-2 font-medium">{periodLabel(point.period, text.unit)}</div>
       <div className="flex justify-between gap-5 border-b pb-2 font-medium">
         <span>{t(text.metric === "cost" ? "stats:cost" : "stats:totalTokens")}</span>
         <span className="tabular-nums">{format(point.total)}</span>
@@ -165,7 +171,7 @@ export function ChartTextTable({
         <tbody>
           {points.map((point) => (
             <tr key={point.period}>
-              <th>{periodLabel(point.period)}</th>
+              <th>{periodLabel(point.period, text.unit)}</th>
               <td>{format(point.total)}</td>
               {entries.map((entry) => {
                 const value = point.values[entry.key];
@@ -191,8 +197,8 @@ function formatAmount(value: bigint | null, text: UsageChartText): string {
     : formatTokens(value, text.unavailable);
 }
 
-function periodLabel(period: string): string {
-  return formatTokenPeriod(period, period.length === 7 ? "monthly" : "daily");
+function periodLabel(period: string, unit: UsageChartText["unit"]): string {
+  return formatTokenPeriodRange(period, unit);
 }
 
 function coverageText(point: TokenUsageSeriesPoint, t: UsageTranslate): string {

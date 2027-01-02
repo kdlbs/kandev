@@ -171,7 +171,7 @@ UI-01 and UI-05, as described in [the plan](plan.md#ui-mocks).
 The most likely failure is a new usage section that blocks Copy or the page when it is off or fails. Test both states.
 
 ```bash
-(cd apps/backend && go test ./internal/analytics/handlers -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/analytics/handlers -count=1)
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm exec vitest run app/stats)
 (cd apps/web && pnpm run typecheck && pnpm run lint)
@@ -549,6 +549,89 @@ The most likely failure is a new usage section that blocks Copy or the page when
         "visual_verdict": "pass",
         "visual": "The axis keeps its place and no bar is drawn."
       }
+    }
+  },
+  {
+    "id": "activity-horizon",
+    "attempt": 5,
+    "revision": "33103e57c6105b7da0eb0124c77ca78e27af7302 + working tree",
+    "digest": "5d24e52b7ef6bde35c7a42ab3a934add22700e515bcc57a50c40e2a265ced49b",
+    "observed": "The daily activity handler and integration tests passed, including requested horizons, invalid values and default-range handling.",
+    "resolution": "Reran the handler suite after the activity-range changes and appended a current passing receipt.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/handlers-models.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/handlers-models.log": "9313bfa3d3e19e88561c75e0bb560755e2ff7644a712a29b4183cfb9e75958a0"
+    }
+  },
+  {
+    "id": "overview-series",
+    "attempt": 5,
+    "revision": "33103e57c6105b7da0eb0124c77ca78e27af7302 + working tree",
+    "digest": "5d24e52b7ef6bde35c7a42ab3a934add22700e515bcc57a50c40e2a265ced49b",
+    "observed": "The Statistics Vitest suite passed 181 tests, including zero-filled day, week and month series, completed-task periods, repository/task series and the 16-week activity grid.",
+    "resolution": "Appended a current passing receipt after the final formatting and test updates; preserved prior attempts.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/web-stats.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/web-stats.log": "0842e52938934c1a2322bb380c599c7d4804144ebbd1806299ada9725ccb76a5"
+    }
+  },
+  {
+    "id": "overview-journey",
+    "attempt": 5,
+    "revision": "33103e57c6105b7da0eb0124c77ca78e27af7302 + working tree",
+    "digest": "5d24e52b7ef6bde35c7a42ab3a934add22700e515bcc57a50c40e2a265ced49b",
+    "observed": "The current desktop and phone stats journeys passed (22 desktop, 15 phone). Overview, cost recovery, empty-period, usage-history-off and calendar-label specs passed. Desktop calendar labels passed in Los Angeles, UTC and Tokyo; the phone bucket-tap attribution passed. One optional Session Cost startup check per device was skipped because its package was not configured; both native startup journeys passed. Current captures were compared with UI-01 and UI-05.",
+    "resolution": "Reran the desktop and phone Overview, calendar-label and read-recovery journeys after the final source and test updates, with fresh captures; retained the previous attempts.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-e2e.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-e2e.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/web-stats.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/overview": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-assets/stats-overview-shows-totals-calendar-sortable-repositories-and-task-time-with-isolated-cost-recovery--stats-overview-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Totals, activity, repositories and task-time sections read in page order.",
+        "visual_verdict": "pass",
+        "visual": "The desktop layout follows the two-column composition in UI-01."
+      },
+      "phone/overview": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-assets/mobile-stats-overview-keeps-overview-values-reachable-by-touch-on-a-phone--stats-overview-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Every Overview section remains reachable in one column.",
+        "visual_verdict": "pass",
+        "visual": "The totals and charts fit the phone composition in UI-05."
+      },
+      "desktop/cost-failed": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-assets/stats-overview-shows-totals-calendar-sortable-repositories-and-task-time-with-isolated-cost-recovery--stats-overview-cost-failed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only the cost tile offers Retry while other totals remain available.",
+        "visual_verdict": "pass",
+        "visual": "Unavailable and Retry stay inside the localized cost tile."
+      },
+      "desktop/empty-period": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-assets/stats-overview-keeps-zero-completion-periods-without-drawing-bars--stats-overview-empty-period.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The empty completed-task period is stated once without empty bars.",
+        "visual_verdict": "pass",
+        "visual": "The chart keeps its axis and alignment for an all-zero period."
+      }
+    },
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-assets/stats-overview-keeps-zero-completion-periods-without-drawing-bars--stats-overview-empty-period.png": "5b9eb4c6713fecfc0bea1c68ee382bf35b5decf3104fbe19e7fa757bbd14a43c",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-assets/stats-overview-shows-totals-calendar-sortable-repositories-and-task-time-with-isolated-cost-recovery--stats-overview-cost-failed.png": "c757aeb259d695e476450ee8d2ab8dccd0e4bb68c4f83415d195ac00e3ab397b",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-assets/stats-overview-shows-totals-calendar-sortable-repositories-and-task-time-with-isolated-cost-recovery--stats-overview-desktop.png": "a01b64d13643339d2b22997caaa4fb47d947c0c68befab547a32fbc433904765",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-e2e.log": "4785e893a5a054c2158f17e6c686cb355037ad41c504760c3bcc8fae1f4a25fb",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-assets/mobile-stats-overview-keeps-overview-values-reachable-by-touch-on-a-phone--stats-overview-phone.png": "54c5742ba492c833f97d6945e08b7e84811e126d137bd040ff44a0f73d4fca27",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-e2e.log": "c7a36f332bbc1930c67b6a3f6e63da2f804a2e43cf1255f99a6d7e70c054dbad",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/web-stats.log": "0842e52938934c1a2322bb380c599c7d4804144ebbd1806299ada9725ccb76a5"
     }
   }
 ]

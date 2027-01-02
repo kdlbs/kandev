@@ -583,6 +583,80 @@ None.
         "visual": "Rows and bars fit without sideways scrolling."
       }
     }
+  },
+  {
+    "id": "number-format",
+    "attempt": 6,
+    "revision": "33103e57c6105b7da0eb0124c77ca78e27af7302 + working tree",
+    "digest": "fafef2c538bb9f091c04e625ba18c650c4d28118056f519a8f6ae2a34f98968f",
+    "observed": "The full Statistics Vitest suite passed 181 tests across 21 files, including short, exact and lower-bound number formatting.",
+    "resolution": "Appended a current passing receipt after formatting the final web inputs, retaining earlier attempts.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/web-stats.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/web-stats.log": "0842e52938934c1a2322bb380c599c7d4804144ebbd1806299ada9725ccb76a5"
+    }
+  },
+  {
+    "id": "shell-journey",
+    "attempt": 6,
+    "revision": "33103e57c6105b7da0eb0124c77ca78e27af7302 + working tree",
+    "digest": "fafef2c538bb9f091c04e625ba18c650c4d28118056f519a8f6ae2a34f98968f",
+    "observed": "Current desktop and phone stats journeys passed: desktop 22 passed and phone 15 passed. Desktop navigation, range persistence, tabs, Copy and Workflows passed; phone navigation, range menu, touch controls and Workflows passed. One optional Session Cost startup test on each device skipped because no Session Cost package was configured; the native startup journey passed on both.",
+    "resolution": "Reran the managed desktop and phone journeys against the current build and recaptured the header, range menu and Workflows views; prior attempts remain.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-e2e.log",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-e2e.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/header": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-assets/stats-overview-shows-totals-calendar-sortable-repositories-and-task-time-with-isolated-cost-recovery--stats-overview-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Title, tabs, range and Copy stay together in the desktop top bar.",
+        "visual_verdict": "pass",
+        "visual": "The active tab and range controls match UI-01, UI-02 and UI-06; the browser journey confirms stable tab placement across all three pages."
+      },
+      "phone/header": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-assets/mobile-stats-overview-keeps-overview-values-reachable-by-touch-on-a-phone--stats-overview-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Title, range and actions stay in the top row with the tabs directly below.",
+        "visual_verdict": "pass",
+        "visual": "The header fits the phone viewport with no sideways scroll, as in UI-05."
+      },
+      "phone/period-menu": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-test-results/layout-mobile-stats-github-8376a-hart-follow-the-Stats-range-mobile-chrome/phone-period-menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The three period options are visible together and the current value is clear.",
+        "visual_verdict": "pass",
+        "visual": "The menu remains readable and touch sized on the phone."
+      },
+      "desktop/workflows": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-assets/stats-workflows-filters-by-workflow-and-model-opens-a-step-and-then-the-whole-task--stats-workflows-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Filters, metrics and rows remain together in the desktop Workflows view.",
+        "visual_verdict": "pass",
+        "visual": "The table and labels follow the approved UI-06 structure."
+      },
+      "phone/workflows": {
+        "capture": "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-assets/mobile-stats-workflows-offers-the-same-filters-metrics-and-drill-down-on-a-phone--stats-workflows-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same workflow filters and drill-down fit the phone view.",
+        "visual_verdict": "pass",
+        "visual": "Rows and controls stay within the phone width as in UI-06."
+      }
+    },
+    "sha256": {
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-assets/stats-overview-shows-totals-calendar-sortable-repositories-and-task-time-with-isolated-cost-recovery--stats-overview-desktop.png": "a01b64d13643339d2b22997caaa4fb47d947c0c68befab547a32fbc433904765",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-assets/stats-workflows-filters-by-workflow-and-model-opens-a-step-and-then-the-whole-task--stats-workflows-desktop.png": "39fcd8eb7bd54ce98b7af1d68b1b36f432d5d6ceba263f2bd1958b606822815c",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/desktop-e2e.log": "4785e893a5a054c2158f17e6c686cb355037ad41c504760c3bcc8fae1f4a25fb",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-assets/mobile-stats-overview-keeps-overview-values-reachable-by-touch-on-a-phone--stats-overview-phone.png": "54c5742ba492c833f97d6945e08b7e84811e126d137bd040ff44a0f73d4fca27",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-assets/mobile-stats-workflows-offers-the-same-filters-metrics-and-drill-down-on-a-phone--stats-workflows-phone.png": "fee68cc76248cadd8667e77afc12eb425d47f01b2bdd80ea00f894d2c5e62b22",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-e2e.log": "c7a36f332bbc1930c67b6a3f6e63da2f804a2e43cf1255f99a6d7e70c054dbad",
+      "/home/worker/.kandev/tasks/help-me-improve-the_5kky1shp/.kandev-artifacts/runs/stats-redesign-delivery-e97f087b-d62a-4f5a-b470-d2944bc3ae5e/mobile-test-results/layout-mobile-stats-github-8376a-hart-follow-the-Stats-range-mobile-chrome/phone-period-menu.png": "e16e343cc80d6d7f5c0a8da0aa9d0a59b6c62beb31a2e74ab27d133da78a9cdd"
+    }
   }
 ]
 ```

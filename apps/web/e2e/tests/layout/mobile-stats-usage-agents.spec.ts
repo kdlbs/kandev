@@ -18,28 +18,35 @@ test.describe("Phone token usage agents exploration", () => {
       await testPage.goto(`/stats/token-usage?workspaceId=${seedData.workspaceId}&range=all`);
 
       const breakdown = testPage.getByTestId("token-usage-breakdown");
-      await breakdown.getByRole("tab", { name: "Agents", exact: true }).tap();
+      await breakdown.getByTestId("token-usage-tab-agents").tap();
       const rows = breakdown.getByTestId("token-usage-mobile-row");
       await expect(rows).toHaveCount(2);
-      const claudeRow = rows.filter({ hasText: "Claude" });
+      const claudeRow = breakdown.locator(
+        '[data-testid="token-usage-mobile-row"][data-agent-id="claude"]',
+      );
       await claudeRow.tap();
       const details = testPage.getByTestId("token-usage-details-sheet");
       await expect(details).toBeVisible();
-      const tasks = details.getByRole("region", { name: "Most expensive tasks" });
-      const models = details.getByRole("region", { name: "Models used" });
-      await expect(tasks.getByRole("link", { name: fixture.claudeTaskTitle })).toBeVisible();
-      await expect(models).toContainText(/claude-sonnet-5\s*anthropic/);
-      await expect(
-        testPage.getByTestId("token-usage-trend").locator('ul[aria-label="Agents"]'),
-      ).toContainText(/Claude/i);
-      await expect(details).toContainText("50% of cost, 50% of tokens");
-      await expect(details).toContainText("Reasoning");
+      const tasks = details.getByTestId("token-usage-details-tasks");
+      const models = details.getByTestId("token-usage-details-models");
+      await expect(tasks.getByTestId("token-usage-details-task-row").first()).toContainText(
+        fixture.claudeTaskTitle,
+      );
+      await expect(models.getByTestId("token-usage-details-model-row").first()).toContainText(
+        /claude-sonnet-5\s*anthropic/,
+      );
+      await expect(testPage.getByTestId("token-usage-trend-agent-claude")).toBeVisible();
+      await expect(details.getByTestId("token-usage-details-entry-shares")).toContainText(
+        "50% of cost, 50% of tokens",
+      );
       await prCapture.screenshot("stats-usage-agents-phone-details", {
         caption: "Token usage Agent details in the phone sheet",
       });
 
       const bodyScrollY = await testPage.evaluate(() => window.scrollY);
-      await details.getByText("Data sources and coverage", { exact: true }).tap();
+      await details.getByTestId("token-usage-details-breakdown-toggle").tap();
+      await expect(details.getByTestId("token-usage-details-field-reasoning_tokens")).toBeVisible();
+      await details.getByTestId("token-usage-details-coverage-toggle").tap();
       const scrollArea = details.getByTestId("token-usage-details-scroll");
       const dimensions = await scrollArea.evaluate((element) => ({
         scrollHeight: element.scrollHeight,
@@ -62,25 +69,32 @@ test.describe("Phone token usage agents exploration", () => {
       await expect(details).toBeHidden();
       await expect(claudeRow).toBeFocused();
 
-      await breakdown.getByRole("combobox", { name: "Agent", exact: true }).tap();
-      await testPage.getByRole("option", { name: /Codex/i }).tap();
-      await breakdown.getByRole("combobox", { name: "Provider", exact: true }).tap();
-      await testPage.getByRole("option", { name: "openai", exact: true }).tap();
+      await breakdown.getByTestId("token-usage-agent-filter").tap();
+      await testPage.getByTestId("token-usage-agent-option-codex").tap();
+      await breakdown.getByTestId("token-usage-provider-filter").tap();
+      await testPage.getByTestId("token-usage-provider-option-openai").tap();
       await expect(testPage.getByTestId("token-usage-summary")).toContainText("300");
       await expect(rows).toHaveCount(1);
-      const codexRow = rows.filter({ hasText: "Codex" });
+      const codexRow = breakdown.locator(
+        '[data-testid="token-usage-mobile-row"][data-agent-id="codex"]',
+      );
       await codexRow.tap();
       const codexDetails = testPage.getByTestId("token-usage-details-sheet");
-      await expect(
-        codexDetails.getByRole("region", { name: "Most expensive tasks" }),
-      ).toContainText("Deleted task");
-      const codexModels = codexDetails.getByRole("region", { name: "Models used" });
+      await expect(codexDetails.getByTestId("token-usage-details-tasks")).toContainText(
+        "Deleted task",
+      );
+      const codexModels = codexDetails.getByTestId("token-usage-details-models");
+      await expect(codexModels.getByTestId("token-usage-details-model-row")).toHaveCount(2);
       await expect(codexModels).toContainText("gpt-5.3-codex");
       await expect(codexModels).toContainText("gpt-5.2-codex");
       await testPage.keyboard.press("Escape");
       await expect(codexDetails).toBeHidden();
       await expect(codexRow).toBeFocused();
       await expectUsageCopy(testPage, "300", true);
+      const copiedText = await testPage.evaluate(
+        () => (window as Window & { usageCopy?: string }).usageCopy ?? "",
+      );
+      expect(copiedText).toContain("Agent: Codex");
       expect(
         await testPage.evaluate(
           () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
