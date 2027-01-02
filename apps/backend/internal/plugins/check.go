@@ -944,7 +944,7 @@ func isReservedHelperName(name string) bool {
 	return reservedViewNames[name] || name == "PluginView"
 }
 
-//nolint:gocognit // Single pass validates top-level exports, helpers, and pure bindings.
+//nolint:cyclop,gocognit // Single pass validates top-level exports, helpers, and pure bindings.
 func parseTopLevelView(tokens []jsToken) (exportIdx int, viewName string, reservedHelpers []string, ok bool) {
 	foundDefault := false
 	for i := 0; i < len(tokens); {

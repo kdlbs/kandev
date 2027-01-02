@@ -512,7 +512,7 @@ func dropEmptyIfMultiple(r *cardRecord) {
 // Apply records a pending change for a checked draft. It never changes what is
 // live; the author's browser does that with Confirm.
 //
-//nolint:cyclop // Applies one validated pending change under the card store lock with replay checks.
+//nolint:cyclop,funlen // Applies one validated pending change under the card store lock with replay checks.
 func (s *CardStore) Apply(ctx context.Context, author Author, req CardApplyRequest) (CardState, error) {
 	if err := validateDraftAuthor(author); err != nil {
 		return CardState{}, err
