@@ -87,6 +87,10 @@ Restart can resume only accepted pairs through verified original sources or veri
 It never captures a replacement interval or provisions replacement compute to manufacture history.
 Publication retries preserve source receipts and stable turn/file IDs.
 
+Remote reattachment rebuilds the execution's checkout identities from the persisted workspace manifest before delivery resumes.
+A turn that was running during the restart can then finish capture against its original start boundary.
+A missing or mismatched manifest leaves the identities empty, and the affected endpoint becomes unavailable.
+
 ## Compaction
 
 The shared System-page policy determines history eligibility and expiry.
