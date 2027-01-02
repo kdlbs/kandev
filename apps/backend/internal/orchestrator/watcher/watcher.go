@@ -214,17 +214,19 @@ type EventHandlers struct {
 	OnTaskMoved         func(ctx context.Context, data TaskMovedEventData)
 
 	// Agent events
-	OnAgentStarted      func(ctx context.Context, data AgentEventData)
-	OnAgentRunning      func(ctx context.Context, data AgentEventData)
-	OnAgentBootReady    func(ctx context.Context, data AgentEventData) // ACP session initialized; idle, no turn yet
-	OnAgentReady        func(ctx context.Context, data AgentEventData) // Turn ended; agent idle waiting for follow-up
-	OnAgentCompleted    func(ctx context.Context, data AgentEventData)
-	OnAgentFailed       func(ctx context.Context, data AgentEventData)
-	OnAgentTurnFailed   func(ctx context.Context, data AgentEventData)
-	OnAgentStalled      func(ctx context.Context, payload lifecycle.AgentStalledPayload)
-	OnAgentStopped      func(ctx context.Context, data AgentEventData)
-	OnAgentctlError     func(ctx context.Context, payload lifecycle.AgentctlEventPayload)
-	OnACPSessionCreated func(ctx context.Context, data ACPSessionEventData)
+	OnAgentStarted    func(ctx context.Context, data AgentEventData)
+	OnAgentRunning    func(ctx context.Context, data AgentEventData)
+	OnAgentBootReady  func(ctx context.Context, data AgentEventData) // ACP session initialized; idle, no turn yet
+	OnAgentReady      func(ctx context.Context, data AgentEventData) // Turn ended; agent idle waiting for follow-up
+	OnAgentCompleted  func(ctx context.Context, data AgentEventData)
+	OnAgentFailed     func(ctx context.Context, data AgentEventData)
+	OnAgentTurnFailed func(ctx context.Context, data AgentEventData)
+	OnAgentStalled    func(ctx context.Context, payload lifecycle.AgentStalledPayload)
+	OnAgentStopped    func(ctx context.Context, data AgentEventData)
+	// OnAgentProcessReplaced fires when a restart has stopped the old agent process.
+	OnAgentProcessReplaced func(ctx context.Context, data AgentEventData)
+	OnAgentctlError        func(ctx context.Context, payload lifecycle.AgentctlEventPayload)
+	OnACPSessionCreated    func(ctx context.Context, data ACPSessionEventData)
 
 	// Agent stream events (tool calls, message chunks, complete, etc.)
 	OnAgentStreamEvent func(ctx context.Context, payload *lifecycle.AgentStreamEventPayload)
@@ -429,6 +431,7 @@ func (w *Watcher) subscribeToAgentEvents() error {
 		{events.AgentFailed, w.handlers.OnAgentFailed},
 		{events.AgentTurnFailed, w.handlers.OnAgentTurnFailed},
 		{events.AgentStopped, w.handlers.OnAgentStopped},
+		{events.AgentProcessReplaced, w.handlers.OnAgentProcessReplaced},
 	}
 
 	for _, ae := range agentEvents {

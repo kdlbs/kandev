@@ -454,7 +454,9 @@ const adapters: MessageAdapter[] = [
   {
     matches: (comment) =>
       comment.type === "error" || comment.type === "status" || comment.type === "progress",
-    render: (comment) => <StatusMessage comment={comment} />,
+    render: (comment, ctx) => (
+      <StatusMessage comment={comment} onScrollToMessage={ctx.onScrollToMessage} />
+    ),
   },
   {
     // Standalone permission requests (no matching tool call)

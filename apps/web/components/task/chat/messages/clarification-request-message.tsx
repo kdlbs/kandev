@@ -10,6 +10,7 @@ import type {
   ClarificationRequestMetadata,
 } from "@/lib/types/http";
 import { useTranslation } from "react-i18next";
+import { canAnswerAsNewMessage } from "@/lib/utils/pending-clarification";
 import { QuestionImages } from "../question-images";
 import { QuestionImageGallery } from "../question-image-gallery";
 import { ClarificationChoiceImages } from "../clarification-choice-images";
@@ -104,8 +105,7 @@ export function ClarificationRequestMessage({
   const isSkipped = status === "rejected";
   const isExpired = status === "expired";
   const isCancelled = status === "cancelled";
-  const canAnswerAsNewMessage =
-    !metadata.response && (status === "expired" || (status === "pending" && !isCurrentTurn));
+  const offersNewMessageAnswer = canAnswerAsNewMessage(metadata, isCurrentTurn);
 
   const getStatusIndicator = () => {
     if (isAnswered) {
@@ -195,7 +195,7 @@ export function ClarificationRequestMessage({
                 {t("task:timedOutAgentMovedOn")}
               </div>
             )}
-            {canAnswerAsNewMessage && !isAnswering && (
+            {offersNewMessageAnswer && !isAnswering && (
               <Button
                 ref={answerButtonRef}
                 type="button"
@@ -214,7 +214,7 @@ export function ClarificationRequestMessage({
                 {t("task:answerAsNewMessage")}
               </Button>
             )}
-            {canAnswerAsNewMessage && isAnswering && (
+            {offersNewMessageAnswer && isAnswering && (
               <div ref={answerScopeRef} className="mt-3 -ml-3 border-l border-border/60 pl-3">
                 <ClarificationInputOverlay
                   messages={messages}

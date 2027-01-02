@@ -2,7 +2,11 @@ import { describe, it, expect } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
 import { useProcessedMessages } from "./use-processed-messages";
-import { projectTurnReplyOutcomes } from "./processed-turn-reply-outcomes";
+import {
+  projectTurnMessages,
+  projectTurnReplyOutcomes,
+  type TurnReplyOutcome,
+} from "./processed-turn-reply-outcomes";
 
 const PROMPT_TEXT = "Summarize the changes";
 const EMPTY_NOTICE_TEXT = "The agent finished without a reply.";
@@ -273,5 +277,97 @@ describe("useProcessedMessages existing synthetic row reconciliation", () => {
     expect(
       projectTurnReplyOutcomes(messages, { sessionId: "s1", taskId: "t1", outcomes: [] }),
     ).toBe(messages);
+  });
+});
+
+const QUESTION_ID = "question-1";
+
+function questionMessage(
+  id: string,
+  turnId: string,
+  metadata: Record<string, unknown> = {},
+): Message {
+  return {
+    ...agentMessage(id, turnId, "Which database?"),
+    type: "clarification_request",
+    metadata: {
+      pending_id: "pending-1",
+      status: "pending",
+      question: { id: "q1", prompt: "Which database?", options: [] },
+      ...metadata,
+    },
+  };
+}
+
+function linkedQuestion(messages: Message[], outcome: TurnReplyOutcome = emptyOutcome): unknown {
+  const projected = projectTurnMessages(messages, {
+    sessionId: "s1",
+    taskId: "t1",
+    outcomes: [outcome],
+  });
+  return projected.find((message) => message.id === `empty-turn-${outcome.turnId}`)?.metadata
+    ?.unanswered_question_message_id;
+}
+
+describe("empty-turn notice link to an unanswered question", () => {
+  const prompt = promptMessage(PROMPT_ID, "turn-1");
+
+  // @covers AC-UI-EMPTY-TURN-NOTICE-001.18
+  it.each([
+    ["superseded pending", {}],
+    ["expired", { status: "expired" }],
+  ])("links a %s question from an earlier turn", (_name, metadata) => {
+    const question = questionMessage(QUESTION_ID, "turn-0", metadata);
+    expect(linkedQuestion([question, prompt])).toBe(QUESTION_ID);
+  });
+
+  it("links a row already added by live delivery", () => {
+    const question = questionMessage(QUESTION_ID, "turn-0");
+    const messages = [question, prompt, statusNotice(NOTICE_ID, "turn-1")];
+    const projected = projectTurnMessages(messages, { sessionId: "s1", taskId: "t1" });
+    expect(projected[2]?.metadata?.unanswered_question_message_id).toBe(QUESTION_ID);
+  });
+
+  it("targets the first question of the newest unanswered bundle", () => {
+    const messages = [
+      questionMessage("older", "turn-a", { pending_id: "older" }),
+      questionMessage("newer-1", "turn-b", { pending_id: "newer" }),
+      questionMessage("newer-2", "turn-b", { pending_id: "newer" }),
+      prompt,
+    ];
+    expect(linkedQuestion(messages)).toBe("newer-1");
+  });
+
+  // @covers AC-UI-EMPTY-TURN-NOTICE-001.20
+  it.each([
+    ["answered", { status: "answered" }],
+    ["skipped", { status: "rejected" }],
+    ["cancelled", { status: "cancelled" }],
+    ["closed", { closed_reason: "closed_by_user" }],
+    ["merged", { merged_into: "pending-2" }],
+    ["holding a response", { response: { question_id: "q1" } }],
+  ])("ignores a question that is %s", (_name, metadata) => {
+    const question = questionMessage(QUESTION_ID, "turn-0", metadata);
+    expect(linkedQuestion([question, prompt])).toBeUndefined();
+  });
+
+  it("ignores a question already answered by a late message", () => {
+    const question = questionMessage(QUESTION_ID, "turn-0");
+    const late = promptMessage("late:pending-1:abc", "turn-2", "My answer");
+    expect(linkedQuestion([question, late, prompt])).toBeUndefined();
+  });
+
+  it("ignores a question asked in the empty turn or after it", () => {
+    expect(linkedQuestion([prompt, questionMessage(QUESTION_ID, "turn-1")])).toBeUndefined();
+    const later = [prompt, questionMessage(QUESTION_ID, "turn-2")];
+    expect(linkedQuestion(later)).toBeUndefined();
+  });
+
+  it("leaves earlier notices and filter warnings unchanged", () => {
+    const question = questionMessage(QUESTION_ID, "turn-0");
+    const next = promptMessage("prompt-2", "turn-2", "Again");
+    expect(linkedQuestion([question, prompt, next])).toBeUndefined();
+    const filtered = { ...emptyOutcome, replyOutcome: "content_filtered" as const };
+    expect(linkedQuestion([question, prompt], filtered)).toBeUndefined();
   });
 });

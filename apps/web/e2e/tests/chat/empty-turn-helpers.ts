@@ -119,3 +119,67 @@ export async function expectOutcomesInSnapshot(
     expect(turn?.metadata?.reply_outcome, `reply_outcome for prompt ${prompt}`).toBe(outcome);
   }
 }
+
+export const UNANSWERED_QUESTION_PROMPT = "Which database should the task use?";
+
+/**
+ * Seeds a detached question on a turn older than the current one, followed by
+ * enough replies to push it out of view.
+ */
+export async function seedUnansweredQuestion(
+  apiClient: ApiClient,
+  sessionId: string,
+): Promise<void> {
+  const startedAt = new Date(Date.now() - 600_000).toISOString();
+  await apiClient.seedSessionMessage(sessionId, {
+    type: "clarification_request",
+    newTurn: true,
+    turnStartedAt: startedAt,
+    turnCompletedAt: startedAt,
+    metadata: {
+      pending_id: "pending-empty-turn-link",
+      session_id: sessionId,
+      question_id: "q1",
+      question_index: 0,
+      question_total: 1,
+      status: "pending",
+      agent_disconnected: true,
+      question: {
+        id: "q1",
+        prompt: UNANSWERED_QUESTION_PROMPT,
+        options: [{ option_id: "opt-sqlite", label: "SQLite", description: "" }],
+      },
+    },
+  });
+  // One completed turn: a message seeded without `newTurn` opens an active turn
+  // that the next prompt would join, giving it output.
+  await apiClient.seedSessionMessage(sessionId, {
+    type: "message",
+    content: Array.from(
+      { length: 20 },
+      (_, index) => `Progress update ${index + 1}\n\nStill working through the review comments.`,
+    ).join("\n\n"),
+    newTurn: true,
+    turnStartedAt: startedAt,
+    turnCompletedAt: startedAt,
+  });
+}
+
+/** Follows the empty-reply row's link and proves it only scrolls. */
+export async function expectQuestionLinkScrolls(
+  apiClient: ApiClient,
+  session: SessionPage,
+  sessionId: string,
+): Promise<void> {
+  const question = session.chat
+    .getByTestId("clarification-request-message")
+    .filter({ hasText: UNANSWERED_QUESTION_PROMPT });
+  const button = session.chat.getByRole("button", { name: "Show question" });
+  await expect(button).toBeVisible();
+  await expect(question).not.toBeInViewport();
+  const before = (await apiClient.listSessionMessages(sessionId)).messages.length;
+  await button.click();
+  await expect(question).toBeInViewport();
+  await expect(question.getByTestId("clarification-answer-as-new-message")).toBeVisible();
+  expect((await apiClient.listSessionMessages(sessionId)).messages).toHaveLength(before);
+}

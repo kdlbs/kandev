@@ -41,6 +41,14 @@ func (p *EventPublisher) PublishAgentEvent(ctx context.Context, eventType string
 	p.publishAgentEventPayload(ctx, eventType, payload)
 }
 
+// publishAgentProcessReplaced stamps the time the old process was gone, which
+// bounds the work that ended with it.
+func (p *EventPublisher) publishAgentProcessReplaced(ctx context.Context, execution *AgentExecution) {
+	payload := newAgentEventPayload(execution)
+	payload.EventTime = time.Now().UTC()
+	_ = p.publishAgentEventPayload(ctx, events.AgentProcessReplaced, payload)
+}
+
 // publishAgentEventWithTurnID publishes a lifecycle event with a turn captured
 // by the completion handler. It avoids reading prompt state while that handler
 // still holds the prompt lifecycle lock.

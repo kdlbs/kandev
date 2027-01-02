@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -30,7 +31,10 @@ func (r *Repository) beginBackgroundWorkTx(ctx context.Context, sessionID string
 
 // SettleBackgroundWorkloads commits the workload and run projections together.
 // Terminal parents with open runs are included to repair earlier partial writes.
-func (r *Repository) SettleBackgroundWorkloads(ctx context.Context, sessionID string, finishedAt time.Time) ([]*models.BackgroundWorkload, error) {
+// A non-zero createdBefore limits both to workloads recorded before it.
+func (r *Repository) SettleBackgroundWorkloads(
+	ctx context.Context, sessionID string, finishedAt, createdBefore time.Time,
+) ([]*models.BackgroundWorkload, error) {
 	tx, err := r.beginBackgroundWorkTx(ctx, sessionID)
 	if err != nil {
 		return nil, err
@@ -51,6 +55,12 @@ func (r *Repository) SettleBackgroundWorkloads(ctx context.Context, sessionID st
 	if err := tx.SelectContext(ctx, &workloads, tx.Rebind(query), args...); err != nil {
 		return nil, err
 	}
+	if !createdBefore.IsZero() {
+		// Filtered here because drivers format stored timestamps differently.
+		workloads = slices.DeleteFunc(workloads, func(work *models.BackgroundWorkload) bool {
+			return !work.CreatedAt.Before(createdBefore)
+		})
+	}
 	for _, work := range workloads {
 		if streams.RunState(work.State).IsTerminal() {
 			continue
@@ -65,18 +75,41 @@ func (r *Repository) SettleBackgroundWorkloads(ctx context.Context, sessionID st
 			return nil, err
 		}
 	}
-	query, args, err = sqlx.In(`UPDATE task_session_background_runs SET state=?, finished_at=?, updated_at=?
-  WHERE session_id=? AND state NOT IN (?)`, streams.RunStateEnded, finishedAt, finishedAt, sessionID, streams.TerminalRunStates)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := tx.ExecContext(ctx, tx.Rebind(query), args...); err != nil {
+	if err := endBackgroundRuns(ctx, tx, sessionID, finishedAt, createdBefore, workloads); err != nil {
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 	return workloads, nil
+}
+
+// endBackgroundRuns ends the session's open runs, or with a cutoff only those
+// of the selected workloads.
+func endBackgroundRuns(
+	ctx context.Context, tx *sqlx.Tx, sessionID string,
+	finishedAt, createdBefore time.Time, workloads []*models.BackgroundWorkload,
+) error {
+	statement := `UPDATE task_session_background_runs SET state=?, finished_at=?, updated_at=?
+  WHERE session_id=? AND state NOT IN (?)`
+	params := []any{streams.RunStateEnded, finishedAt, finishedAt, sessionID, streams.TerminalRunStates}
+	if !createdBefore.IsZero() {
+		if len(workloads) == 0 {
+			return nil
+		}
+		ids := make([]string, 0, len(workloads))
+		for _, work := range workloads {
+			ids = append(ids, work.ID)
+		}
+		statement += ` AND workload_id IN (?)`
+		params = append(params, ids)
+	}
+	query, args, err := sqlx.In(statement, params...)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, tx.Rebind(query), args...)
+	return err
 }
 
 // reconcileBackgroundRun preserves final runs and fences delayed starts behind

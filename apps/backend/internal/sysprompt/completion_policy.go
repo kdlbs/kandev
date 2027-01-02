@@ -19,9 +19,14 @@ func policyLabel(name string) string {
 	return string(data)
 }
 
+// questionWaitGuidance ends the user-question barrier on the user's next message.
+const questionWaitGuidance = " A new user message ends any wait for an unanswered question: " +
+	"act on it, or ask again if you still need the answer, and reply in this turn. " +
+	"It is not an answer or approval. Messages from other agents do not end the wait."
+
 // CompletionContext is added only to the outbound prompt, after routing.
 func CompletionContext(p CompletionPolicy) string {
-	text := "Follow the user's request regardless of the current step. This guidance replaces earlier generated workflow progression rules only."
+	text := "Follow the user's request regardless of the current step. This guidance replaces earlier generated workflow progression rules only." + questionWaitGuidance
 	if p.Step != "" {
 		text += " Step " + policyLabel(p.Step) + "."
 	}

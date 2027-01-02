@@ -8,6 +8,7 @@ requirements:
   - REQ-AGENTS-SUBAGENT-LIFECYCLE-004
   - REQ-AGENTS-SUBAGENT-LIFECYCLE-005
   - REQ-AGENTS-SUBAGENT-LIFECYCLE-006
+  - REQ-AGENTS-SUBAGENT-LIFECYCLE-007
   - REQ-AGENTS-BACKGROUND-WORK-004
 ---
 
@@ -28,6 +29,7 @@ admission, and session activity stay with their existing owners.
 | `REQ-AGENTS-SUBAGENT-LIFECYCLE-002` | [Copilot dialect](#copilot-dialect)                                                                               |
 | `REQ-AGENTS-SUBAGENT-LIFECYCLE-003` | [Claude settlement and resume](#claude-settlement-and-resume)                                                     |
 | `REQ-AGENTS-SUBAGENT-LIFECYCLE-004` | [Control labels](#control-labels)                                                                                 |
+| `REQ-AGENTS-SUBAGENT-LIFECYCLE-007` | [Native ACP child cancellation](#native-acp-child-cancellation)                                                   |
 | `REQ-AGENTS-BACKGROUND-WORK-004`    | [OpenCode child output](#opencode-child-output-in-background-work), [job details](#child-activity-in-job-details) |
 
 ## OpenCode background children
@@ -290,6 +292,15 @@ stay presentation-only so they never reopen or duplicate durable rows. `buildObs
 also derives a subagent title fallback (`Description` -> `Name` -> `SubagentType`) when tool title
 and name are absent and sets `FinishedAt` on terminal normalized observations so foreground Claude
 subagents settle with `finished_at` set as well.
+
+## Native ACP child cancellation
+
+Covers AC-AGENTS-SUBAGENT-LIFECYCLE-007. An `idle` child state with no background work and
+stop reason `cancelled` maps to tool status `cancelled` in `projectSubagent` and to run state
+`interrupted` in `subagentRunState`. Both are needed: the card reads the tool status and the
+job reads the run state. Other stop reasons and children with background work are unchanged.
+Replayed frames stay history and emit no event. Process replacement settles the work they
+would describe; see [process end](background-work.md).
 
 ## Control labels
 

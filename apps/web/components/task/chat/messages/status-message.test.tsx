@@ -580,3 +580,41 @@ describe("StatusMessage session notices", () => {
     expect(notice.textContent).toContain("Continued with <strong>another model</strong>.");
   });
 });
+
+describe("StatusMessage unanswered question link", () => {
+  const notice: Message = {
+    id: "empty-turn-turn-1",
+    session_id: toSessionId("session-1"),
+    task_id: toTaskId("task-1"),
+    author_type: "agent",
+    content: "The agent finished without a reply.",
+    type: "status",
+    created_at: STATUS_CREATED_AT,
+    metadata: {
+      variant: "neutral",
+      message: "The agent finished without a reply.",
+      empty_turn: true,
+    },
+  };
+
+  // @covers AC-UI-EMPTY-TURN-NOTICE-001.19
+  it("only scrolls to the linked question", () => {
+    const onScrollToMessage = vi.fn();
+    const comment = {
+      ...notice,
+      metadata: { ...notice.metadata, unanswered_question_message_id: "question-1" },
+    };
+
+    render(<StatusMessage comment={comment} onScrollToMessage={onScrollToMessage} />);
+
+    expect(screen.getByText("An earlier question is still unanswered.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Show question" }));
+    expect(onScrollToMessage).toHaveBeenCalledWith("question-1");
+  });
+
+  it("keeps the ordinary notice without a linked question", () => {
+    render(<StatusMessage comment={notice} onScrollToMessage={vi.fn()} />);
+
+    expect(screen.queryByRole("button", { name: "Show question" })).toBeNull();
+  });
+});

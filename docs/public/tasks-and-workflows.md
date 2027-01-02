@@ -1116,6 +1116,11 @@ fails, the form keeps your answer so you can retry. **Close question** removes
 the answer surface without sending anything, while the question stays in the
 conversation history.
 
+A new message from you ends the agent's wait for an unanswered question, but it
+does not answer the question. If the agent still finishes without a reply, the
+notice under your message offers **Show question**, which scrolls to the
+question.
+
 Unfinished answers stay with their question when you switch tasks or sessions
 and come back. This includes text you have typed but not sent, selected options,
 and your position in a multi-question bundle. Drafts last for the current

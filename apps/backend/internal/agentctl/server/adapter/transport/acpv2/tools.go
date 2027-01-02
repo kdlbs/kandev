@@ -1122,13 +1122,34 @@ func (p *projection) projectSubagent(parent wire.SessionID, update *wire.Subagen
 	event.NormalizedPayload = payload
 	switch status.State {
 	case wire.StateIdle:
-		event.ToolStatus = toolStatusCompleted
+		event.ToolStatus = idleSubagentToolStatus(status)
 	case wire.StateRunning:
 		event.ToolStatus = toolStatusRunning
 	default:
 		event.ToolStatusMissing = true
 	}
 	return true
+}
+
+// idleSubagentToolStatus keeps a cancelled child from reading as successful.
+func idleSubagentToolStatus(state wire.StateUpdate) string {
+	if !cancelledState(state) {
+		return toolStatusCompleted
+	}
+	if hasBackgroundWork(state) {
+		return toolStatusRunning
+	}
+	return toolStatusCancelled
+}
+
+func cancelledState(state wire.StateUpdate) bool {
+	reason, ok := state.StopReason.Get()
+	return ok && reason == wire.StopReasonCancelled
+}
+
+func hasBackgroundWork(state wire.StateUpdate) bool {
+	background, present := state.Background.Get()
+	return present && len(background) != 0
 }
 
 type terminalState struct {

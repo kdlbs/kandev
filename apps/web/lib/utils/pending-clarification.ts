@@ -28,6 +28,15 @@ export type PendingClarificationScope = {
   pendingAction?: TaskPendingAction | null;
 };
 
+/** Whether an unanswered question can only be answered with a new message. */
+export function canAnswerAsNewMessage(
+  metadata: ClarificationRequestMetadata,
+  isCurrentTurn: boolean,
+): boolean {
+  if (metadata.response) return false;
+  return metadata.status === "expired" || (metadata.status === "pending" && !isCurrentTurn);
+}
+
 export function isPendingClarificationMessage(message: Message): boolean {
   if (message.type !== "clarification_request") return false;
   const metadata = message.metadata as ClarificationRequestMetadata | undefined;

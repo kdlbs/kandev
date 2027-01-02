@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { Message } from "@/lib/types/http";
 import { computeEmptyTurnNotice, type ReplyOutcome } from "@/lib/ws/handlers/empty-turn-notice";
 import type { AvailableCommand } from "@/lib/state/slices/session-runtime/types";
+import { linkUnansweredQuestion } from "./processed-unanswered-question";
 
 /** A completed turn's durable outcome joined with its loaded prompt. */
 export type TurnReplyOutcome = {
@@ -246,6 +247,14 @@ export function projectTurnReplyOutcomes(
   return applyReconciliation(messages, facts, plan.removals, plan.replacements, plan.insertions);
 }
 
+/** Committed outcome rows, then the latest row's link to an unanswered question. */
+export function projectTurnMessages(
+  messages: Message[],
+  options: ProjectTurnReplyOutcomesOptions,
+): Message[] {
+  return linkUnansweredQuestion(projectTurnReplyOutcomes(messages, options));
+}
+
 /** Memoized projection for the chat pipeline. */
 export function useProjectedMessages(
   messages: Message[],
@@ -260,7 +269,7 @@ export function useProjectedMessages(
 ): Message[] {
   return useMemo(
     () =>
-      projectTurnReplyOutcomes(messages, {
+      projectTurnMessages(messages, {
         sessionId: resolvedSessionId,
         taskId,
         outcomes: options.turnReplyOutcomes,

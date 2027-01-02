@@ -20,6 +20,9 @@ This document is the migrated task-system source for the capability. The source 
 #### Acceptance criteria
 
 - **AC-TASKS-USER-QUESTION-TURN-BOUNDARY-001.1:** When a consumer uses this capability, the system shall provide the observable behavior and exclusions documented below.
+- **AC-TASKS-USER-QUESTION-TURN-BOUNDARY-001.2:** When a task session offers the user-question tool, its first-turn guidance shall state that a new user message ends the wait for an unanswered question.
+- **AC-TASKS-USER-QUESTION-TURN-BOUNDARY-001.3:** When Kandev adds workflow guidance to an outgoing prompt, including a prompt to a resumed session, that guidance shall state that a new user message ends any wait for an unanswered question, that the agent acts on the message or asks again if it still needs the answer, and that it replies in that turn.
+- **AC-TASKS-USER-QUESTION-TURN-BOUNDARY-001.4:** The guidance in .3 shall state that a message from another agent does not answer the question or end the wait. A new user message shall not be described as an answer to, or approval of, the earlier question.
 
 ## Migrated source detail
 
@@ -45,6 +48,9 @@ question wait timed out or disconnected.
   that incomplete result.
 - When the call returns completed user answers, the agent can continue using
   those answers.
+- The barrier lasts until the user's next message. That message does not answer
+  the question, but the agent acts on it or asks again instead of ending the
+  turn silently. Messages from other agents do not lift the barrier.
 - The guidance appears only when the task MCP profile exposes
   `ask_user_question_kandev`. Existing autopilot parent-question and no-question
   profiles keep their current guidance and capability boundaries.
