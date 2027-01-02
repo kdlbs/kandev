@@ -129,7 +129,7 @@ func TestRecipeCheckBuildsModuleAndVersions(t *testing.T) {
 		`window.registerKandevPlugin("kandev-plugin-demo", {`,
 		"const React = host.React;",
 		"Card, CardHeader, CardTitle, CardContent, Badge, Action, Button, TaskList, TaskRow, Columns, Column, Form, Input, Textarea, Checkbox, Select, Progress, EmptyState, ListItem",
-		`const Row = (props) => React.createElement("div", { className: "flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2" }, props.children);`,
+		`const Row = (props) => React.createElement("div", { className: "flex min-w-0 flex-wrap items-center " + (isActionRow(props.children) ? "justify-start" : "justify-between") + " gap-x-3 gap-y-2" }, props.children);`,
 		"const openChat = () => host.dataV1.openChat();",
 		"const statusResource = host.dataV1.selectedAgent();",
 		"resource: statusResource, onStart: openChat",
@@ -166,6 +166,59 @@ func TestRecipeCheckBuildsModuleAndVersions(t *testing.T) {
 	if !bytes.Equal(compiler.last["env.d.ts"], cardRecipeEnvDTS) ||
 		!bytes.Equal(compiler.last["card.d.ts"], cardRecipeDTS) || !bytes.Equal(compiler.last["view.tsx"], source) {
 		t.Fatalf("compiler files = %v", compiler.last)
+	}
+}
+
+func TestRecipeRowPacksActionOnlyRowsFromStart(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not installed")
+	}
+	source := []byte("export default function DemoRow() { return null; }")
+	result, err := NewRecipeChecker(&fakeRecipeCompiler{}).Check(context.Background(), "kandev-plugin-demo", "status", source)
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	if !result.OK {
+		t.Fatalf("Check = %+v, want OK", result)
+	}
+	script := fmt.Sprintf(`
+const assert = require("node:assert/strict");
+const Button = function Button() {};
+const Action = function Action() {};
+const Badge = function Badge() {};
+const React = {
+  createElement(type, props, ...children) {
+    return { type, props: { ...(props || {}), children: children.length <= 1 ? children[0] : children } };
+  },
+  isValidElement(value) {
+    return Boolean(value && typeof value === "object" && "type" in value);
+  },
+  Children: {
+    toArray(children) {
+      if (children == null) return [];
+      return (Array.isArray(children) ? children.flat(Infinity) : [children]).filter((c) => c != null && typeof c !== "boolean");
+    },
+  },
+};
+const moduleSrc = %q;
+const rowSrc = moduleSrc.match(/const isActionRow[\s\S]*?const Row = [^\n]+/)?.[0];
+assert.ok(rowSrc, "Row helper not found in generated module");
+const run = new Function("React", "Button", "Action", rowSrc + "\nreturn { Row };");
+const { Row } = run(React, Button, Action);
+const b = () => React.createElement(Button, null, "B");
+const a = () => React.createElement(Action, { label: "A" });
+const badge = () => React.createElement(Badge, null, "1");
+assert.ok(Row({ children: [b(), b(), b()] }).props.className.includes("justify-start"));
+assert.ok(Row({ children: [b(), false, null, a()] }).props.className.includes("justify-start"));
+assert.ok(Row({ children: [a(), a()] }).props.className.includes("justify-start"));
+assert.ok(Row({ children: ["Total", b()] }).props.className.includes("justify-between"));
+assert.ok(Row({ children: [badge(), a()] }).props.className.includes("justify-between"));
+assert.ok(Row({ children: [React.createElement("span", null, "Label"), b()] }).props.className.includes("justify-between"));
+assert.ok(Row({ children: [] }).props.className.includes("justify-between"));
+`, string(result.Module))
+	if out, err := exec.Command(node, "-e", script).CombinedOutput(); err != nil {
+		t.Fatalf("node Row test failed: %v\n%s", err, out)
 	}
 }
 
