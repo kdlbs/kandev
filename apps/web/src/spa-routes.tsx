@@ -54,6 +54,7 @@ import {
   promoteLegacyWorkspaceSelection,
   readActiveWorkspaceCookie,
 } from "@/lib/routing/route-bootstrap";
+import { rememberWorkspaceSelection } from "@/components/app-sidebar/app-sidebar-workspace-navigation";
 import { resolveActiveId } from "@/lib/ssr/resolve-active-id";
 import { KanbanRoute } from "./kanban-route";
 import { mapUserSettingsResponse } from "@/lib/ssr/user-settings";
@@ -871,10 +872,11 @@ function useRouteData({
           store.getState().userSettings,
         ),
       });
+      const workspace = workspaceItems.find((item) => item.id === workspaceId);
+      persistQueryWorkspace(workbenchEnabled, requestedWorkspaceId, workspace);
       if (workspaceId !== workspaceBeforeHydration) {
         store.getState().setActiveWorkspace(workspaceId);
       }
-      const workspace = workspaceItems.find((item) => item.id === workspaceId);
       if (
         !workspaceId ||
         (listingRoute && isKanbanOff(workspace, store.getState().features.office))
@@ -1031,6 +1033,16 @@ async function settleRouteRead<T>(promise: Promise<T>): Promise<RouteReadResult<
     return { ok: true, value: await promise };
   } catch (error) {
     return { ok: false, error };
+  }
+}
+
+function persistQueryWorkspace(
+  workbenchEnabled: boolean,
+  requestedWorkspaceId: string | null,
+  workspace: ReturnType<typeof mapWorkspaceItem> | undefined,
+): void {
+  if (workbenchEnabled && requestedWorkspaceId !== null && workspace) {
+    rememberWorkspaceSelection(workspace);
   }
 }
 

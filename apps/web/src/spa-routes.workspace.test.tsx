@@ -5,6 +5,8 @@ import { StateProvider, useAppStoreApi } from "@/components/state-provider";
 import type { AppState } from "@/lib/state/store";
 import type { Repository } from "@/lib/types/http";
 import type { StoreApi } from "zustand";
+import { ACTIVE_WORKSPACE_COOKIE, scopedCookieName } from "@/lib/routing/route-bootstrap";
+import { defaultFeatureFlags } from "@/lib/state/slices/features/types";
 import { SpaRoutes } from "./spa-routes";
 
 const mocks = vi.hoisted(() => ({
@@ -92,6 +94,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   document.cookie = "kandev-active-workspace=; path=/; max-age=0";
+  document.cookie = `${scopedCookieName(ACTIVE_WORKSPACE_COOKIE)}=; path=/; max-age=0`;
   document.cookie = "office-active-workspace=; path=/; max-age=0";
   window.history.replaceState({}, "", "/");
 });
@@ -113,6 +116,43 @@ describe("SpaRoutes data-backed workspace context", () => {
         SELECTED_WORKSPACE_ID,
       );
     });
+  });
+
+  it("persists the workspace cookie on query-param switch when workbench is enabled", async () => {
+    mockGitHubWorkspaceBootstrap();
+    window.history.replaceState({}, "", `/?workspaceId=${SELECTED_WORKSPACE_ID}`);
+
+    render(
+      <StateProvider initialState={{ features: { ...defaultFeatureFlags, workbench: true } }}>
+        <SpaRoutes />
+      </StateProvider>,
+    );
+
+    await waitFor(() => {
+      expect(document.cookie).toContain(
+        `${scopedCookieName(ACTIVE_WORKSPACE_COOKIE)}=${SELECTED_WORKSPACE_ID}`,
+      );
+    });
+  });
+
+  it("does not overwrite the workspace cookie on query-param switch when workbench is off", async () => {
+    mockGitHubWorkspaceBootstrap();
+    const cookieName = scopedCookieName(ACTIVE_WORKSPACE_COOKIE);
+    document.cookie = `${cookieName}=${DEFAULT_WORKSPACE_ID}; path=/`;
+    window.history.replaceState({}, "", `/?workspaceId=${SELECTED_WORKSPACE_ID}`);
+
+    render(
+      <StateProvider initialState={{ features: { ...defaultFeatureFlags, workbench: false } }}>
+        <SpaRoutes />
+      </StateProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId("kanban-page").getAttribute(WORKSPACE_ID_ATTRIBUTE)).toBe(
+        SELECTED_WORKSPACE_ID,
+      );
+    });
+    expect(document.cookie).toContain(`${cookieName}=${DEFAULT_WORKSPACE_ID}`);
   });
 
   it("keeps the currently active workspace when opening GitHub from another workspace", async () => {

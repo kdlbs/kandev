@@ -12,6 +12,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { WorkspaceHomeWithoutWorkspace } from "@/components/workspace-home";
+import { rememberWorkspaceSelection } from "@/components/app-sidebar/app-sidebar-workspace-navigation";
 import { PageClient } from "@/app/page-client";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { resolveKanbanHomeRedirect, type HomeRouteScope } from "@/lib/navigation/workspace-home";
@@ -158,11 +159,13 @@ export function useKanbanRouteBootstrap(route: KanbanRouteSelection, skip: boole
           store.getState().userSettings,
         ),
       });
+      const workspace = workspaceItems.find((item) => item.id === activeWorkspaceId);
+      if (store.getState().features.workbench && selection.workspaceId && workspace) {
+        rememberWorkspaceSelection(workspace);
+      }
       if (activeWorkspaceId !== workspaceBeforeHydration) {
         store.getState().setActiveWorkspace(activeWorkspaceId);
       }
-
-      const workspace = workspaceItems.find((item) => item.id === activeWorkspaceId);
       if (!activeWorkspaceId || isKanbanOff(workspace, store.getState().features.office)) return;
 
       // The mismatch redirect above takes over once an Office workspace is
