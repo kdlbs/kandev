@@ -73,7 +73,7 @@ This capability adds source-aware measurements and a statistics projection over 
 
 #### Acceptance criteria
 
-- **AC-COSTS-TOKEN-USAGE-004.1:** The desktop statistics topbar shall place Overview and Token Usage navigation to the left of the date controls.
+- **AC-COSTS-TOKEN-USAGE-004.1:** The desktop statistics topbar shall place the [shared Statistics navigation](../../ui/requirements/stats-overview.md) to the left of the date controls.
 - **AC-COSTS-TOKEN-USAGE-004.2:** Token Usage shall support direct navigation and preserve the selected workspace and date range across view changes and browser history.
 - **AC-COSTS-TOKEN-USAGE-004.3:** The view shall show available cost, token categories, trends, model breakdown, and task/session details. Copy Stats shall describe the selected view.
 - **AC-COSTS-TOKEN-USAGE-004.4:** Date filters shall use consumption coverage rather than collection time. Undated totals shall remain separate from dated charts and range totals.
@@ -86,7 +86,7 @@ This capability adds source-aware measurements and a statistics projection over 
 - **AC-COSTS-TOKEN-USAGE-004.10:** Daily and monthly tables shall show token categories, total tokens, total cost, and effective cost per million for each period.
 - **AC-COSTS-TOKEN-USAGE-004.11:** Table sorting and totals shall apply to the complete filtered result. A partial month shall include only dates within the selected range.
 - **AC-COSTS-TOKEN-USAGE-004.12:** Missing providers shall appear as unknown. Zero denominators or incomplete matched coverage shall show an unavailable rate. Phones shall expose every table metric.
-- **AC-COSTS-TOKEN-USAGE-004.13:** For each compatible day, week or month the chart shall show the exact sum of all matching dated rows across models and pages, independent of order and table selection. Unknown amounts shall remain unknown. Different currencies and calendars shall stay separate.
+- **AC-COSTS-TOKEN-USAGE-004.13:** For each compatible day, week or month the chart shall show the exact sum of all matching dated rows across models and pages, independent of order. Rows with the same date label shall share one column, also across calendars. An unknown amount shall mark its column incomplete and never count as zero. Different currencies shall stay separate.
 - **AC-COSTS-TOKEN-USAGE-004.14:** Coverage guidance shall distinguish genuinely undated usage from lifetime observations already represented in dated totals. Rate labels shall use at most four fractional digits with an explicit bound for smaller nonzero rates. Date range controls shall remain readable and operable at 393 CSS pixels.
 
 ### REQ-COSTS-TOKEN-USAGE-005: Empty and error states
@@ -107,9 +107,9 @@ This capability adds source-aware measurements and a statistics projection over 
 
 - **AC-COSTS-TOKEN-USAGE-006.1:** Collect valid live token_usage deltas by session, originating turn, model and child scope. Tolerate unknown and malformed draft payloads without interrupting the session. Never reconstruct replay gaps.
 - **AC-COSTS-TOKEN-USAGE-006.2:** Count cache reads, cache writes and reasoning once. Price all output including reasoning once. Reject impossible or overflowing breakdowns without losing independent reported cost.
-- **AC-COSTS-TOKEN-USAGE-006.3:** Use the supplied model or, for model-less Codex frames, a single unambiguous model from that turn’s idle _meta.quota.model_usage entry. Preserve pricing provenance and leave unknown or ambiguous usage unpriced.
+- **AC-COSTS-TOKEN-USAGE-006.3:** Use the supplied model or, for model-less Codex frames, a single unambiguous model from that turn’s idle \_meta.quota.model_usage entry. Preserve pricing provenance and leave unknown or ambiguous usage unpriced.
 - **AC-COSTS-TOKEN-USAGE-006.4:** Disabling the draft collector shall leave reported cost and context updates intact. Keep v1 tokenUsage advertisement off and exclude cumulativeUsage.
-- **AC-COSTS-TOKEN-USAGE-006.5:** When a turn of any agent reports cost without a token report, such as a context compaction, label it with the latest model known for the root conversation. A model named by a root token report takes precedence over _meta.quota.model_usage state metadata. Without one, newer metadata replaces older metadata. Agents without qualified token counting still supply model names, unless the operator disabled collection. Forget that model when the session or the selected model changes, and keep it across a resume that changes neither. Do not label a turn that reports no cost. Leave its token counts unavailable.
+- **AC-COSTS-TOKEN-USAGE-006.5:** When a turn of any agent reports cost without a token report, such as a context compaction, label it with the latest model known for the root conversation. A model named by a root token report takes precedence over \_meta.quota.model_usage state metadata. Without one, newer metadata replaces older metadata. Agents without qualified token counting still supply model names, unless the operator disabled collection. Forget that model when the session or the selected model changes, and keep it across a resume that changes neither. Do not label a turn that reports no cost. Leave its token counts unavailable.
 
 ### REQ-COSTS-TOKEN-USAGE-007: Normalize legacy ACP usage by dialect
 
@@ -117,6 +117,8 @@ This capability adds source-aware measurements and a statistics projection over 
 
 - **AC-COSTS-TOKEN-USAGE-007.1:** Grok metadata shall yield one model and disjoint cached and uncached input counts. Antigravity thought tokens included in output shall count and price only once.
 - **AC-COSTS-TOKEN-USAGE-007.2:** OpenCode separate components and explicit provider USD zero shall remain unchanged. Preserve absent versus zero, skip inconsistent arithmetic and keep legacy peers independent of v2 draft collection.
+
+Presentation of the page, its details and its agent view belongs to [token usage exploration](token-usage-exploration.md).
 
 ## Out of scope
 
@@ -129,4 +131,5 @@ This capability adds source-aware measurements and a statistics projection over 
 
 - [Token Usage work package](../../../plans/token-usage/plan.md)
 - [Retained Usage History extension](../../../plans/usage-history/plan.md). Earlier implementation does not satisfy its new lifecycle and scale requirements.
+- [Statistics pages redesign](../../../plans/stats-redesign/plan.md)
 - [System design](../system-design/token-usage.md)

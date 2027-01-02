@@ -140,6 +140,58 @@ func TestUsageHistoryAllTimeProviderSummaryPreservesInt64(t *testing.T) {
 	}
 }
 
+func TestUsageHistoryAllTimeAgentFilterKeepsFirstPointPeriod(t *testing.T) {
+	repo := segmentContractFixture(t, false)
+	at := time.Date(2026, 3, 29, 0, 0, 0, 0, time.UTC)
+	var taskIncarnation, sessionIncarnation string
+	query := repo.db.Rebind(`SELECT task_incarnation_id,session_incarnation_id FROM usage_subjects WHERE task_id=? AND session_id=?`)
+	require.NoError(t, repo.db.QueryRowx(query, "task-1", "session-1").Scan(&taskIncarnation, &sessionIncarnation))
+	tx, err := repo.db.BeginTxx(t.Context(), nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	require.NoError(t, repo.AdmitBindingTx(t.Context(), tx, usagehistory.Binding{
+		ID: "agent-first-point-execution", Kind: usagehistory.BindingKindExecution, WorkspaceID: "ws-1", TaskID: "task-1",
+		TaskIncarnationID: taskIncarnation, SessionID: "session-1", SessionIncarnationID: sessionIncarnation,
+		ActorID: "agent-first-point", ActorStatus: "attributed", ActorKind: "user", ActorSource: "execution", CapturedAt: at,
+	}))
+	for index, entry := range []struct {
+		agent      string
+		occurredAt time.Time
+	}{
+		{agent: "claude", occurredAt: at.Add(time.Hour)},
+		{agent: "codex", occurredAt: at.AddDate(0, 0, 1).Add(time.Hour)},
+	} {
+		require.NoError(t, repo.RetainNativeUsageTx(t.Context(), tx, usagehistory.NativeUsage{
+			BindingID: "agent-first-point-execution", UsageEventID: fmt.Sprintf("agent-first-point-%d", index),
+			TaskID: "task-1", SessionID: "session-1", AgentClient: entry.agent, Model: "shared-model", Provider: "openai",
+			InputTokens: 10, OutputTokens: models.Int64(0), TotalTokens: 10, UsageCompleteness: "complete",
+			CostPresent: true, CostBasis: models.UsageCostBasisReported, CostSubcents: 1,
+			OccurredAt: entry.occurredAt, CollectedAt: entry.occurredAt,
+		}))
+	}
+	require.NoError(t, tx.Commit())
+	finishFixtureRetention(t, repo)
+	completeFixtureProjection(t, repo)
+
+	filter := models.SessionUsageFilter{
+		WorkspaceID: "ws-1", GroupBy: "model", Provider: "openai", Agent: "codex", Timezone: "UTC", Limit: 10,
+	}
+	var scope, generation string
+	require.NoError(t, repo.db.Get(&scope, repo.db.Rebind(`SELECT scope_id FROM usage_projection_scopes LIMIT 1`)))
+	require.NoError(t, repo.db.Get(&generation, repo.db.Rebind(`SELECT active_generation FROM usage_projection_scopes WHERE scope_id=?`), scope))
+	proof, err := repo.db.BeginTxx(t.Context(), nil)
+	require.NoError(t, err)
+	safe, err := repo.usageReportAllTimeSummarySafe(t.Context(), proof, scope, generation, filter)
+	require.NoError(t, err)
+	require.True(t, safe, "the agent-filtered report must exercise the all-time native summary")
+	require.NoError(t, proof.Rollback())
+
+	report, err := repo.ListSessionUsage(t.Context(), filter)
+	require.NoError(t, err)
+	require.Len(t, report.Rows, 1)
+	require.Equal(t, "2026-03-30", report.Rows[0].Period)
+}
+
 func TestUsageHistorySummaryRateMatchesIndependentSources(t *testing.T) {
 	fact := models.UsageCanonicalFact{
 		Measurement: models.SessionUsageMeasurement{Coverage: "complete", CostCoverage: "complete", CostBasis: "reported", Currency: "USD", TotalTokens: models.Int64(100), CostSubcents: models.Int64(500)},

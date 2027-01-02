@@ -6,9 +6,25 @@ vi.mock("../client", () => ({
   fetchJson: fetchJsonMock,
 }));
 
-import { fetchModelUsage, fetchTokenUsage } from "./stats-api";
+import { fetchDailyActivity, fetchModelUsage, fetchTokenUsage } from "./stats-api";
 
 const WORKSPACE_ID = "workspace-1";
+
+describe("fetchDailyActivity", () => {
+  beforeEach(() => fetchJsonMock.mockReset());
+
+  it("requests an explicit daily horizon without a range", async () => {
+    fetchJsonMock.mockResolvedValue([]);
+    const options = { cache: "no-store" as const };
+
+    await fetchDailyActivity(WORKSPACE_ID, options, undefined, 112);
+
+    expect(fetchJsonMock).toHaveBeenCalledWith(
+      "/api/v1/workspaces/workspace-1/stats/daily-activity?days=112",
+      options,
+    );
+  });
+});
 
 describe("fetchModelUsage", () => {
   beforeEach(() => fetchJsonMock.mockReset());
@@ -64,6 +80,38 @@ describe("fetchTokenUsage", () => {
 
     expect(fetchJsonMock).toHaveBeenCalledWith(
       "/api/v1/workspaces/workspace-1/stats/token-usage?range=all&group=day&include_undated=true&timezone=Europe%2FLisbon&provider=provider-a&sort=period&direction=asc&limit=200&offset=400",
+      options,
+    );
+  });
+
+  it("sends the agent and split dimensions", async () => {
+    fetchJsonMock.mockResolvedValue({ rows: [] });
+    const options = { cache: "no-store" as const };
+
+    await fetchTokenUsage(WORKSPACE_ID, options, "all", "agent", {
+      agent: "codex-acp",
+      provider: "openai",
+      split: "none",
+    });
+
+    expect(fetchJsonMock).toHaveBeenCalledWith(
+      "/api/v1/workspaces/workspace-1/stats/token-usage?range=all&group=agent&include_undated=true&provider=openai&agent=codex-acp&split=none",
+      options,
+    );
+  });
+
+  it("sends detail filters for model, task, and session rows", async () => {
+    fetchJsonMock.mockResolvedValue({ rows: [] });
+    const options = { cache: "no-store" as const };
+
+    await fetchTokenUsage(WORKSPACE_ID, options, "all", "model", {
+      model: "claude-sonnet",
+      taskId: "task-1",
+      sessionId: "session-1",
+    });
+
+    expect(fetchJsonMock).toHaveBeenCalledWith(
+      "/api/v1/workspaces/workspace-1/stats/token-usage?range=all&group=model&include_undated=true&model=claude-sonnet&task_id=task-1&session_id=session-1",
       options,
     );
   });

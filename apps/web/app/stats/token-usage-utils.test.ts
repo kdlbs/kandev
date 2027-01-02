@@ -11,6 +11,7 @@ import {
   formatCost,
   formatRate,
   formatRateForCopy,
+  formatTokenPeriodRange,
 } from "./token-usage-utils";
 
 const WEEK_START = "2026-09-07";
@@ -45,6 +46,17 @@ function usageRow(overrides: Partial<TokenUsageRow> = {}): TokenUsageRow {
 }
 
 describe("token usage formatting", () => {
+  it("formats weekly chart periods as their full date range", () => {
+    const start = new Date("2026-09-07T00:00:00Z");
+    const end = new Date("2026-09-13T00:00:00Z");
+    const expected = new Intl.DateTimeFormat("en", {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    }).formatRange(start, end);
+
+    expect(formatTokenPeriodRange("2026-09-07", "week")).toBe(expected);
+  });
+
   it("formats every integer digit and fixed-point cost unit without rounding", () => {
     expect(formatTokens(1_234_567, "Unavailable")).toBe("1,234,567");
     expect(formatTokens(9_007_199_254_740_992, "Unavailable")).toBe("Unavailable");

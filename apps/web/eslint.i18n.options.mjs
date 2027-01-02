@@ -1488,9 +1488,11 @@ export const i18nGuardFiles = [
   "components/sentry/sentry-issue-dialog.tsx",
   "components/task-create-dialog-multi-repo-guard.ts",
   // Stats dashboard.
-  "app/stats/stats-sections.tsx",
   "app/stats/stats-page-client.tsx",
-  "app/stats/stats-charts.tsx",
+  "app/stats/overview-activity.tsx",
+  "app/stats/overview-completed-chart.tsx",
+  "app/stats/overview-tasks-by-time.tsx",
+  "app/stats/overview-totals.tsx",
   // Tasks list view.
   "app/tasks/tasks-list-view.tsx",
   "app/tasks/tasks-list-controls.tsx",

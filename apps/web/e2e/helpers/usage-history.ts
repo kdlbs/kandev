@@ -1,5 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import type { TokenUsageResponse } from "../../lib/types/http";
+import type { SeedData } from "../fixtures/test-base";
+import type { ApiClient } from "./api-client";
 import { PLUGIN_ID } from "./plugin-fixture";
 
 export type UsageTarget = {
@@ -123,6 +125,84 @@ export async function reportFixtureUsage(
   expect(result.Results[0].Status, result.Results[0].Error).toBe("accepted");
 }
 
+export async function seedAgentsUsage(page: Page, api: ApiClient, seed: SeedData) {
+  const entries = [
+    {
+      title: "Codex ACP usage",
+      agent: "codex-acp",
+      model: "gpt-5.3-codex",
+      provider: "openai",
+      tokens: "100",
+      cost: "1000",
+    },
+    {
+      title: "Codex app server usage",
+      agent: "codex-app-server",
+      model: "gpt-5.2-codex",
+      provider: "openai",
+      tokens: "150",
+      cost: "1500",
+    },
+    {
+      title: "Claude usage task",
+      agent: "claude-acp",
+      model: "claude-sonnet-5",
+      provider: "anthropic",
+      tokens: "300",
+      cost: "3000",
+    },
+    {
+      title: "Deleted Codex usage task",
+      agent: "codex-acp",
+      model: "gpt-5.3-codex",
+      provider: "openai",
+      tokens: "50",
+      cost: "500",
+      deleted: true,
+    },
+  ] as const;
+  const taskIds: string[] = [];
+
+  for (const [index, entry] of entries.entries()) {
+    const task = await api.createTaskWithAgent(seed.workspaceId, entry.title, seed.agentProfileId, {
+      workflow_id: seed.workflowId,
+      workflow_step_id: seed.startStepId,
+      repository_ids: [seed.repositoryId],
+      executor_profile_id: seed.worktreeExecutorProfileId,
+      start_agent: false,
+      prepare_session: true,
+    });
+    taskIds.push(task.id);
+    const target = await usageTarget(page, seed.workspaceId, task.id);
+    await reportFixtureUsage(page, seed.workspaceId, {
+      subject_binding: target.SubjectBinding,
+      item_id: `agents-journey-${index}`,
+      revision: 1,
+      model_id: entry.model,
+      provider: entry.provider,
+      agent_client: entry.agent,
+      coverage: { OccurrenceAt: new Date().toISOString() },
+      tokens: { input_tokens: entry.tokens, total_tokens: entry.tokens },
+      cost: { amount: entry.cost, currency: "USD", basis: "reported" },
+      quality: { TokenCoverageComplete: true, CostCoverageComplete: true },
+    });
+    if (entry.deleted) await api.deleteTask(task.id);
+  }
+
+  const report = await waitForUsage(page, seed.workspaceId, "600");
+  expect(report.totals.amounts_decimal?.total_tokens).toBe("600");
+  const agents = await readUsage(page, seed.workspaceId, { group: "agent", split: "none" });
+  expect(agents.rows.map((row) => row.agent).sort()).toEqual(["claude", "codex"]);
+  expect(agents.rows.find((row) => row.agent === "codex")?.model_count).toBe(2);
+
+  return {
+    claudeTaskTitle: entries[2].title,
+    codexTaskTitle: entries[0].title,
+    deletedTaskTitle: entries[3].title,
+    taskIds,
+  };
+}
+
 export async function readUsage(page: Page, workspace: string, query: Record<string, string> = {}) {
   const response = await page.request.get(usageReadURL(workspace, query));
   expect(response.status(), await response.text()).toBe(200);
@@ -199,8 +279,7 @@ export async function usageControl(
 export async function selectUsageView(page: Page, view: "Tasks" | "Sessions", touch: boolean) {
   const breakdown = page.getByTestId("token-usage-breakdown");
   if (touch) {
-    await breakdown.getByRole("combobox", { name: "View", exact: true }).tap();
-    await page.getByRole("option", { name: view, exact: true }).tap();
+    await breakdown.getByRole("tab", { name: view, exact: true }).tap();
   } else {
     await breakdown.getByRole("tab", { name: view, exact: true }).click();
   }
@@ -218,9 +297,12 @@ export async function expectUsageCopy(page: Page, expected: string, touch: boole
       },
     }),
   );
-  const copy = page.getByRole("button", { name: "Copy Stats", exact: true });
-  if (touch) await copy.tap();
-  else await copy.click();
+  if (touch) {
+    await page.getByTestId("stats-actions-menu-trigger").tap();
+    await page.getByTestId("stats-copy-menu-item").tap();
+  } else {
+    await page.getByTestId("stats-copy-button").click();
+  }
   await expect
     .poll(() => page.evaluate(() => (window as Window & { usageCopy?: string }).usageCopy))
     .toContain(`Total tokens: ${expected}`);

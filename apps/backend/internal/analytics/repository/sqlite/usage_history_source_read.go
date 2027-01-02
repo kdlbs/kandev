@@ -92,6 +92,10 @@ func sourceUsagePredicate(scope string, filter models.SessionUsageFilter) usageR
 			q.sql += ` AND c.provider=''`
 			continue
 		}
+		if dimension.name == usageGroupModel && dimension.value == unknownModelFilter {
+			q.sql += ` AND c.model=''`
+			continue
+		}
 		q.sql += ` AND c.` + dimension.name + `=?`
 		q.args = append(q.args, dimension.value)
 	}
@@ -144,7 +148,7 @@ func sourceUsageOrder(filter models.SessionUsageFilter) string {
 		column = reportTotalTokensColumn
 	case projectionMetricCost, reportCostColumn:
 		column = reportCostColumn
-	case "model":
+	case usageGroupModel:
 		column = "model"
 	case reportProviderColumn:
 		column = reportProviderColumn

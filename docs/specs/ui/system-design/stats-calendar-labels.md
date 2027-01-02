@@ -24,19 +24,15 @@ retains request and recovery behavior.
 
 ## Calendar formatting
 
-`apps/web/app/stats/stats-charts.tsx` already converts completed-activity
-calendar keys to UTC midnight and derives Monday/week and month buckets with
-UTC getters and setters. Its local `formatDate`, `formatWeekLabel`, and
-`formatMonthLabel` shall format those representations with explicit
-`timeZone: "UTC"`. Preserve their existing `undefined` locale argument and
-month/day/year field options. This retains the current regional presentation
-while preventing a UTC bucket from displaying as the previous local date.
+`apps/web/app/stats/overview-series.ts` converts completed-activity calendar
+keys to UTC midnight and derives Monday/week and month buckets with UTC getters
+and setters. `formatStatPeriod` in `stats-format.ts` formats those keys in the
+active language with explicit `timeZone: "UTC"`. This prevents a UTC bucket from
+displaying as the previous local date.
 
 Do not replace UTC grouping with local getters or convert date-only data to a
 browser-local instant. Do not use a midday offset workaround.
-`lib/i18n/formats.ts` provides general instant formatters with an active-i18next
-locale contract; adopting it here would change the existing locale selection
-and widen scope. Keep it unchanged. The three local option additions suffice.
+`lib/i18n/formats.ts` keeps its general instant formatters for values with a time.
 
 ## Consumers and compatibility
 

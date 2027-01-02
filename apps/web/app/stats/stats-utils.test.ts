@@ -1,11 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { i18n } from "@/lib/i18n";
 import type { StatsResponse } from "@/lib/types/http";
 import {
   buildStatsSummary,
   formatDuration,
   getRangeLabel,
-  getSubtitle,
   isRangeKey,
   statsReducer,
   toPanelState,
@@ -70,7 +68,7 @@ const sampleStats: StatsResponse = {
   },
 };
 
-function readySections(modelUsage: StatsResponse["model_usage"]): StatsSections {
+function readySections(): StatsSections {
   return {
     global: { kind: "ready", data: sampleStats.global },
     tasks: {
@@ -79,28 +77,44 @@ function readySections(modelUsage: StatsResponse["model_usage"]): StatsSections 
     },
     daily: { kind: "ready", data: sampleStats.daily_activity },
     completed: { kind: "ready", data: sampleStats.completed_activity },
-    models: { kind: "ready", data: modelUsage },
     repos: { kind: "ready", data: sampleStats.repository_stats },
     git: { kind: "ready", data: sampleStats.git_stats },
+    usage: { kind: "ready", data: null },
   };
 }
 
 describe("composeStatsResponse", () => {
-  it("waits for model usage before composing the response", () => {
-    const sections = readySections([]);
-    sections.models = { kind: "loading" };
+  it("does not gate Copy Stats on optional usage history", () => {
+    const sections = readySections();
+    sections.usage = { kind: "loading" };
 
-    expect(composeStatsResponse(sections)).toBeNull();
+    expect(composeStatsResponse(sections)?.model_usage).toEqual([]);
   });
 
-  it("maps model usage into the composed response", () => {
-    const modelUsage = [{ model: "opus", session_count: 2, turn_count: 4, total_duration_ms: 100 }];
-
-    expect(composeStatsResponse(readySections(modelUsage))?.model_usage).toEqual(modelUsage);
+  it("keeps the existing model field empty after removing model rankings from Overview", () => {
+    expect(composeStatsResponse(readySections())?.model_usage).toEqual([]);
   });
+});
 
-  it("preserves an empty model usage response", () => {
-    expect(composeStatsResponse(readySections([]))?.model_usage).toEqual([]);
+describe("buildStatsSummary", () => {
+  it("includes the exact cost amount when usage history is available", () => {
+    const summary = buildStatsSummary(sampleStats, "30 days", 4, {
+      input_tokens: 10,
+      output_tokens: 20,
+      cache_read_tokens: 0,
+      cache_write_tokens: 0,
+      reasoning_tokens: 0,
+      total_tokens: 30,
+      turns: 2,
+      cost_subcents: null,
+      amounts_decimal: { cost_subcents: "12345" },
+      currency: "USD",
+      cost_basis: "reported",
+      cost_coverage: "complete",
+      effective_cost_per_million: 0,
+    });
+
+    expect(summary).toContain("Cost: $1.2345");
   });
 });
 
@@ -122,9 +136,9 @@ describe("isRangeKey", () => {
 
 describe("getRangeLabel", () => {
   it("returns the friendly label for each range", () => {
-    expect(getRangeLabel("week")).toBe("Last Week");
-    expect(getRangeLabel("month")).toBe("Last Month");
-    expect(getRangeLabel("all")).toBe("All Time");
+    expect(getRangeLabel("week")).toBe("7 days");
+    expect(getRangeLabel("month")).toBe("30 days");
+    expect(getRangeLabel("all")).toBe("All time");
   });
 });
 
@@ -137,38 +151,6 @@ describe("formatDuration", () => {
     expect(formatDuration(45_000)).toBe("45s");
     expect(formatDuration(125_000)).toBe("2m 5s");
     expect(formatDuration(3_725_000)).toBe("1h 2m");
-  });
-});
-
-describe("getSubtitle", () => {
-  it("renders the summary when stats are available", () => {
-    expect(getSubtitle(sampleStats.global, false)).toBe("10 tasks · 7 sessions · 1h 2m");
-  });
-
-  it("shows the loading message while the fetch is in flight", () => {
-    expect(getSubtitle(null, false)).toBe("Loading stats…");
-  });
-
-  it("shows the error message when the fetch has failed", () => {
-    expect(getSubtitle(null, true)).toBe("Failed to load stats");
-  });
-
-  it("prefers stats over the error flag once data arrives", () => {
-    expect(getSubtitle(sampleStats.global, true)).toBe("10 tasks · 7 sessions · 1h 2m");
-  });
-
-  it("localizes the ready branch, not only the error and loading ones", async () => {
-    // The regression: the error and loading returns went through the catalog
-    // while the success subtitle kept "tasks" and "sessions" hardcoded, so the
-    // page header was half translated. `check-nonjsx-copy.mjs` cannot see it —
-    // the template's longest static chunk is " tasks · ", which `looksLikeCopy`
-    // rejects as a single lowercase word.
-    await i18n.changeLanguage("pseudo");
-    try {
-      expect(getSubtitle(sampleStats.global, false)).not.toMatch(/\b(tasks?|sessions?)\b/);
-    } finally {
-      await i18n.changeLanguage("en");
-    }
   });
 });
 
@@ -222,10 +204,10 @@ describe("toPanelState", () => {
 
 describe("buildStatsSummary", () => {
   it("includes completion %, top repo, and git line", () => {
-    const summary = buildStatsSummary(sampleStats, "Last Month", 4);
-    expect(summary).toContain("*Kandev Stats - Last Month*");
+    const summary = buildStatsSummary(sampleStats, "30 days", 4);
+    expect(summary).toContain("*Kandev Stats - 30 days*");
     expect(summary).toContain("10 total (4 done, 2 in progress) · 40% completion");
-    expect(summary).toContain("Completed (Last Month): 4");
+    expect(summary).toContain("Completed (30 days): 4");
     expect(summary).toContain("Top repo: kandev (6 tasks)");
     expect(summary).toContain("12 commits, +1,200/-800");
   });
@@ -242,7 +224,7 @@ describe("buildStatsSummary", () => {
         total_deletions: 0,
       },
     };
-    const summary = buildStatsSummary(empty, "All Time", 0);
+    const summary = buildStatsSummary(empty, "All time", 0);
     expect(summary).toContain("Top repo: -");
     expect(summary).toContain("Git: no git activity");
     expect(summary).toContain("0 total (0 done, 0 in progress) · - completion");

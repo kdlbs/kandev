@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { waitForHttp } from "../../helpers/causal-waits";
+import { expectTouchControl } from "../../helpers/control-sizing";
 import type { PRStats } from "../../../lib/types/github";
 
 const dates = ["2026-01-04", "2026-02-05", "2026-02-17"];
@@ -11,7 +12,7 @@ const labels = [
   "Approval Rate",
   "Avg Time to Merge",
 ];
-const ranges = { week: "Last Week", month: "Last Month", all: "All Time" };
+const ranges = { week: "7 days", month: "30 days", all: "All time" };
 type Range = keyof typeof ranges;
 
 function stats(count: number): PRStats {
@@ -57,6 +58,7 @@ export async function checkGitHubRanges(page: Page, workspaceId: string, info: T
   };
   const path = /^\/api\/v1\/github\/stats$/;
   let mode: "normal" | "empty" | "error" = "normal";
+  let phoneRangeMenuChecked = false;
   const gate = Promise.withResolvers<void>();
   let hold = false;
   await page.route("**/api/v1/github/stats?*", async (route) => {
@@ -69,10 +71,23 @@ export async function checkGitHubRanges(page: Page, workspaceId: string, info: T
 
   async function read(range: Range, navigate?: () => Promise<unknown>) {
     const button = page.getByRole("radio", { name: ranges[range], exact: true });
+    const rangeTrigger = page.getByTestId("stats-range-menu-trigger");
     const response = waitForHttp(page, "GET", path);
     if (navigate) await navigate();
-    else if (phone) await button.tap();
-    else await button.click();
+    else if (phone) {
+      await rangeTrigger.tap();
+      await expect(rangeTrigger).toHaveAttribute("aria-expanded", "true");
+      if (!phoneRangeMenuChecked) {
+        for (const label of Object.values(ranges)) {
+          const option = page.getByRole("menuitemradio", { name: label, exact: true });
+          await expect(option).toBeVisible();
+          await expectTouchControl(option, `date range ${label}`);
+        }
+        await page.screenshot({ path: info.outputPath("phone-period-menu.png") });
+        phoneRangeMenuChecked = true;
+      }
+      await page.getByRole("menuitemradio", { name: ranges[range], exact: true }).tap();
+    } else await button.click();
     if (hold) {
       try {
         await expect(panel.getByRole("status")).toBeVisible();
@@ -86,8 +101,13 @@ export async function checkGitHubRanges(page: Page, workspaceId: string, info: T
     const query = new URL((await response).url()).searchParams;
     expect(query.get("workspace_id")).toBe(workspaceId);
     expect(query.get("range")).toBe(range);
-    await expect(button).toBeChecked();
-    await expect(page.getByRole("group", { name: "Date range" })).toBeInViewport({ ratio: 1 });
+    if (phone) {
+      await expect(rangeTrigger).toContainText(ranges[range]);
+      await expect(rangeTrigger).toBeInViewport({ ratio: 1 });
+    } else {
+      await expect(button).toBeChecked();
+      await expect(page.getByRole("group", { name: "Date range" })).toBeInViewport({ ratio: 1 });
+    }
     if (!phone && !navigate) await expect(button).toBeFocused();
   }
 

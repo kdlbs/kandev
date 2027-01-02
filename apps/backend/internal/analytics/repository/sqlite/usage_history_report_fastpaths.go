@@ -188,26 +188,32 @@ func (r *Repository) usageReportAllTimeSummarySafe(ctx context.Context, tx *sqlx
 
 func reportAllTimeSummarySource(scope, generation string, filter models.SessionUsageFilter) usageReportQuery {
 	predicate := reportScopePredicate(scope, generation, filter)
+	firstPointPeriod, firstPointArgs := reportAllTimeFirstPointPeriod("d", filter.Agent)
 	periods := `WITH first_period_groups AS MATERIALIZED (
 	 SELECT c.scope_id,c.generation,c.model,c.provider FROM usage_daily_summaries c WHERE ` + predicate.sql + ` AND c.calendar='UTC' GROUP BY c.scope_id,c.generation,c.model,c.provider
 	), first_periods AS MATERIALIZED (
-	 SELECT d.model,d.provider,` + reportAllTimeFirstPointPeriod("d") + ` AS period FROM first_period_groups d
+	 SELECT d.model,d.provider,` + firstPointPeriod + ` AS period FROM first_period_groups d
 	) SELECT model,provider,period FROM first_periods`
 	point := `SELECT '' AS subject_id,'' AS task_id,'' AS task_incarnation_id,'' AS session_id,'' AS session_incarnation_id,'' AS work_key,'' AS segment_key,'' AS bundle_key,'summary' AS coverage_kind,first_period.period,? AS calendar,'requested' AS calendar_basis,` + usageReportDimensions("c") + `,` + usageReportAmountsSQL("c", true, "") + ` FROM usage_daily_summaries c JOIN (` + periods + `) first_period ON first_period.model=c.model AND first_period.provider=c.provider CROSS JOIN (SELECT 0 AS month_partial) g WHERE ` + predicate.sql + ` AND c.calendar='UTC'`
 	pointArgs := []any{filter.Timezone}
 	pointArgs = append(pointArgs, predicate.args...)
+	pointArgs = append(pointArgs, firstPointArgs...)
 	pointArgs = append(pointArgs, predicate.args...)
 	lifetime := `SELECT '' AS subject_id,'' AS task_id,'' AS task_incarnation_id,'' AS session_id,'' AS session_incarnation_id,'' AS work_key,'' AS segment_key,'' AS bundle_key,'lifetime' AS coverage_kind,'' AS period,'' AS calendar,'unknown' AS calendar_basis,` + usageReportDimensions("c") + `,` + usageReportAmountsSQL("c", true, "") + ` FROM usage_lifetime_summaries c CROSS JOIN (SELECT 0 AS month_partial) g WHERE ` + predicate.sql
 	return usageReportQuery{sql: point + ` UNION ALL ` + lifetime, args: append(pointArgs, predicate.args...)}
 }
 
-func reportAllTimeFirstPointPeriod(alias string) string {
+func reportAllTimeFirstPointPeriod(alias, agent string) (string, []any) {
+	agentPredicate, agentArgs := usageAgentFilterColumn(agent, "p.agent_client")
+	if agentPredicate != "" {
+		agentPredicate = ` AND ` + agentPredicate
+	}
 	return `(SELECT local_day.period FROM usage_projection_contributions p
  JOIN usage_projection_applied pa ON pa.scope_id=p.scope_id AND pa.generation=p.generation AND pa.work_key=p.work_key AND pa.build_id=p.build_id
  JOIN usage_report_calendar local_day ON local_day.start_at=(SELECT start_at FROM usage_report_calendar WHERE start_at<=p.coverage_start ORDER BY start_at DESC LIMIT 1) AND p.coverage_start<local_day.end_at
  WHERE p.scope_id=` + alias + `.scope_id AND p.generation=` + alias + `.generation AND p.model=` + alias + `.model AND p.provider=` + alias + `.provider
- AND p.calendar='UTC' AND p.coverage_kind='point' AND p.coverage_start>=(SELECT MIN(start_at) FROM usage_report_calendar) AND p.coverage_start<(SELECT MAX(end_at) FROM usage_report_calendar)
- ORDER BY p.coverage_start LIMIT 1)`
+ ` + agentPredicate + ` AND p.calendar='UTC' AND p.coverage_kind='point' AND p.coverage_start>=(SELECT MIN(start_at) FROM usage_report_calendar) AND p.coverage_start<(SELECT MAX(end_at) FROM usage_report_calendar)
+ ORDER BY p.coverage_start LIMIT 1)`, agentArgs
 }
 
 func reportUTCMonthSummarySource(scope, generation string, filter models.SessionUsageFilter) usageReportQuery {

@@ -1,13 +1,11 @@
 "use client";
 
-import { useTranslation } from "react-i18next";
-import { IconChartBar } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
-import { PageShell } from "@/components/page-shell";
+import { useTranslation } from "react-i18next";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
-import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { RangeKey } from "./stats-utils";
-import { RANGE_LABEL_KEYS, StatsNavigation, StatsRangeToggle } from "./stats-navigation";
+import { RANGE_LABEL_KEYS } from "./stats-navigation";
+import { StatsShell } from "./stats-shell";
 import { UsageMetricTiles, useUsageMetric } from "@/components/task/usage/usage-metric-tiles";
 import { WorkflowStatsCards, WorkflowStatsDisclosures } from "./workflow-usage-charts";
 import { buildWorkflowStatsCopy } from "./workflow-usage-copy";
@@ -70,52 +68,23 @@ function StatsReport({ workspaceId, stats }: { workspaceId?: string; stats: Load
 
 export function WorkflowUsagePageClient({ workspaceId, activeRange }: Props) {
   const { t } = useTranslation();
-  const { isFullDesktop } = useResponsiveBreakpoint();
   const { copied, copy } = useCopyToClipboard();
   const { filters, setFilter } = useWorkflowStatsFilters(activeRange);
   const stats = useWorkflowStats(workspaceId, filters);
   const { data, loading, error, retry } = stats;
   const { hasReport } = reportContents(data);
-  const controls = (
-    <>
-      <StatsNavigation />
-      <StatsRangeToggle range={filters.range} onChange={(range) => setFilter("range", range)} />
-    </>
-  );
   return (
-    <PageShell
-      title={t("stats:statistics")}
-      icon={<IconChartBar className="h-4 w-4" />}
-      className="max-lg:border-b-0 md:pointer-coarse:h-auto"
-      scroll="none"
-      actions={
-        <>
-          {isFullDesktop && controls}
-          <Button
-            type="button"
-            variant="outline"
-            className="phone-action cursor-pointer"
-            disabled={!hasReport}
-            onClick={() =>
-              data &&
-              void copy(buildWorkflowStatsCopy(data, t(RANGE_LABEL_KEYS[stats.filters.range]), t))
-            }
-          >
-            {copied ? t("stats:copied") : t("stats:copyStats")}
-          </Button>
-        </>
+    <StatsShell
+      range={filters.range}
+      copied={copied}
+      copyDisabled={!hasReport}
+      onRangeChange={(range) => setFilter("range", range)}
+      onCopy={() =>
+        data && void copy(buildWorkflowStatsCopy(data, t(RANGE_LABEL_KEYS[stats.filters.range]), t))
       }
     >
-      {!isFullDesktop && (
-        <div
-          data-testid="stats-mobile-actions"
-          className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b px-3 pb-2 *:max-w-full md:pt-1"
-        >
-          {controls}
-        </div>
-      )}
       <div
-        className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-3 md:p-4"
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-4 md:p-6"
         data-testid="workflow-stats"
       >
         {!workspaceId && (
@@ -145,6 +114,6 @@ export function WorkflowUsagePageClient({ workspaceId, activeRange }: Props) {
         )}
         <StatsReport workspaceId={workspaceId} stats={stats} />
       </div>
-    </PageShell>
+    </StatsShell>
   );
 }

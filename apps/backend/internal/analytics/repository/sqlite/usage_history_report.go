@@ -120,7 +120,7 @@ func (r *Repository) readUsageReportRows(ctx context.Context, tx *sqlx.Tx, scope
 	}
 	postgres := r.db.DriverName() == usageDriverPostgres
 	source := usageReportReadSourceForEngine(scope, generation, filter, false, cached, postgres)
-	grouped := usageReportGrouped(source, filter.GroupBy, report.ProjectionPending)
+	grouped := usageReportGrouped(source, filter.GroupBy, filter.Split, report.ProjectionPending)
 	if err := tx.GetContext(ctx, &report.TotalRows, r.db.Rebind(`SELECT COUNT(*) FROM (`+grouped.sql+`) report_groups`), grouped.args...); err != nil {
 		return err
 	}
@@ -156,7 +156,7 @@ func (r *Repository) readUsageReportRows(ctx context.Context, tx *sqlx.Tx, scope
 	}
 	providerFilter := filter
 	providerFilter.Provider = ""
-	providers := usageReportProviderOptionsSourceForEngine(scope, generation, providerFilter, cached && filter.Provider == "", postgres)
+	providers := usageReportProviderOptionsSourceForEngine(scope, generation, providerFilter, cached && filter.Provider == "" && filter.Agent == "", postgres)
 	return tx.SelectContext(ctx, &report.Providers, r.db.Rebind(providers.sql), providers.args...)
 }
 
@@ -225,9 +225,9 @@ func usageReportRow(row usageReportAggregate) models.TokenUsageRow {
 	if source == "" {
 		source = row.CostSource
 	}
-	key, _ := json.Marshal([]string{row.Entity, row.Model, row.Provider, row.Calendar, row.CalendarBasis, row.Currency, row.Period})
+	key, _ := json.Marshal([]string{row.Entity, row.Agent, row.Model, row.Provider, row.Calendar, row.CalendarBasis, row.Currency, row.Period})
 	return models.TokenUsageRow{UsageReportAccounting: usageReportAccounting(row), Key: uuid.NewSHA1(uuid.NameSpaceURL, key).String(),
-		Period: row.Period, Model: row.Model, Provider: row.Provider, SubjectID: row.SubjectID, TaskID: row.TaskID, SessionID: row.SessionID, AgentClient: row.AgentClient, Source: source,
+		Period: row.Period, Model: row.Model, Provider: row.Provider, SubjectID: row.SubjectID, TaskID: row.TaskID, SessionID: row.SessionID, AgentClient: row.AgentClient, Agent: row.Agent, TokenMetricPresent: row.TokenCount > 0, ModelCount: row.ModelCount, Source: source,
 		InputTokens: row.InputTokens, OutputTokens: row.OutputTokens, CacheReadTokens: row.CacheReadTokens, CacheWriteTokens: row.CacheWriteTokens, ReasoningTokens: row.ReasoningTokens, TotalTokens: row.TotalTokens, SourceTotalTokens: row.SourceTotalTokens, Turns: row.Turns, CostSubcents: row.CostSubcents,
 		Currency: row.Currency, CostBasis: row.CostBasis, CostCoverage: reportCoverage(row.CostCount, row.CostPartial, row.CostMissing), Coverage: reportCoverage(row.TokenCount, row.TokenPartial, row.TotalMissing), Estimated: row.EstimatedCount > 0, Stale: row.StaleCount > 0, Undated: row.UndatedCount > 0, EffectiveCostPerMillion: row.EffectiveCostPerMillion()}
 }
@@ -240,10 +240,11 @@ func (r *Repository) usageReportAvailability(ctx context.Context, tx *sqlx.Tx, w
 	if row.TaskID == "" {
 		return nil
 	}
+	var title sql.NullString
 	var created sql.NullTime
 	var archived sql.NullTime
 	var session, incarnation sql.NullString
-	err := tx.QueryRowxContext(ctx, r.db.Rebind(`SELECT t.created_at,t.archived_at,s.id,COALESCE(NULLIF(s.queue_incarnation_id,''),s.id) FROM tasks t LEFT JOIN task_sessions s ON s.task_id=t.id AND s.id=? WHERE t.id=? AND t.workspace_id=?`), row.SessionID, row.TaskID, workspace).Scan(&created, &archived, &session, &incarnation)
+	err := tx.QueryRowxContext(ctx, r.db.Rebind(`SELECT t.title,t.created_at,t.archived_at,s.id,COALESCE(NULLIF(s.queue_incarnation_id,''),s.id) FROM tasks t LEFT JOIN task_sessions s ON s.task_id=t.id AND s.id=? WHERE t.id=? AND t.workspace_id=?`), row.SessionID, row.TaskID, workspace).Scan(&title, &created, &archived, &session, &incarnation)
 	if err == sql.ErrNoRows {
 		return nil
 	}
@@ -251,6 +252,9 @@ func (r *Repository) usageReportAvailability(ctx context.Context, tx *sqlx.Tx, w
 		return err
 	}
 	out.TaskAvailable = created.Valid && usageTaskIncarnationID(created.Time) == row.TaskIncarnation
+	if out.TaskAvailable && title.Valid {
+		out.TaskTitle = title.String
+	}
 	out.TaskArchived = out.TaskAvailable && archived.Valid
 	out.SessionAvailable = out.TaskAvailable && session.Valid && incarnation.String == row.SessionIncarnation
 	return nil

@@ -52,31 +52,19 @@ vi.mock("@kandev/ui/toggle-group", () => ({
   ToggleGroupItem: ({ children }: Record<string, React.ReactNode>) => <span>{children}</span>,
 }));
 
-vi.mock("./stats-sections", () => ({
-  OverviewCards: ({ git_stats }: { git_stats?: unknown }) => (
-    <div>Overview data {git_stats ? "with git" : "without git"}</div>
-  ),
-  WorkloadSection: () => <div>Workload data</div>,
-  RepositoryStatsGrid: () => <div>Repository data</div>,
-  TopRepositories: () => <div>Top repositories data</div>,
-  RepoLeaders: () => <div>Repository leaders data</div>,
-}));
-
-vi.mock("./stats-charts", () => ({
+vi.mock("./overview-activity", () => ({
   ActivityHeatmap: () => <div>Activity data</div>,
-  ModelUsageList: () => <div>Model data</div>,
+}));
+vi.mock("./overview-completed-chart", () => ({
   CompletedTasksChart: () => <div>Completed data</div>,
-  MostProductiveSummary: () => <div>Productive data</div>,
 }));
 
 vi.mock("./stats-skeletons", () => ({
   ActivitySkeleton: () => <div>Activity loading</div>,
-  ChartsSkeleton: () => <div>Charts loading</div>,
-  OverviewCardsSkeleton: () => <div>Overview loading</div>,
-  RepoLeadersSkeleton: () => <div>Leaders loading</div>,
-  RepositoriesSkeleton: () => <div>Repositories loading</div>,
-  TopRepositoriesSkeleton: () => <div>Top repositories loading</div>,
-  WorkloadSkeleton: () => <div>Workload loading</div>,
+  CompletedTasksSkeleton: () => <div>Charts loading</div>,
+  OverviewTotalsSkeleton: () => <div>Overview loading</div>,
+  RepositoryTableSkeleton: () => <div>Repositories loading</div>,
+  TaskTimeSkeleton: () => <div>Tasks by time loading</div>,
 }));
 
 vi.mock("@/lib/api/domains/github-api", () => ({
@@ -119,6 +107,7 @@ function readySections() {
       kind: "ready",
       data: { total_commits: 0, total_files_changed: 0, total_insertions: 0, total_deletions: 0 },
     },
+    usage: { kind: "ready", data: null },
     retrySection: mocks.retrySection,
   };
 }
@@ -193,11 +182,7 @@ describe("StatsPageClient", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(mocks.retrySection).toHaveBeenCalledWith("daily");
-    expect(
-      screen
-        .getAllByRole("button", { name: "Copy Stats" })
-        .every((button) => button.hasAttribute("disabled")),
-    ).toBe(true);
+    expect(screen.getByRole("button", { name: "Copy" }).hasAttribute("disabled")).toBe(true);
   });
 
   it("disables the retry while the section request is active", () => {
@@ -220,7 +205,7 @@ describe("StatsPageClient", () => {
     ).toBe(true);
   });
 
-  it("keeps retained Git data visible while the Git refresh fails", () => {
+  it("keeps retained code change totals visible while the Git refresh fails", () => {
     const sections = readySections() as Record<string, unknown>;
     sections.git = {
       kind: "error",
@@ -237,24 +222,35 @@ describe("StatsPageClient", () => {
 
     render(<StatsPageClient workspaceId="ws-1" activeRange="month" />);
 
-    expect(screen.getByText("Overview data with git")).toBeTruthy();
-    expect(screen.getByText("Git activity is temporarily unavailable. Try again.")).toBeTruthy();
+    const totals = screen.getByTestId("stats-overview-totals");
+    expect(totals.textContent).toContain("+4");
+    expect(totals.textContent).toContain("−1");
+    expect(totals.textContent).toContain("Git activity is temporarily unavailable. Try again.");
   });
 
   it("enables Copy Stats only after all current sections are ready", () => {
     const { rerender } = render(<StatsPageClient workspaceId="ws-1" activeRange="month" />);
-    expect(
-      screen
-        .getAllByRole("button", { name: "Copy Stats" })
-        .every((button) => button.hasAttribute("disabled")),
-    ).toBe(true);
+    const copyButton = screen.getByRole("button", { name: "Copy" });
+    expect(copyButton.hasAttribute("disabled")).toBe(true);
 
     mocks.sections = readySections();
     rerender(<StatsPageClient workspaceId="ws-1" activeRange="month" />);
-    expect(
-      screen
-        .getAllByRole("button", { name: "Copy Stats" })
-        .every((button) => !button.hasAttribute("disabled")),
-    ).toBe(true);
+    expect(copyButton.hasAttribute("disabled")).toBe(false);
+  });
+
+  it("keeps all totals and Copy available when the optional cost read fails", () => {
+    mocks.sections = {
+      ...readySections(),
+      usage: {
+        kind: "error",
+        message: "Usage history is temporarily unavailable.",
+        retryable: true,
+      },
+    };
+    render(<StatsPageClient workspaceId="ws-1" activeRange="month" />);
+
+    expect(screen.getByTestId("stats-overview-totals").textContent).toContain("Sessions");
+    expect(screen.getByTestId("stats-overview-totals").textContent).toContain("Unavailable");
+    expect(screen.getByRole("button", { name: "Copy" }).hasAttribute("disabled")).toBe(false);
   });
 });

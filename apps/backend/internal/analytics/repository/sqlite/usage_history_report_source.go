@@ -236,9 +236,17 @@ func reportScopePredicate(scope, generation string, filter models.SessionUsageFi
 				q.sql += ` AND c.provider=''`
 				continue
 			}
+			if dimension.name == usageGroupModel && dimension.value == unknownModelFilter {
+				q.sql += ` AND c.model=''`
+				continue
+			}
 			q.sql += ` AND c.` + dimension.name + `=?`
 			q.args = append(q.args, dimension.value)
 		}
+	}
+	if predicate, args := usageAgentFilter(filter.Agent); predicate != "" {
+		q.sql += ` AND ` + predicate
+		q.args = append(q.args, args...)
 	}
 	for _, dimension := range []struct {
 		name   string
@@ -490,9 +498,14 @@ func normalizeUsageReportFilter(filter models.SessionUsageFilter) (models.Sessio
 		filter.GroupBy = usageGroupModel
 	}
 	switch filter.GroupBy {
-	case usageGroupModel, usageWorkFallback, usageSubjectSession, usageGroupDay, usageGroupDaily, usageGroupMonth, usageGroupMonthly:
+	case usageGroupModel, usageGroupAgent, usageWorkFallback, usageSubjectSession, usageGroupDay, usageGroupDaily, usageGroupMonth, usageGroupMonthly:
 	default:
 		return filter, fmt.Errorf("invalid usage grouping")
+	}
+	switch filter.Split {
+	case "", usageGroupModel, "agent", "none":
+	default:
+		return filter, fmt.Errorf("invalid usage split")
 	}
 	if filter.Limit <= 0 {
 		filter.Limit = 200

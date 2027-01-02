@@ -1,5 +1,6 @@
 import type { TokenUsageResponse } from "@/lib/types/http";
 import { usageAmount } from "@/lib/api/domains/token-usage-amounts";
+import { usageAgentLabel, type UsageAgentOption } from "./usage-agent-names";
 import {
   actorAttributionLabel,
   isUsageUnallocated,
@@ -20,9 +21,13 @@ import {
 
 export function buildTokenUsageCopySummary(
   data: TokenUsageResponse,
-  rangeLabel: string,
-  view: TokenUsageView,
-  provider: string,
+  filters: {
+    rangeLabel: string;
+    view: TokenUsageView;
+    provider: string;
+    agent: string;
+    availableAgents: UsageAgentOption[];
+  },
   t: UsageTranslate,
 ): string {
   const metrics = data.totals;
@@ -39,12 +44,13 @@ export function buildTokenUsageCopySummary(
   ] as const;
   const coverageKey = copyCoverageKey(data);
   return [
-    t("stats:tokenUsageSummaryHeading", { range: rangeLabel }),
-    `${t("stats:view")}: ${t(`stats:${view}`)}`,
-    ...(data.rows.some((row) => isUsageUnallocated(row, view))
+    t("stats:tokenUsageSummaryHeading", { range: filters.rangeLabel }),
+    `${t("stats:view")}: ${t(`stats:${filters.view}`)}`,
+    ...(data.rows.some((row) => isUsageUnallocated(row, filters.view))
       ? [t("stats:unallocatedUsageNotice", { label: t("stats:unallocatedUsage") })]
       : []),
-    `${t("stats:provider")}: ${provider === "all" ? t("stats:allProviders") : usageProviderLabel(provider, t)}`,
+    `${t("stats:provider")}: ${filters.provider === "all" ? t("stats:allProviders") : usageProviderLabel(filters.provider, t)}`,
+    `${t("stats:agentFilter")}: ${usageAgentFilterLabel(filters.agent, filters.availableAgents, t)}`,
     `${t("stats:cost")}: ${formatCost(usageAmount(metrics, "cost_subcents"), metrics.currency, unavailable)}`,
     `${t("stats:costBasis")}: ${costBasisLabel(metrics.cost_basis, t)}`,
     `${t("stats:currency")}: ${usageCurrencyLabel(metrics.currency, t)}`,
@@ -66,6 +72,15 @@ export function buildTokenUsageCopySummary(
       : []),
     ...(data.history_gap ? [t("stats:historyGapNotice")] : []),
   ].join("\n");
+}
+
+function usageAgentFilterLabel(
+  agent: string,
+  availableAgents: UsageAgentOption[],
+  t: UsageTranslate,
+): string {
+  if (agent === "all") return t("stats:allAgents");
+  return usageAgentLabel(agent, availableAgents, t);
 }
 
 function copyCoverageKey(data: TokenUsageResponse): string {

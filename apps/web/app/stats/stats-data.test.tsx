@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   fetchGlobalStats: vi.fn(),
@@ -7,11 +7,17 @@ const mocks = vi.hoisted(() => ({
   fetchDailyActivity: vi.fn(),
   fetchCompletedActivity: vi.fn(),
   fetchModelUsage: vi.fn(),
+  fetchTokenUsage: vi.fn(),
   fetchRepositoryStats: vi.fn(),
   fetchGitStats: vi.fn(),
+  usageHistoryEnabled: false,
 }));
 
 vi.mock("@/lib/api/domains/stats-api", () => mocks);
+vi.mock("@/components/state-provider", () => ({
+  useOptionalAppStore: (selector: (state: unknown) => unknown, fallback: unknown) =>
+    selector({ features: { usageHistory: mocks.usageHistoryEnabled } }) ?? fallback,
+}));
 
 import { composeStatsResponse, useStatsSections } from "./stats-data";
 
@@ -36,6 +42,7 @@ function configureSuccessfulResponses() {
   mocks.fetchDailyActivity.mockResolvedValue([]);
   mocks.fetchCompletedActivity.mockResolvedValue([]);
   mocks.fetchModelUsage.mockResolvedValue([]);
+  mocks.fetchTokenUsage.mockResolvedValue({});
   mocks.fetchRepositoryStats.mockResolvedValue([]);
   mocks.fetchGitStats.mockResolvedValue({
     total_commits: 0,
@@ -52,118 +59,174 @@ async function flushRequests() {
   });
 }
 
-describe("useStatsSections", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.useRealTimers();
-    configureSuccessfulResponses();
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.useRealTimers();
+  mocks.usageHistoryEnabled = false;
+  configureSuccessfulResponses();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it("recovers a transient failed section", async () => {
+  vi.useFakeTimers();
+  mocks.fetchDailyActivity
+    .mockRejectedValueOnce(Object.assign(new Error("busy"), { status: 503 }))
+    .mockResolvedValueOnce([]);
+
+  const { result } = renderHook(() => useStatsSections("ws-1", "month"));
+  await flushRequests();
+  expect(result.current.daily.kind).toBe("error");
+  expect(result.current.global.kind).toBe("ready");
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2_000);
+  });
+  expect(mocks.fetchDailyActivity).toHaveBeenCalledTimes(2);
+  expect(result.current.daily.kind).toBe("ready");
+});
+
+it("stops after the retry budget", async () => {
+  vi.useFakeTimers();
+  mocks.fetchDailyActivity.mockRejectedValue(new Error("offline"));
+
+  const { result } = renderHook(() => useStatsSections("ws-1", "month"));
+  await flushRequests();
+  expect(result.current.daily.kind).toBe("error");
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2_000);
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_000);
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
+  expect(mocks.fetchDailyActivity).toHaveBeenCalledTimes(3);
+});
+
+it("cancels retries on range and workspace change", async () => {
+  vi.useFakeTimers();
+  mocks.fetchDailyActivity.mockRejectedValue(new Error("offline"));
+  const { result, rerender } = renderHook(
+    ({ workspaceId, range }: { workspaceId: string; range: "month" | "week" }) =>
+      useStatsSections(workspaceId, range),
+    { initialProps: { workspaceId: "ws-1", range: "month" as "month" | "week" } },
+  );
+  await flushRequests();
+  expect(result.current.daily.kind).toBe("error");
+
+  rerender({ workspaceId: "ws-2", range: "week" });
+  expect(result.current.daily.kind).toBe("loading");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_000);
   });
 
-  it("recovers a transient failed section", async () => {
-    vi.useFakeTimers();
-    mocks.fetchDailyActivity
-      .mockRejectedValueOnce(Object.assign(new Error("busy"), { status: 503 }))
-      .mockResolvedValueOnce([]);
+  const workspaces = mocks.fetchDailyActivity.mock.calls.map(([id]) => id);
+  expect(workspaces.filter((id) => id === "ws-1")).toHaveLength(1);
+  expect(workspaces.at(-1)).toBe("ws-2");
+  expect(mocks.fetchDailyActivity).toHaveBeenCalledWith(
+    "ws-2",
+    expect.objectContaining({ init: expect.anything() }),
+    undefined,
+    112,
+  );
+});
 
-    const { result } = renderHook(() => useStatsSections("ws-1", "month"));
-    await flushRequests();
-    expect(result.current.daily.kind).toBe("error");
-    expect(result.current.global.kind).toBe("ready");
+it("retries failed daily activity when only the range changes", async () => {
+  vi.useFakeTimers();
+  mocks.fetchDailyActivity.mockRejectedValue(new Error("offline"));
+  const { result, rerender } = renderHook(
+    ({ range }: { range: "month" | "week" }) => useStatsSections("ws-1", range),
+    { initialProps: { range: "month" as "month" | "week" } },
+  );
+  await flushRequests();
+  expect(result.current.daily.kind).toBe("error");
+  expect(mocks.fetchDailyActivity).toHaveBeenCalledTimes(1);
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2_000);
-    });
-    expect(mocks.fetchDailyActivity).toHaveBeenCalledTimes(2);
-    expect(result.current.daily.kind).toBe("ready");
+  rerender({ range: "week" });
+  expect(result.current.daily.kind).toBe("loading");
+  await flushRequests();
+  expect(mocks.fetchDailyActivity).toHaveBeenCalledTimes(2);
+});
+
+it("coalesces recovery triggers while a section request is active", async () => {
+  mocks.fetchDailyActivity.mockRejectedValueOnce(new Error("offline"));
+  const { result } = renderHook(() => useStatsSections("ws-1", "month"));
+  await flushRequests();
+  const deferred = new Promise<[]>(() => {});
+  mocks.fetchDailyActivity.mockReturnValue(deferred);
+
+  act(() => {
+    result.current.retrySection("daily");
+    result.current.retrySection("daily");
   });
 
-  it("stops after the retry budget", async () => {
-    vi.useFakeTimers();
-    mocks.fetchDailyActivity.mockRejectedValue(new Error("offline"));
+  expect(mocks.fetchDailyActivity).toHaveBeenCalledTimes(2);
+});
 
-    const { result } = renderHook(() => useStatsSections("ws-1", "month"));
-    await flushRequests();
-    expect(result.current.daily.kind).toBe("error");
+it("does not automatically retry permanent or authorization failures", async () => {
+  vi.useFakeTimers();
+  mocks.fetchDailyActivity.mockRejectedValue({ status: 403 });
+  const { result } = renderHook(() => useStatsSections("ws-1", "month"));
+  await flushRequests();
+  expect(result.current.daily.kind).toBe("error");
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(2_000);
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5_000);
-    });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-    });
-
-    expect(mocks.fetchDailyActivity).toHaveBeenCalledTimes(3);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(10_000);
   });
+  expect(mocks.fetchDailyActivity).toHaveBeenCalledTimes(1);
+});
 
-  it("cancels retries on range and workspace change", async () => {
-    vi.useFakeTimers();
-    mocks.fetchDailyActivity.mockRejectedValue(new Error("offline"));
-    const { result, rerender } = renderHook(
-      ({ workspaceId, range }: { workspaceId: string; range: "month" | "week" }) =>
-        useStatsSections(workspaceId, range),
-      { initialProps: { workspaceId: "ws-1", range: "month" as "month" | "week" } },
-    );
-    await flushRequests();
-    expect(result.current.daily.kind).toBe("error");
+it("gates Copy Stats until every current-selection section is ready", async () => {
+  const { result } = renderHook(() => useStatsSections("ws-1", "month"));
+  await waitFor(() => expect(result.current.daily.kind).toBe("ready"));
+  expect(composeStatsResponse(result.current)).not.toBeNull();
 
-    rerender({ workspaceId: "ws-2", range: "week" });
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-    });
+  mocks.fetchDailyActivity.mockRejectedValueOnce(new Error("offline"));
+  const { result: changed } = renderHook(() => useStatsSections("ws-1", "week"));
+  await flushRequests();
+  expect(composeStatsResponse(changed.current)).toBeNull();
+});
 
-    const workspaces = mocks.fetchDailyActivity.mock.calls.map(([id]) => id);
-    expect(workspaces.filter((id) => id === "ws-1")).toHaveLength(1);
-    expect(workspaces.at(-1)).toBe("ws-2");
-    expect(mocks.fetchDailyActivity).toHaveBeenCalledWith(
-      "ws-2",
-      expect.objectContaining({ init: expect.anything() }),
-      "week",
-    );
-  });
+it("loads a fixed daily horizon once across range changes and skips disabled usage history", async () => {
+  const { result, rerender } = renderHook(
+    ({ range }: { range: "month" | "week" }) => useStatsSections("ws-1", range),
+    { initialProps: { range: "month" as "month" | "week" } },
+  );
+  await waitFor(() => expect(result.current.daily.kind).toBe("ready"));
 
-  it("coalesces recovery triggers while a section request is active", async () => {
-    mocks.fetchDailyActivity.mockRejectedValueOnce(new Error("offline"));
-    const { result } = renderHook(() => useStatsSections("ws-1", "month"));
-    await flushRequests();
-    const deferred = new Promise<[]>(() => {});
-    mocks.fetchDailyActivity.mockReturnValue(deferred);
+  expect(mocks.fetchDailyActivity).toHaveBeenCalledTimes(1);
+  expect(mocks.fetchDailyActivity).toHaveBeenCalledWith(
+    "ws-1",
+    expect.objectContaining({ cache: "no-store" }),
+    undefined,
+    112,
+  );
+  expect(mocks.fetchTokenUsage).not.toHaveBeenCalled();
 
-    act(() => {
-      result.current.retrySection("daily");
-      result.current.retrySection("daily");
-    });
+  rerender({ range: "week" });
+  await waitFor(() => expect(result.current.global.kind).toBe("ready"));
+  expect(mocks.fetchDailyActivity).toHaveBeenCalledTimes(1);
+});
 
-    expect(mocks.fetchDailyActivity).toHaveBeenCalledTimes(2);
-  });
+it("loads usage separately and leaves Copy available when that read fails", async () => {
+  mocks.usageHistoryEnabled = true;
+  mocks.fetchTokenUsage.mockRejectedValue(new Error("usage offline"));
+  const { result } = renderHook(() => useStatsSections("ws-1", "month"));
 
-  it("does not automatically retry permanent or authorization failures", async () => {
-    vi.useFakeTimers();
-    mocks.fetchDailyActivity.mockRejectedValue({ status: 403 });
-    const { result } = renderHook(() => useStatsSections("ws-1", "month"));
-    await flushRequests();
-    expect(result.current.daily.kind).toBe("error");
+  await waitFor(() => expect(result.current.usage.kind).toBe("error"));
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(10_000);
-    });
-    expect(mocks.fetchDailyActivity).toHaveBeenCalledTimes(1);
-  });
-
-  it("gates Copy Stats until every current-selection section is ready", async () => {
-    const { result } = renderHook(() => useStatsSections("ws-1", "month"));
-    await waitFor(() => expect(result.current.daily.kind).toBe("ready"));
-    expect(composeStatsResponse(result.current)).not.toBeNull();
-
-    mocks.fetchDailyActivity.mockRejectedValueOnce(new Error("offline"));
-    const { result: changed } = renderHook(() => useStatsSections("ws-1", "week"));
-    await flushRequests();
-    expect(composeStatsResponse(changed.current)).toBeNull();
-  });
+  expect(mocks.fetchTokenUsage).toHaveBeenCalledWith(
+    "ws-1",
+    expect.objectContaining({ cache: "no-store" }),
+    "month",
+    "model",
+    { limit: 1, split: "none" },
+  );
+  expect(composeStatsResponse(result.current)).not.toBeNull();
 });

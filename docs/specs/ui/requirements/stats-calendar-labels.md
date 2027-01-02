@@ -51,8 +51,8 @@ identify their supplied calendar buckets on both desktop and phone.
   through their existing Statistics surfaces and bucket controls. Current
   regional date formatting and translated controls shall remain compatible.
 - **AC-UI-STATS-CALENDAR-LABELS-001.5:** Reading or regrouping labels shall preserve APIs, stored values,
-  completion eligibility, loading, errors, retries, and existing layout and
-  interaction behavior.
+  completion eligibility, loading, errors and retries.
+  [Statistics overview](stats-overview.md) owns layout and interaction.
 
 ## Out of scope
 

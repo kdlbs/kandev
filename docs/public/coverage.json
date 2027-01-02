@@ -9,29 +9,32 @@
       "sources": [
         "apps/backend/internal/analytics/repository/sqlite/usage_history_report.go",
         "apps/backend/internal/analytics/repository/sqlite/usage_history_report_source.go",
+        "apps/backend/internal/analytics/repository/sqlite/usage_report_agent.go",
         "apps/backend/internal/analytics/repository/sqlite/usage_history_source_adoption.go",
         "apps/backend/internal/analytics/models/usage_report.go",
-        "apps/web/app/stats/token-usage-page-client.tsx"
+        "apps/web/app/stats/token-usage-page-client.tsx",
+        "apps/web/app/stats/token-usage-panel.tsx",
+        "apps/web/app/stats/usage-agent-names.ts"
       ],
       "tests": [
         "apps/backend/internal/analytics/repository/sqlite/usage_history_queries_test.go",
         "apps/backend/internal/analytics/repository/sqlite/usage_history_reporting_postgres_test.go",
+        "apps/backend/internal/analytics/repository/sqlite/usage_report_agent_test.go",
         "apps/backend/internal/analytics/repository/sqlite/usage_history_source_adoption_test.go",
         "apps/web/app/stats/token-usage-history.test.tsx",
+        "apps/web/app/stats/token-usage-panel.test.tsx",
+        "apps/web/app/stats/usage-agent-names.test.ts",
         "apps/web/e2e/tests/layout/stats-usage-history.spec.ts",
-        "apps/web/e2e/tests/layout/mobile-stats-usage-history.spec.ts"
+        "apps/web/e2e/tests/layout/mobile-stats-usage-history.spec.ts",
+        "apps/web/e2e/tests/layout/stats-usage-agents.spec.ts",
+        "apps/web/e2e/tests/layout/mobile-stats-usage-agents.spec.ts"
       ]
     },
     {
       "id": "workflow-step-usage",
-      "audiences": [
-        "user",
-        "operator"
-      ],
+      "audiences": ["user", "operator"],
       "stability": "stable",
-      "docs": [
-        "workflow-usage"
-      ],
+      "docs": ["workflow-usage"],
       "sources": [
         "apps/backend/internal/task/stepusage/report.go",
         "apps/backend/internal/task/stepusage/aggregate.go",

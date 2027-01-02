@@ -89,6 +89,18 @@ func TestUsageHistoryDeadlineCasesUseBoundedReportSources(t *testing.T) {
 	for name, found := range cases {
 		require.True(t, found, "the scaled reproduction must execute the C8 failed filter %q", name)
 	}
+	for _, scenario := range fixture.cases {
+		if scenario.Name != "five_years/America/New_York" {
+			continue
+		}
+		agentFiltered := *scenario
+		agentFiltered.Filter.Agent = "fixture-agent"
+		t.Run("agent_filter", func(t *testing.T) {
+			assertUsageHistoryDeadlineScenario(t, fixture, observer, &agentFiltered)
+		})
+		return
+	}
+	t.Fatal("the scaled reproduction must include a five-year agent-filter scenario")
 }
 
 type usageDeadlineSQLitePlan struct {
@@ -497,7 +509,7 @@ func requireUsageReportSourcesEqual(t *testing.T, fixture *usageBenchFixture, fi
 		require.NoError(t, fixture.repo.prepareUsageReportUTCMonthDimensions(t.Context(), tx, fixture.subjects[0].scope, metadata.generation, filter))
 	}
 	readGrouped := func(source usageReportQuery) []models.TokenUsageRow {
-		grouped := usageReportGrouped(source, filter.GroupBy, false)
+		grouped := usageReportGrouped(source, filter.GroupBy, filter.Split, false)
 		var aggregates []usageReportAggregate
 		query := `SELECT * FROM (` + grouped.sql + `) report_groups ORDER BY entity,period,model,provider,calendar,currency,calendar_basis,cost_basis`
 		err := tx.SelectContext(t.Context(), &aggregates, fixture.database.Rebind(query), grouped.args...)

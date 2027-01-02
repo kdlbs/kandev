@@ -199,3 +199,66 @@ func TestDailyActivityOvernightRegisteredRoute(t *testing.T) {
 		}
 	})
 }
+
+func TestDailyActivityRequestedHorizonRegisteredRoute(t *testing.T) {
+	f := newDailyActivityFixture(t)
+	f.seed("inside-horizon", "main", "", false, f.today.AddDate(0, 0, -111).Add(12*time.Hour), f.today.AddDate(0, 0, -111).Add(13*time.Hour))
+	f.seed("outside-horizon", "main", "", false, f.today.AddDate(0, 0, -112).Add(12*time.Hour), f.today.AddDate(0, 0, -112).Add(13*time.Hour))
+
+	t.Run("requested 112 days includes the first day and excludes the next older day", func(t *testing.T) {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodGet, "/api/v1/workspaces/main/stats/daily-activity?days=112", nil)
+		f.router.ServeHTTP(recorder, request)
+		if time.Now().UTC().Truncate(24*time.Hour) != f.today {
+			t.Skip("UTC date changed during fixture")
+		}
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+		}
+		var result []dto.DailyActivityDTO
+		if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		if len(result) != 112 {
+			t.Fatalf("got %d days, want 112", len(result))
+		}
+		if got, want := result[0].Date, f.today.AddDate(0, 0, -111).Format("2006-01-02"); got != want {
+			t.Errorf("first date = %s, want %s", got, want)
+		}
+		if got, want := result[0], (dto.DailyActivityDTO{
+			Date: f.today.AddDate(0, 0, -111).Format("2006-01-02"), TurnCount: 1, MessageCount: 1, TaskCount: 1,
+		}); got != want {
+			t.Errorf("first day = %+v, want %+v", got, want)
+		}
+		if got, want := result[len(result)-1].Date, f.today.Format("2006-01-02"); got != want {
+			t.Errorf("last date = %s, want %s", got, want)
+		}
+	})
+
+	for _, value := range []string{"0", "366", "text"} {
+		t.Run("rejects days="+value, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			request := httptest.NewRequest(http.MethodGet, "/api/v1/workspaces/main/stats/daily-activity?days="+value, nil)
+			f.router.ServeHTTP(recorder, request)
+			if recorder.Code != http.StatusBadRequest {
+				t.Errorf("status %d, want %d: %s", recorder.Code, http.StatusBadRequest, recorder.Body.String())
+			}
+		})
+	}
+
+	t.Run("keeps range behavior when days is absent", func(t *testing.T) {
+		recorder := httptest.NewRecorder()
+		request := httptest.NewRequest(http.MethodGet, "/api/v1/workspaces/main/stats/daily-activity?range=week", nil)
+		f.router.ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", recorder.Code, recorder.Body.String())
+		}
+		var result []dto.DailyActivityDTO
+		if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		if len(result) != 7 {
+			t.Errorf("got %d days, want the existing 7-day range result", len(result))
+		}
+	})
+}

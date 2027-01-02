@@ -1,7 +1,7 @@
 import { expect, test } from "../../fixtures/test-base";
 
 test.describe("Usage history release toggle", () => {
-  test("hides the Token Usage route and API while the toggle is off", async ({
+  test("hides the Token usage route and API while the toggle is off", async ({
     testPage,
     seedData,
     backend,
@@ -14,11 +14,11 @@ test.describe("Usage history release toggle", () => {
       expect(apiResponse.status()).toBe(404);
 
       await testPage.goto(`/stats?workspaceId=${seedData.workspaceId}`);
-      await expect(testPage.getByRole("tab", { name: "Token Usage" })).toHaveCount(0);
+      await expect(testPage.getByRole("tab", { name: "Token usage" })).toHaveCount(0);
 
       await testPage.goto(`/stats/token-usage?workspaceId=${seedData.workspaceId}`);
       await expect(testPage).toHaveURL(/\/stats(\?|$)/);
-      await expect(testPage.getByRole("tab", { name: "Token Usage" })).toHaveCount(0);
+      await expect(testPage.getByRole("tab", { name: "Token usage" })).toHaveCount(0);
     } finally {
       await releaseFeature();
     }
