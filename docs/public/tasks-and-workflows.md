@@ -1767,7 +1767,7 @@ After a reload, Quick Chat checks the saved creation status but does not submit 
 <details>
 <summary>Worktree recovery after archive</summary>
 
-For worktree tasks, Kandev keeps the environment identity and either retains the local branch or records its exact integrated head before safe compaction. A later session restores a missing managed branch from that head, then tries `origin`. If neither source has the branch, it starts from the base branch. Recovery does not rewrite ambiguous multi-row repository attachments. Kandev recreates removed worktree directories, containers, and sandboxes on a later launch.
+For worktree tasks, Kandev keeps the environment identity and either retains the local branch or records its exact integrated head before safe compaction. A later session restores a missing managed branch from that head, then checks `origin`. If neither source has the branch, Kandev reports it as unavailable and offers an explicit recovery action to continue on a new branch from the recorded base; it does not switch branches automatically. Recovery does not rewrite ambiguous multi-row repository attachments. Kandev recreates removed worktree directories, containers, and sandboxes on a later launch.
 
 Unarchiving a task cancels a pending worktree recheck. If cleanup has already claimed the worktree, unarchive waits for it to stop before restoring the task. If the wait times out, the task stays archived and you can retry after cleanup settles.
 
