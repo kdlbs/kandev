@@ -6,6 +6,25 @@ func BuiltinToolPackage(name string) PackageID {
 	return builtinToolPackages[name]
 }
 
+// IsHomeCardTool reports whether a built-in tool belongs to the Workbench Home
+// card authoring surface.
+func IsHomeCardTool(name string) bool {
+	return homeCardTools[name]
+}
+
+var homeCardTools = map[string]bool{
+	"apply_home_card_kandev":       true,
+	"change_home_card_data_kandev": true,
+	"check_home_card_kandev":       true,
+	"create_home_card_kandev":      true,
+	"list_home_cards_kandev":       true,
+	"read_home_card_data_kandev":   true,
+	"remove_home_card_kandev":      true,
+	"set_home_card_page_kandev":    true,
+	"set_home_card_refresh_kandev": true,
+	"undo_home_card_kandev":        true,
+}
+
 var builtinToolPackages = map[string]PackageID{
 	"answer_question_kandev":                        PackageCore,
 	"list_pending_questions_kandev":                 PackageCore,

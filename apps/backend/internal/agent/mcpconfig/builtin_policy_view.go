@@ -26,7 +26,7 @@ func (s *BuiltinPolicyService) ReadWorkspace(ctx context.Context, workspaceID st
 	if snapshot == nil || snapshot.Policy == nil {
 		return nil, ErrBuiltinPolicyInvalid
 	}
-	return &BuiltinManagementView{BuiltinPolicySnapshot: &BuiltinPolicySnapshot{Policy: snapshot.Policy}, Catalog: p.BuiltinPackageCatalog(), CanEdit: s.canEditBuiltin(ctx, workspaceID, authz.ScopeWorkspaceManage), CanChooseForTask: s.canEditBuiltin(ctx, workspaceID, authz.ScopeTaskWrite)}, nil
+	return &BuiltinManagementView{BuiltinPolicySnapshot: &BuiltinPolicySnapshot{Policy: snapshot.Policy}, Catalog: p.BuiltinPackageCatalogForFeatures(s.workbenchEnabled), CanEdit: s.canEditBuiltin(ctx, workspaceID, authz.ScopeWorkspaceManage), CanChooseForTask: s.canEditBuiltin(ctx, workspaceID, authz.ScopeTaskWrite)}, nil
 }
 
 func (s *BuiltinPolicyService) ReadTask(ctx context.Context, taskID string) (*BuiltinManagementView, error) {
@@ -52,7 +52,7 @@ func (s *BuiltinPolicyService) ReadTask(ctx context.Context, taskID string) (*Bu
 		return nil, err
 	}
 	editable := surface == p.SurfaceKanbanTask || surface == p.SurfaceOfficeTask
-	return &BuiltinManagementView{BuiltinPolicySnapshot: snapshot, Catalog: p.BuiltinPackageCatalog(), Desired: desired, Surface: surface, CanEdit: editable && s.canEditBuiltin(ctx, workspaceID, authz.ScopeTaskWrite)}, nil
+	return &BuiltinManagementView{BuiltinPolicySnapshot: snapshot, Catalog: p.BuiltinPackageCatalogForFeatures(s.workbenchEnabled), Desired: desired, Surface: surface, CanEdit: editable && s.canEditBuiltin(ctx, workspaceID, authz.ScopeTaskWrite)}, nil
 }
 
 func (s *BuiltinPolicyService) canEditBuiltin(ctx context.Context, workspaceID string, requested authz.Scope) bool {

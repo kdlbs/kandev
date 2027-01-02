@@ -66,6 +66,26 @@ func TestHomeCardRefreshToolBelongsToCorePackage(t *testing.T) {
 	require.Equal(t, PackageCore, BuiltinToolPackage("set_home_card_refresh_kandev"))
 }
 
+func TestBuiltinPackageCatalogForFeaturesFiltersHomeCardTools(t *testing.T) {
+	off := BuiltinPackageCatalogForFeatures(false)
+	on := BuiltinPackageCatalogForFeatures(true)
+	var offCore, onCore BuiltinPackageDescriptor
+	for _, descriptor := range off {
+		if descriptor.ID == PackageCore {
+			offCore = descriptor
+		}
+	}
+	for _, descriptor := range on {
+		if descriptor.ID == PackageCore {
+			onCore = descriptor
+		}
+	}
+	require.Equal(t, len(onCore.Tools)-len(homeCardTools), len(offCore.Tools))
+	for _, tool := range offCore.Tools {
+		require.False(t, IsHomeCardTool(tool.Name), tool.Name)
+	}
+}
+
 func TestEnvironmentSetupToolsBelongToCorePackage(t *testing.T) {
 	require.Equal(t, PackageCore, BuiltinToolPackage("get_environment_setup_kandev"))
 	require.Equal(t, PackageCore, BuiltinToolPackage("propose_environment_setup_kandev"))

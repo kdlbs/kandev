@@ -54,3 +54,21 @@ func TestBuiltinManagementViewSeparatesTaskChoiceFromWorkspaceManagement(t *test
 	require.NoError(t, err)
 	require.Contains(t, string(encoded), `"can_choose_for_task":true`)
 }
+
+func TestBuiltinManagementViewHidesHomeCardToolsWhenWorkbenchOff(t *testing.T) {
+	repo, service := builtinPolicyTestService()
+	repo.snapshot = BuiltinPolicySnapshot{Policy: DefaultBuiltinWorkspacePolicy("workspace")}
+	human := authn.WithIdentity(t.Context(), authn.Identity{UserID: "viewer"})
+	view, err := service.ReadWorkspace(human, "workspace")
+	require.NoError(t, err)
+	for _, descriptor := range view.Catalog {
+		if descriptor.ID != p.PackageCore {
+			continue
+		}
+		for _, tool := range descriptor.Tools {
+			require.NotEqual(t, "create_home_card_kandev", tool.Name)
+			require.NotEqual(t, "set_home_card_refresh_kandev", tool.Name)
+			require.NotEqual(t, "list_home_cards_kandev", tool.Name)
+		}
+	}
+}

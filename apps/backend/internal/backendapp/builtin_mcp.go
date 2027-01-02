@@ -24,11 +24,13 @@ func configureBuiltinMCPServices(params routeParams) {
 		return
 	}
 	if params.services != nil && params.services.Automation != nil {
+		params.services.Automation.Service.SetWorkbenchEnabled(params.features.Workbench)
 		params.orchestratorSvc.SetBuiltinPolicyReader(automationBuiltinPolicyReader{BuiltinPolicyRepository: repo, automation: params.services.Automation.Service})
 	} else {
 		params.orchestratorSvc.SetBuiltinPolicyReader(repo)
 	}
 	service := mcpconfig.NewBuiltinPolicyService(repo, params.taskSvc.AuthorizeWorkspaceScope, params.orchestratorSvc.BuiltinTaskScope)
+	service.SetWorkbenchEnabled(params.features.Workbench)
 	var accounts builtinApplicationAccounts
 	if params.services != nil && params.services.Auth != nil {
 		accounts = params.services.Auth

@@ -43,10 +43,19 @@ type BuiltinPolicyAuthorizer func(context.Context, string, authz.Scope) error
 type BuiltinTaskScope func(context.Context, string) (string, mcpprofile.Surface, error)
 
 type BuiltinPolicyService struct {
-	repo      BuiltinPolicyRepository
-	authorize BuiltinPolicyAuthorizer
-	taskScope BuiltinTaskScope
-	taskSaved func(string)
+	repo             BuiltinPolicyRepository
+	authorize        BuiltinPolicyAuthorizer
+	taskScope        BuiltinTaskScope
+	taskSaved        func(string)
+	workbenchEnabled bool
+}
+
+// SetWorkbenchEnabled controls whether management catalogs expose Home card
+// authoring tools.
+func (s *BuiltinPolicyService) SetWorkbenchEnabled(enabled bool) {
+	if s != nil {
+		s.workbenchEnabled = enabled
+	}
 }
 
 type automationTaskCreationContextKey struct{}
