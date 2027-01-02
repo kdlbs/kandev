@@ -20,7 +20,12 @@ export function ReviewWatchHelpTip({ text }: { text: string }) {
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <IconInfoCircle className="h-3.5 w-3.5 text-muted-foreground/50 hover:text-muted-foreground cursor-help shrink-0" />
+          <button type="button" aria-label={text} className="inline-flex shrink-0 cursor-help">
+            <IconInfoCircle
+              aria-hidden="true"
+              className="h-3.5 w-3.5 text-muted-foreground/50 hover:text-muted-foreground"
+            />
+          </button>
         </TooltipTrigger>
         <TooltipContent className="max-w-xs text-xs">{text}</TooltipContent>
       </Tooltip>

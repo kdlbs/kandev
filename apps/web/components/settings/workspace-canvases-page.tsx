@@ -127,7 +127,8 @@ function useWorkspaceCanvasState(workspaceId: string) {
       setCanvases((current) => current.filter((canvas) => canvas.id !== target.id));
       setRemoveTarget(null);
     } catch (reason: unknown) {
-      setError(canvasErrorMessage(reason, t, "canvases:actionFailed"));
+      // The confirmation stays open and shows this message.
+      throw new Error(canvasErrorMessage(reason, t, "canvases:actionFailed"));
     } finally {
       setBusyId(null);
     }

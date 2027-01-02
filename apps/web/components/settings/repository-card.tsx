@@ -515,6 +515,7 @@ function useRepositoryCardState({
     isDirty,
     canSave: !secretBindingValidation,
     invalidFields,
+    onInvalid: () => setIsEditing(true),
     save: handleSave,
     discard: () => onDiscard?.(repository.id),
   });

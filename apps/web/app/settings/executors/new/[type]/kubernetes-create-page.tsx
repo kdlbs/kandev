@@ -231,7 +231,7 @@ export function KubernetesCreatePage() {
       })
       .catch(() => undefined);
   };
-  const errorMessage = kubernetesCreateErrorMessage(error, t);
+  const errorMessage = error ? kubernetesCreateErrorMessage(error, t) : null;
   return (
     <div className="min-w-0 space-y-6 overflow-x-clip">
       <KubernetesCreateHeader />
@@ -262,7 +262,7 @@ export function KubernetesCreatePage() {
         canManage={canManage}
         includesProfile
       />
-      <KubernetesCreateError message={errorMessage} />
+      {errorMessage && <KubernetesCreateError message={errorMessage} />}
     </div>
   );
 }

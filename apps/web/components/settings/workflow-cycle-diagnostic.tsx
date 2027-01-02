@@ -158,7 +158,7 @@ export function WorkflowCycleGuardDialog({
       }
       contentTestId="workflow-cycle-guard-dialog"
       onSurfaceKeyDown={(event) => {
-        if (event.key !== "Enter" || isBlocking) return;
+        if (event.repeat || event.key !== "Enter" || isBlocking) return;
         event.preventDefault();
         void handleConfirm();
       }}

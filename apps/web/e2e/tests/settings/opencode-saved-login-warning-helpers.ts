@@ -4,6 +4,7 @@ import type {
   ListAvailableAgentsResponse,
   ModelConfig,
 } from "../../../lib/types/http-agents";
+import { openProfileRow } from "../../helpers/agent-profile-page";
 import type { ApiClient } from "../../helpers/api-client";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 
@@ -166,6 +167,7 @@ export async function exerciseOpenCodeSavedLoginWarning(
   await expect(save).toBeEnabled();
   await expect(warning).toBeVisible();
 
+  await openProfileRow(page, "profile-env-vars-row", { touch: isPhone });
   const envRow = page.getByTestId("env-var-row-0");
   await expect(envRow).toHaveCount(1);
   await envRow.getByRole("textbox").first().fill("OPENCODE_API_KEY_FOR_ANOTHER_ACCOUNT");

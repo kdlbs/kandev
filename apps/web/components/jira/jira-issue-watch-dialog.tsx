@@ -1,5 +1,6 @@
 "use client";
 
+import { watchSaveOperation } from "@/components/integrations/watch-stale-error";
 import { useId, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { Button } from "@kandev/ui/button";
 import { Switch } from "@kandev/ui/switch";
@@ -40,7 +41,7 @@ type Props = {
   workspaceId?: string;
   onCreate: (req: CreateJiraIssueWatchInput) => Promise<unknown>;
   onUpdate: (id: string, req: UpdateJiraIssueWatchInput) => Promise<unknown>;
-  onStaleError?: (error: unknown) => void;
+  onStaleError?: (error: unknown, operation: "create" | "update") => void;
 };
 
 type FormState = {
@@ -446,7 +447,7 @@ function useWatchSave(
     } catch (cause) {
       if (live.current && pending.current === request)
         setError(cause instanceof Error ? cause.message : t("jira:watchSaveFailed"));
-      else onStaleError?.(cause);
+      else onStaleError?.(cause, watchSaveOperation(watch));
     } finally {
       if (live.current && pending.current === request) retireSave();
     }

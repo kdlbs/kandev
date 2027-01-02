@@ -46,6 +46,7 @@ import { SpritesApiKeyCard } from "@/components/settings/profile-edit/sprites-ap
 import { DockerNetworkCard } from "@/components/settings/profile-edit/docker-network-card";
 import { buildProfileConfig } from "@/components/settings/profile-edit/build-create-profile-config";
 import { dockerNetworksInvalidReasonKey } from "@/components/settings/profile-edit/build-docker-network-config";
+import { dockerNetworkInvalidFields } from "@/components/settings/profile-edit/profile-edit-form-helpers";
 import { useDockerNetworksFormState } from "@/components/settings/profile-edit/use-docker-networks-form-state";
 import { SpriteResourcesCard } from "@/components/settings/profile-edit/sprite-resources-card";
 import { parseSpriteResources } from "@/components/settings/profile-edit/sprite-resources";
@@ -489,10 +490,7 @@ function getCreateInvalidFields(
         message: t("executors:enterAnImageTagBeforeCreating"),
       });
     }
-    const networkReason = dockerNetworksInvalidReasonKey(form);
-    if (networkReason) {
-      fields.push({ elementId: "docker-primary-gw-priority", message: t(networkReason) });
-    }
+    fields.push(...dockerNetworkInvalidFields(form, t));
   }
   return fields;
 }

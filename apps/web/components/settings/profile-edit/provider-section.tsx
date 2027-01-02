@@ -39,9 +39,8 @@ type ProviderSectionProps = {
 export function ProviderSection({ draft, savedProfile, secrets, onChange }: ProviderSectionProps) {
   const { t } = useTranslation();
   const isCustom = isOpenAICompatibleProvider(draft.providerKind);
-  useDisclosureSummary(
-    t(isCustom ? "agents:providerKindOpenAICompatible" : "agents:providerKindNative"),
-  );
+  const kindKey = isCustom ? "agents:providerKindOpenAICompatible" : "agents:providerKindNative";
+  useDisclosureSummary(draft.providerSupported ? t(kindKey) : "");
   if (!draft.providerSupported) return null;
 
   const handleKindChange = (next: string) => {

@@ -33,6 +33,7 @@ export function SSHWorkspaceRemoveDialog({
       title={title}
       description={t("executors:sshWorkspaces_removeDescription")}
       size="confirm"
+      enterConfirms={false}
       contentTestId="ssh-workspace-remove-dialog"
       footer={
         <>

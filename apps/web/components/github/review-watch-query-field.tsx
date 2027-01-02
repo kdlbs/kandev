@@ -24,6 +24,7 @@ export function ReviewWatchQueryField<T extends { customQuery: string }>({
 }) {
   const { t } = useTranslation();
   const errorId = useId();
+  const queryId = useId();
   const current = form.customQuery.trim();
   const isMeAndTeams = current === REVIEW_QUERY_TEMPLATES.meAndTeams;
   const isMe = current === REVIEW_QUERY_TEMPLATES.me;
@@ -31,7 +32,7 @@ export function ReviewWatchQueryField<T extends { customQuery: string }>({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
-        <Label>{t("github:searchQuery")}</Label>
+        <Label htmlFor={queryId}>{t("github:searchQuery")}</Label>
         <div className="flex items-center gap-1.5">
           <TooltipProvider>
             <Tooltip>
@@ -79,6 +80,7 @@ export function ReviewWatchQueryField<T extends { customQuery: string }>({
         </div>
       </div>
       <Textarea
+        id={queryId}
         value={form.customQuery}
         onChange={(e) => setForm((prev) => ({ ...prev, customQuery: e.target.value }))}
         placeholder={t("github:queryExample", { query: "type:pr state:open review-requested:@me" })}

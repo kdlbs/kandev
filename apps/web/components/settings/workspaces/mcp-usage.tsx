@@ -76,7 +76,7 @@ function UsageBody({
   const { t } = useTranslation();
   const unavailable = invalid || usage.unavailable;
   return (
-    <div className="space-y-4 p-4" data-testid="mcp-usage-body">
+    <div className="space-y-4" data-testid="mcp-usage-body">
       {unavailable ? (
         <p role="alert">{t("settings:mcpOwnerUnavailable")}</p>
       ) : (

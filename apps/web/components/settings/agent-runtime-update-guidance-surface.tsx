@@ -2,6 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
+import { DialogBackButton } from "./dialog-back-button";
 import { SettingsDialog } from "./settings-dialog";
 import { settingsActionClassName } from "./settings-control";
 import type { AgentUpdateStatus } from "@/lib/api";
@@ -33,17 +34,16 @@ export function RuntimeUpdateGuidanceSurface({
       title={displayName}
       description={t("agents:runtimeManagerDescription")}
       contentTestId={`runtime-guidance-${isMobile ? "drawer" : "dialog"}-${agentName}`}
+      headerStart={
+        <DialogBackButton
+          label={t("agents:runtimeUpdateBackToAll")}
+          onClick={onBack}
+          testId="runtime-guidance-back"
+        />
+      }
+      bodyClassName="min-h-0 overflow-y-auto"
       footer={
         <>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onBack}
-            className={settingsActionClassName("cursor-pointer")}
-            data-testid="runtime-guidance-back"
-          >
-            {t("agents:runtimeUpdateBackToAll")}
-          </Button>
           <Button
             type="button"
             variant="outline"
@@ -58,7 +58,9 @@ export function RuntimeUpdateGuidanceSurface({
       {status ? (
         <RuntimePolicyDetail status={status} />
       ) : (
-        <p className="text-sm text-muted-foreground">{t("agents:runtimeFocusUnavailable")}</p>
+        <p className="px-4 py-4 text-sm text-muted-foreground">
+          {t("agents:runtimeFocusUnavailable")}
+        </p>
       )}
     </SettingsDialog>
   );

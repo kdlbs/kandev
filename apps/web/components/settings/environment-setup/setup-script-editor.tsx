@@ -43,7 +43,10 @@ export function SetupScriptEditor({
   return (
     <SettingsDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        if (next || !content.busy) onOpenChange(next);
+      }}
+      disableClose={content.busy}
       title={t("executors:environmentSetupEditorTitle")}
       description={t("executors:environmentSetupEditorDescription")}
       size="wide"

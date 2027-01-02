@@ -48,6 +48,7 @@ function ReviewSurface({
       title={<ReviewTitle hasOutcome={hasOutcome} titleRef={titleRef} />}
       description={hasOutcome ? undefined : t("system:storageReviewDescription")}
       contentTestId={id}
+      bodyClassName="flex min-h-0 flex-col overflow-hidden p-0"
     >
       {children}
     </SettingsDialog>

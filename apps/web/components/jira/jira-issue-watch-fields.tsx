@@ -103,19 +103,21 @@ export function WatchPromptField({
         <Label>{t("jira:taskPrompt")}</Label>
         <PlaceholdersHelp />
       </div>
-      <SettingsPromptEditor
-        value={value}
-        onChange={onChange}
-        placeholders={placeholders}
-        promptReferences
-        ariaLabel={t("jira:taskPrompt")}
-        testId="jira-issue-watch-prompt-editor"
-        help={
-          <p className="text-xs text-muted-foreground">
-            {t("jira:promptFieldHelp", { token: "{{" })}
-          </p>
-        }
-      />
+      <div role="group" aria-describedby={error ? errorId : undefined}>
+        <SettingsPromptEditor
+          value={value}
+          onChange={onChange}
+          placeholders={placeholders}
+          promptReferences
+          ariaLabel={t("jira:taskPrompt")}
+          testId="jira-issue-watch-prompt-editor"
+          help={
+            <p className="text-xs text-muted-foreground">
+              {t("jira:promptFieldHelp", { token: "{{" })}
+            </p>
+          }
+        />
+      </div>
       {error && <SettingsFieldError id={errorId}>{error}</SettingsFieldError>}
     </div>
   );

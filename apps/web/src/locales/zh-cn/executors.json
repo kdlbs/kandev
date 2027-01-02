@@ -981,7 +981,6 @@
   "deleteProfileRowDescription": "任务将无法再使用此配置启动",
   "environmentSetupLastRunFailed": "上次设置无法启动",
   "environmentSetupLastRunFailedDescription": "任务仍使用已保存的脚本。代理可以找出缺少的内容。",
-  "environmentSetupMoreOptionsWithWorkspace": "更多选项：工作区、附加说明",
   "environmentSetupReviewPrepareTitle": "更新准备脚本？",
   "prepareScriptRowDefault": "默认脚本。在代理启动前运行。",
   "cleanupScriptRowDefault": "默认脚本。在会话结束后运行。",

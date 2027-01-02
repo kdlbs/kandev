@@ -117,7 +117,7 @@ export function useDatabaseShrink({ storage, onRefreshed, finished }: DatabaseSh
     hasStatus: startFailed || jobId !== null,
     pending,
     running,
-    confirm: () => void confirm(),
+    confirm,
   };
 }
 

@@ -55,6 +55,7 @@ export function RestartProgressDialog({
       }
       description={restartDescription(phase, errorMessage, t)}
       contentTestId="restart-progress-dialog"
+      bodyClassName="flex min-h-0 flex-col overflow-hidden px-4 py-4"
       contentProps={{ "data-phase": phase }}
       footer={
         done || failed ? (

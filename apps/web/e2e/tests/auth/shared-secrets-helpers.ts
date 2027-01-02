@@ -251,7 +251,7 @@ function registerSharedSecretTests(mobile: boolean) {
       await expect(usage).toHaveAttribute("data-slot", "drawer-content");
       await expect(usage.getByText("No uses yet")).toBeVisible();
       await expect(usage.getByTestId("secret-usage-list")).toHaveCSS("overflow-y", "auto");
-      const back = usage.getByRole("button", { name: "Back", exact: true });
+      const back = usage.getByRole("button", { name: "Close", exact: true });
       await expect
         .poll(async () => (await back.boundingBox())?.height ?? 0)
         .toBeGreaterThanOrEqual(44);

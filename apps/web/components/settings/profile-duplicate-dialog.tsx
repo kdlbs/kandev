@@ -40,8 +40,9 @@ export type ProfileDuplicateDialogProps = {
 
 /** The start values the dialog lets the user change for the copy. */
 function pickedChanges(picked: Partial<ProfileFormData>) {
-  const { model, mode, config_options } = picked;
+  const { model, mode, config_options, cli_flags } = picked;
   return {
+    ...(cli_flags !== undefined && { cli_flags }),
     ...(model !== undefined && { model }),
     ...(mode !== undefined && { mode }),
     ...(config_options !== undefined && { config_options }),
@@ -139,7 +140,11 @@ export function ProfileDuplicateDialog(props: ProfileDuplicateDialogProps) {
   return (
     <SettingsDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        // Closing mid-request would let a second copy start from a new dialog.
+        if (next || !submitting) onOpenChange(next);
+      }}
+      disableClose={submitting}
       title={t("agents:duplicateProfileNamed", { name: source.name })}
       contentTestId="profile-duplicate-dialog"
       getReturnFocus={props.getReturnFocus}
@@ -159,6 +164,7 @@ export function ProfileDuplicateDialog(props: ProfileDuplicateDialogProps) {
             variant="outline"
             className={settingsActionClassName("cursor-pointer")}
             onClick={() => onOpenChange(false)}
+            disabled={submitting}
           >
             {t("common:cancel")}
           </Button>

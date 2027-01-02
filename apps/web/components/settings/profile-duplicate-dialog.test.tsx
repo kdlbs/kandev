@@ -19,15 +19,21 @@ vi.mock("@/components/settings/profile-form-fields", () => ({
 }));
 vi.mock("@/components/settings/profile-capabilities-row", () => ({
   ProfileCapabilitiesSection: ({ onChange }: { onChange: (patch: object) => void }) => (
-    <button type="button" onClick={() => onChange({ model: "mock-smart" })}>
-      pick model
-    </button>
+    <>
+      <button type="button" onClick={() => onChange({ model: "mock-smart" })}>
+        pick model
+      </button>
+      <button type="button" onClick={() => onChange({ cli_flags: [] })}>
+        drop tier flag
+      </button>
+    </>
   ),
 }));
 
+const COPY_NAME = "Default Copy";
 const agent = { id: "a1", name: "mock-agent", profiles: [] } as unknown as Agent;
 const source = { id: "p1", name: "Default", model: "mock-fast" } as unknown as AgentProfile;
-const copy = { id: "p2", name: "Default Copy" } as unknown as AgentProfile;
+const copy = { id: "p2", name: COPY_NAME } as unknown as AgentProfile;
 
 function renderDialog(overrides: Partial<ProfileDuplicateDialogProps> = {}) {
   const props = {
@@ -62,7 +68,7 @@ describe("ProfileDuplicateDialog", () => {
         error: null,
       }),
     });
-    expect(nameInput().value).toBe("Default Copy");
+    expect(nameInput().value).toBe(COPY_NAME);
 
     fireEvent.click(screen.getByRole("button", { name: "pick model" }));
     submit();
@@ -71,7 +77,7 @@ describe("ProfileDuplicateDialog", () => {
     await waitFor(() => expect(props.onDuplicated).toHaveBeenCalledWith(copy));
     expect(duplicate).toHaveBeenCalledTimes(1);
     expect(duplicate).toHaveBeenCalledWith("p1", {
-      changes: { command_prefix: "wrap --", model: "mock-smart", name: "Default Copy" },
+      changes: { command_prefix: "wrap --", model: "mock-smart", name: COPY_NAME },
       mcp_config: {
         enabled: true,
         mcpServers: { a: { type: "stdio", command: "x" } },
@@ -111,5 +117,26 @@ describe("ProfileDuplicateDialog", () => {
 
     submit();
     await waitFor(() => expect(props.onDuplicated).toHaveBeenCalled());
+  });
+
+  it("copies the flags the start-model picker rewrote", async () => {
+    duplicate.mockResolvedValue(copy);
+    renderDialog();
+    fireEvent.click(screen.getByRole("button", { name: "drop tier flag" }));
+    submit();
+
+    await waitFor(() => expect(duplicate).toHaveBeenCalled());
+    expect(duplicate).toHaveBeenCalledWith("p1", {
+      changes: { cli_flags: [], name: COPY_NAME },
+    });
+  });
+
+  it("stays open while the copy is being created", () => {
+    duplicate.mockReturnValue(new Promise(() => {}));
+    const props = renderDialog();
+    submit();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+
+    expect(props.onOpenChange).not.toHaveBeenCalled();
   });
 });

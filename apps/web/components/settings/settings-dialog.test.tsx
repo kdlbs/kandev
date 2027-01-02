@@ -200,3 +200,57 @@ describe("SettingsConfirmDialog", () => {
     },
   );
 });
+
+describe("SettingsConfirmDialog while its action runs", () => {
+  it("disables both actions and cannot be dismissed", async () => {
+    let finish: () => void = () => {};
+    const onOpenChange = vi.fn();
+    render(
+      <SettingsConfirmDialog
+        open
+        onOpenChange={onOpenChange}
+        title="Delete watch?"
+        confirmLabel="Delete"
+        onConfirm={() => new Promise<void>((resolve) => (finish = resolve))}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    const cancel = screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement;
+    await waitFor(() => expect(cancel.disabled).toBe(true));
+    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    finish();
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+  });
+});
+
+describe("SettingsDialog keyboard on phones", () => {
+  it("runs the single primary action on Enter unless the dialog opts out", () => {
+    mocks.isMobile = true;
+    const onDelete = vi.fn();
+    const dialog = (enterConfirms: boolean) => (
+      <SettingsDialog
+        open
+        onOpenChange={vi.fn()}
+        title="Delete organization"
+        enterConfirms={enterConfirms}
+        footer={
+          <Button type="button" variant="destructive" onClick={onDelete}>
+            Delete
+          </Button>
+        }
+      >
+        <input aria-label="Slug" />
+      </SettingsDialog>
+    );
+    const { rerender } = render(dialog(false));
+    fireEvent.keyDown(screen.getByLabelText("Slug"), { key: "Enter" });
+    expect(onDelete).not.toHaveBeenCalled();
+
+    rerender(dialog(true));
+    fireEvent.keyDown(screen.getByLabelText("Slug"), { key: "Enter" });
+    expect(onDelete).toHaveBeenCalledOnce();
+  });
+});

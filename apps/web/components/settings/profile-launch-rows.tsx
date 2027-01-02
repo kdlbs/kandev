@@ -48,6 +48,7 @@ export function ProfileLaunchRows(props: LaunchRowsProps) {
           label={t("agents:mcpServers")}
           isDirty={cursorDirty}
           testId="profile-mcp-row"
+          revealToken={window.location.hash === "#mcp" ? 1 : 0}
         >
           {props.cursorMcp && <CursorMcpProfileSelection {...props.cursorMcp} />}
           <ProfileMcpConfigCard {...props.mcp} />

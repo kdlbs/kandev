@@ -42,7 +42,12 @@ function ModelRowLabels({
             </span>
           )}
           {detail && (
-            <span id={detailId} className="truncate" title={detail} data-testid="model-row-context">
+            <span
+              id={detailId}
+              className="truncate max-md:whitespace-normal max-md:break-words [@media(pointer:coarse)]:whitespace-normal [@media(pointer:coarse)]:break-words"
+              title={detail}
+              data-testid="model-row-context"
+            >
               {detail}
             </span>
           )}

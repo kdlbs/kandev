@@ -4,6 +4,7 @@ import type { SeedData } from "../fixtures/test-base";
 import { PrAssetCapture } from "./pr-asset-capture";
 import { waitForFiniteAnimations } from "./pr-capture";
 import { assertNoDocumentHorizontalOverflow } from "./layout-assertions";
+import { openProfileRow } from "./agent-profile-page";
 
 // @covers AC-AGENTS-MCP-MANAGEMENT-001.1, AC-AGENTS-MCP-MANAGEMENT-001.2, AC-AGENTS-MCP-MANAGEMENT-004.1
 export async function checkMCPUsageNavigation(
@@ -116,6 +117,7 @@ export async function checkGlobalProfileWorkspaceGuard(
   const route = `/settings/agents/${agent.id}/profiles/${seed.agentProfileId}`;
   try {
     await page.goto(route);
+    await openProfileRow(page, "profile-mcp-row", { touch: mobile });
     const workspace = page.locator(`#mcp-workspace-${seed.agentProfileId}`);
     await expect(
       page.getByText("Select a workspace before configuring MCP servers.", { exact: true }),

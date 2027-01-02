@@ -101,6 +101,7 @@ export function CodexLoginDialog(props: Props) {
       title={t("agents:codexSignIn")}
       description={t("agents:codexTarget")}
       size="wide"
+      onCloseAutoFocus={props.onCloseAutoFocus}
       footer={
         <>
           {["waiting", "expired", "failed", "unsupported"].includes(login.state) && (

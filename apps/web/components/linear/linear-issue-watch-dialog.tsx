@@ -1,5 +1,6 @@
 "use client";
 
+import { watchSaveOperation } from "@/components/integrations/watch-stale-error";
 import { useId, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { Separator } from "@kandev/ui/separator";
 import { Label } from "@kandev/ui/label";
@@ -44,7 +45,7 @@ type Props = {
   workspaceId?: string;
   onCreate: (req: CreateLinearIssueWatchInput) => Promise<unknown>;
   onUpdate: (id: string, req: UpdateLinearIssueWatchInput) => Promise<unknown>;
-  onStaleError?: (error: unknown) => void;
+  onStaleError?: (error: unknown, operation: "create" | "update") => void;
 };
 
 function useFormData(workspaceId: string) {
@@ -356,7 +357,7 @@ function WatchDialogOpening({
     } catch (cause) {
       if (live.current && submission.current === owner)
         setError(cause instanceof Error ? cause.message : t("linear:watchSaveFailed"));
-      else onStaleError?.(cause);
+      else onStaleError?.(cause, watchSaveOperation(watch));
     } finally {
       if (live.current && submission.current === owner) {
         submission.current = null;

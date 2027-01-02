@@ -113,6 +113,7 @@ export function BundleCustomizer(props: BundleCustomizerProps) {
       size="wide"
       contentTestId={isMobile ? "diagnostic-bundle-drawer" : "diagnostic-bundle-dialog"}
       footer={footer}
+      bodyClassName="min-h-0 overflow-y-auto overscroll-contain px-4 py-4"
     >
       <div className="space-y-3">
         {content}
@@ -190,7 +191,7 @@ type CustomizerFooterProps = {
 function CustomizerFooter({ submitting, invalid, onCancel, onSubmit }: CustomizerFooterProps) {
   const { t } = useTranslation();
   return (
-    <div className="flex shrink-0 justify-end gap-2 border-t border-border px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <>
       <Button
         type="button"
         variant="outline"
@@ -210,7 +211,7 @@ function CustomizerFooter({ submitting, invalid, onCancel, onSubmit }: Customize
         {submitting && <Spinner className="mr-2 size-4" />}
         {t("settings:diagnosticBundleCreate")}
       </Button>
-    </div>
+    </>
   );
 }
 

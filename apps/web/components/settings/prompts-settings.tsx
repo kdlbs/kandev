@@ -296,7 +296,8 @@ function promptInvalidFields(state: PromptsState, t: (key: string) => string) {
       elementId: "prompt-create-name",
       message: t("settings:promptsInvalidReason"),
     });
-  } else if (!state.createForm.content.trim()) {
+  }
+  if (!state.createForm.content.trim()) {
     fields.push({
       elementId: "prompt-create-content",
       message: t("settings:promptsInvalidReason"),

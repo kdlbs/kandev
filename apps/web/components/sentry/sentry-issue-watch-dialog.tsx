@@ -1,5 +1,6 @@
 "use client";
 
+import { watchSaveOperation } from "@/components/integrations/watch-stale-error";
 import { useId, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import { Separator } from "@kandev/ui/separator";
 import { Switch } from "@kandev/ui/switch";
@@ -52,7 +53,7 @@ type Props = {
     workspaceId: string,
     req: UpdateSentryIssueWatchRequest,
   ) => Promise<unknown>;
-  onStaleError?: (error: unknown) => void;
+  onStaleError?: (error: unknown, operation: "create" | "update") => void;
 };
 
 function useFormData(workspaceId: string) {
@@ -564,7 +565,7 @@ function WatchDialogOpening({
     } catch (cause) {
       if (live.current)
         setError(cause instanceof Error ? cause.message : t("sentry:watchSaveFailed"));
-      else onStaleError?.(cause);
+      else onStaleError?.(cause, watchSaveOperation(watch));
     } finally {
       if (live.current) setSaving(false);
     }

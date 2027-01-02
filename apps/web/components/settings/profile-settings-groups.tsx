@@ -11,6 +11,7 @@ import { CopilotPluginProfileSelection } from "@/components/settings/copilot-plu
 import { CursorMCPAuthPreference } from "@/components/settings/cursor-mcp-auth-preference";
 import { CursorPluginsMCPPreference } from "@/components/settings/cursor-plugins-mcp-preference";
 import { DevinSandboxPreferenceField } from "@/components/settings/devin-sandbox-preference";
+import { OpenCodeSavedLoginWarning } from "@/components/settings/opencode-saved-login-warning";
 import { ProfileCapabilitiesSection } from "@/components/settings/profile-capabilities-row";
 import { CommandsButton } from "@/components/settings/profile-capability-helpers";
 import {
@@ -51,6 +52,10 @@ export function ProfileSettingsGroups(props: Props) {
           result={capabilityResult}
           resolveConfigurationOptions={resolveConfigurationOptions}
           onConfigurationApply={applyConfiguration}
+        />
+        <OpenCodeSavedLoginWarning
+          agentName={agentName}
+          overriddenEnvKey={capabilityResult.overriddenEnvKey}
         />
         <UnavailableModelField
           profile={profile}

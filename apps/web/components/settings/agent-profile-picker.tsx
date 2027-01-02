@@ -2,12 +2,13 @@
 
 import { useId, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { IconSelector } from "@tabler/icons-react";
+import { IconAlertTriangle, IconSelector } from "@tabler/icons-react";
 import { Label } from "@kandev/ui/label";
 import { Combobox, type ComboboxOption } from "@/components/combobox";
 import { AgentLogo } from "@/components/agent-logo";
 import { cn } from "@/lib/utils";
 import type { AgentProfileOption } from "@/lib/state/slices/settings/types";
+import { getCapabilityWarning } from "@/lib/capability-warning";
 import { settingsSelectTriggerClassName } from "./settings-control";
 
 export type AgentProfilePickerProps<TProfile extends AgentProfileOption = AgentProfileOption> = {
@@ -37,6 +38,8 @@ export type AgentProfilePickerProps<TProfile extends AgentProfileOption = AgentP
    * it selectable.
    */
   disabledOptionReason?: (profile: TProfile) => string | undefined;
+  /** An editing hint shown as a warning icon; the profile stays selectable. */
+  optionNote?: (profile: TProfile) => string | undefined;
   /** Disables the whole picker (e.g. a reader viewing a coordinator's page). */
   disabled?: boolean;
   /** Groups options without changing their order or eligibility. */
@@ -52,6 +55,7 @@ type AgentProfilePickerOptionParams<TProfile extends AgentProfileOption> = {
   disabledOptionReason?: AgentProfilePickerProps<TProfile>["disabledOptionReason"];
   iconTestId: string;
   group?: AgentProfilePickerProps<TProfile>["group"];
+  optionNote?: AgentProfilePickerProps<TProfile>["optionNote"];
   t: ReturnType<typeof useTranslation>["t"];
 };
 
@@ -64,6 +68,7 @@ function useAgentProfilePickerOptions<TProfile extends AgentProfileOption>({
   disabledOptionReason,
   iconTestId,
   group,
+  optionNote,
   t,
 }: AgentProfilePickerOptionParams<TProfile>) {
   return useMemo<ComboboxOption[]>(() => {
@@ -96,10 +101,16 @@ function useAgentProfilePickerOptions<TProfile extends AgentProfileOption>({
               label={label}
               iconTestId={iconTestId}
               disabledReason={reason}
+              note={optionNote?.(profile)}
             />
           ),
           renderTriggerLabel: () => (
-            <AgentProfileTriggerLabel profile={profile} label={label} iconTestId={iconTestId} />
+            <AgentProfileTriggerLabel
+              profile={profile}
+              label={label}
+              iconTestId={iconTestId}
+              note={optionNote?.(profile)}
+            />
           ),
         };
       }),
@@ -111,6 +122,7 @@ function useAgentProfilePickerOptions<TProfile extends AgentProfileOption>({
     hasUnavailableValue,
     iconTestId,
     group,
+    optionNote,
     selectableProfiles,
     t,
     unavailableId,
@@ -134,12 +146,33 @@ export function agentProfilePickerDetails(profile: AgentProfileOption, label: st
   };
 }
 
+/** Marks a profile that cannot start as configured on this host. */
+function ProfileWarning({ profile, note }: { profile: AgentProfileOption; note?: string }) {
+  const warning = getCapabilityWarning(profile.capability_status, profile.capability_error);
+  return (
+    <>
+      {warning && (
+        <warning.Icon className={`size-3.5 shrink-0 ${warning.color}`} title={warning.title} />
+      )}
+      {note && (
+        <IconAlertTriangle
+          className="size-3.5 shrink-0 text-amber-500"
+          title={note}
+          aria-label={note}
+        />
+      )}
+    </>
+  );
+}
+
 export function AgentProfileOptionLabel({
   profile,
   label,
   iconTestId,
   disabledReason,
+  note,
 }: {
+  note?: string;
   profile: AgentProfileOption;
   label: string;
   iconTestId: string;
@@ -152,6 +185,7 @@ export function AgentProfileOptionLabel({
         <AgentLogo agentName={profile.agent_name} size={16} className="shrink-0" />
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
+      <ProfileWarning profile={profile} note={note} />
       {(details.agentName || details.model || disabledReason) && (
         <span className="ml-auto flex min-w-0 shrink-0 items-center gap-2 text-xs text-muted-foreground">
           {details.agentName && <span className="max-w-28 truncate"> {details.agentName} </span>}
@@ -167,7 +201,9 @@ export function AgentProfileTriggerLabel({
   profile,
   label,
   iconTestId,
+  note,
 }: {
+  note?: string;
   profile: AgentProfileOption;
   label: string;
   iconTestId: string;
@@ -179,6 +215,7 @@ export function AgentProfileTriggerLabel({
         <AgentLogo agentName={profile.agent_name} size={16} className="shrink-0" />
       </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
+      <ProfileWarning profile={profile} note={note} />
       {details.agentName && (
         <span className="max-w-28 shrink-0 truncate text-xs text-muted-foreground">
           {` ${details.agentName} `}
@@ -211,6 +248,7 @@ export function AgentProfilePicker<TProfile extends AgentProfileOption = AgentPr
   disabledOptionReason,
   disabled,
   group,
+  optionNote,
 }: AgentProfilePickerProps<TProfile>) {
   const { t } = useTranslation();
   const selectableProfiles = useMemo(
@@ -232,6 +270,7 @@ export function AgentProfilePicker<TProfile extends AgentProfileOption = AgentPr
     disabledOptionReason,
     iconTestId,
     group,
+    optionNote,
     t,
   });
 

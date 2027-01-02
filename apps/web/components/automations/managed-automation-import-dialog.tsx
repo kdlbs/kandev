@@ -174,7 +174,12 @@ export function ManagedAutomationImportDialog({
               <IconDots />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent
+            align="end"
+            onCloseAutoFocus={(event) => {
+              if (open) event.preventDefault();
+            }}
+          >
             <DropdownMenuItem
               disabled={downloading}
               onSelect={() => void handleExport()}

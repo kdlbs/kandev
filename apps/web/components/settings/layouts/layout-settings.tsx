@@ -273,6 +273,11 @@ export function LayoutSettings() {
           },
         ]
       : undefined,
+    onInvalid: () => {
+      // The name field only exists for the selected profile.
+      const unnamed = controller.profiles.find((profile) => !profile.name.trim());
+      if (unnamed) controller.setSelection({ kind: "custom", id: unnamed.id });
+    },
     save: controller.save,
     discard: controller.cancel,
   });

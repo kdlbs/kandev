@@ -106,7 +106,7 @@ export function CanvasInstallDialog({
             </div>
             <span className="text-xs text-muted-foreground">{entry.source_name}</span>
           </div>
-          <MarketplacePreviewGallery previews={entry.previews} />
+          <MarketplacePreviewGallery previews={entry.previews} nested />
           <p className="text-xs text-muted-foreground">{t("plugins:previewInstallIndependent")}</p>
         </div>
       ) : (

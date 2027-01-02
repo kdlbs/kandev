@@ -76,7 +76,7 @@ export function CommandsButton({ commands }: { commands: CommandEntry[] }) {
         type="button"
         variant="outline"
         size="sm"
-        className="cursor-pointer whitespace-normal"
+        className="max-w-full cursor-pointer whitespace-normal max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
         data-testid="profile-commands-button"
         onClick={() => setOpen(true)}
       >

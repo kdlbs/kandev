@@ -151,22 +151,11 @@ function profileEnvInvalidFields(
   ];
 }
 
-function profileDockerInvalidFields(
-  form: ProfileValidationState,
+/** Points at the first gateway priority the backend cannot read. */
+export function dockerNetworkInvalidFields(
+  form: Parameters<typeof dockerNetworksInvalidReasonKey>[0],
   t: (key: string) => string,
 ): SettingsInvalidField[] {
-  if (!form.isDocker) return [];
-  const storageErrors = dockerStorageFieldErrors(form);
-  const storageEntry = Object.entries(storageErrors).find(([, invalid]) => invalid);
-  if (storageEntry) {
-    const fieldId = {
-      dockerMemoryLimit: "docker-memory-limit",
-      dockerTmpSize: "docker-tmp-size",
-      dockerLogMaxSize: "docker-log-max-size",
-      dockerLogMaxFiles: "docker-log-max-files",
-    }[storageEntry[0] as keyof typeof storageErrors];
-    return [{ elementId: fieldId, message: t("executors:dockerStorageInvalid") }];
-  }
   const networkReason = dockerNetworksInvalidReasonKey(form);
   if (!networkReason) return [];
   const rowIndex = form.additionalNetworks.findIndex(
@@ -187,6 +176,25 @@ function profileDockerInvalidFields(
       message: t(networkReason),
     },
   ];
+}
+
+function profileDockerInvalidFields(
+  form: ProfileValidationState,
+  t: (key: string) => string,
+): SettingsInvalidField[] {
+  if (!form.isDocker) return [];
+  const storageErrors = dockerStorageFieldErrors(form);
+  const storageEntry = Object.entries(storageErrors).find(([, invalid]) => invalid);
+  if (storageEntry) {
+    const fieldId = {
+      dockerMemoryLimit: "docker-memory-limit",
+      dockerTmpSize: "docker-tmp-size",
+      dockerLogMaxSize: "docker-log-max-size",
+      dockerLogMaxFiles: "docker-log-max-files",
+    }[storageEntry[0] as keyof typeof storageErrors];
+    return [{ elementId: fieldId, message: t("executors:dockerStorageInvalid") }];
+  }
+  return dockerNetworkInvalidFields(form, t);
 }
 
 export function profileSaveInvalidFields(

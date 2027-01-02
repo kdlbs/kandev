@@ -26,7 +26,7 @@ test.describe("Codex app-server profile on mobile", () => {
     const { profile } = await openNativeCodexProfile(testPage, apiClient);
     await modelsResponse;
 
-    const title = testPage.getByRole("heading", { name: /Codex app server/i });
+    const title = testPage.getByRole("heading", { name: profile.name });
     await expect(title).toBeVisible({ timeout: 15_000 });
     const nameInput = testPage.getByTestId("profile-name-input");
     await expect(nameInput).toHaveValue(profile.name);

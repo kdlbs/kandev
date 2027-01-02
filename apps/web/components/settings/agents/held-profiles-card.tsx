@@ -164,7 +164,7 @@ function ReleaseHoldDialog({
   confirming: HeldEntry | null;
   busy: boolean;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: () => Promise<void> | false;
 }) {
   const { t } = useTranslation();
   return (
@@ -177,7 +177,6 @@ function ReleaseHoldDialog({
       description={t("agents:heldProfileConfirmDescription", {
         name: confirming?.profile.name ?? "",
       })}
-      itemName={confirming?.profile.name}
       confirmLabel={t("agents:heldProfileConfirmRelease")}
       pending={busy}
       onConfirm={onConfirm}
@@ -411,7 +410,7 @@ export function HeldProfilesCard() {
         confirming={confirming}
         busy={busyId !== null}
         onClose={closeDialog}
-        onConfirm={() => confirming && void release(confirming)}
+        onConfirm={() => (confirming ? release(confirming) : false)}
       />
     </Card>
   );

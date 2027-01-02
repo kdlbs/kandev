@@ -110,7 +110,6 @@ export function StartSetupDialogBody({
         </div>
       )}
       <SetupMoreOptions
-        workspaces={workspaces}
         instructions={agents.instructions}
         onInstructionsChange={agents.setInstructions}
       />
@@ -119,11 +118,9 @@ export function StartSetupDialogBody({
 }
 
 function SetupMoreOptions({
-  workspaces,
   instructions,
   onInstructionsChange,
 }: {
-  workspaces: SetupWorkspaceOption[];
   instructions: string;
   onInstructionsChange: AgentsState["setInstructions"];
 }) {
@@ -145,13 +142,7 @@ function SetupMoreOptions({
           className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")}
           aria-hidden="true"
         />
-        <span className="truncate">
-          {t(
-            workspaces.length > 1
-              ? "executors:environmentSetupMoreOptionsWithWorkspace"
-              : "executors:environmentSetupMoreOptions",
-          )}
-        </span>
+        <span className="truncate">{t("executors:environmentSetupMoreOptions")}</span>
       </button>
       {open && (
         <div className="space-y-4 pt-2">

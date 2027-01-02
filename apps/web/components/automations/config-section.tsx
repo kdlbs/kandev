@@ -3,9 +3,9 @@
 import { useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { SettingsFieldLabel } from "@/components/settings/settings-typography";
-import { AgentProfilePicker } from "@/components/settings/agent-profile-picker";
 import { settingsControlClassName } from "@/components/settings/settings-control";
 import { useAppStore } from "@/components/state-provider";
+import { AutomationAgentPicker } from "./automation-agent-picker";
 import { useSettingsData } from "@/hooks/domains/settings/use-settings-data";
 import { useSecrets } from "@/hooks/domains/settings/use-secrets";
 import { useRepositories } from "@/hooks/domains/workspace/use-repositories";
@@ -438,7 +438,7 @@ function AgentCredentialProfile({
   return (
     <div className="space-y-1.5" data-settings-dirty={dirty} data-credential-field="agentProfileId">
       <SettingsFieldLabel>{t("automations:agentProfileLabel")}</SettingsFieldLabel>
-      <AgentProfilePicker
+      <AutomationAgentPicker
         profiles={profiles}
         value={profileId}
         onValueChange={onValueChange}

@@ -6,6 +6,9 @@ import {
   type KubernetesProfileValidationError,
 } from "./kubernetes-config";
 
+/** The backend accepts only a plain integer from 1 to 300. */
+const CANONICAL_TIMEOUT_SECONDS = /^(?:[1-9]|[1-9][0-9]|[12][0-9]{2}|300)$/;
+
 export function kubernetesExecutorInvalidReason(
   form: KubernetesExecutorForm,
   canManage: boolean,
@@ -17,10 +20,7 @@ export function kubernetesExecutorInvalidReason(
   if (form.authMode === "kubeconfig" && !form.kubeconfigPath.trim().startsWith("/")) {
     return t("executors:kubernetesKubeconfigPathRequired");
   }
-  const timeout = Number(form.requestTimeoutSeconds);
-  return /^(?:[1-9]|[1-9][0-9]|[12][0-9]{2}|300)$/.test(form.requestTimeoutSeconds) &&
-    timeout >= 1 &&
-    timeout <= 300
+  return CANONICAL_TIMEOUT_SECONDS.test(form.requestTimeoutSeconds)
     ? undefined
     : t("executors:kubernetesTimeoutInvalid");
 }
@@ -73,9 +73,9 @@ const KUBERNETES_PROFILE_FIELD_IDS: Record<KubernetesProfileValidationError, str
   sandbox_manifest_too_large: SANDBOX_SOURCE_VALUE_ID,
   sandbox_name_invalid: SANDBOX_SOURCE_VALUE_ID,
   sandbox_manifest_invalid: SANDBOX_SOURCE_VALUE_ID,
-  sandbox_persistent_workspace_required: SANDBOX_SOURCE_VALUE_ID,
-  sandbox_managed_workspace_required: SANDBOX_SOURCE_VALUE_ID,
-  sandbox_writable_workspace_required: SANDBOX_SOURCE_VALUE_ID,
+  sandbox_persistent_workspace_required: "kubernetes-workspace-mode",
+  sandbox_managed_workspace_required: "kubernetes-workspace-mode",
+  sandbox_writable_workspace_required: "kubernetes-access-modes-group",
   sandbox_name_required: SANDBOX_SOURCE_VALUE_ID,
   workspace_size_required: "kubernetes-workspace-size",
   access_mode_required: "kubernetes-access-modes-group",
@@ -121,8 +121,7 @@ export function kubernetesExecutorInvalidFields(
       },
     ];
   }
-  const timeout = Number(form.requestTimeoutSeconds);
-  if (!Number.isInteger(timeout) || timeout < 1 || timeout > 300) {
+  if (!CANONICAL_TIMEOUT_SECONDS.test(form.requestTimeoutSeconds)) {
     return [
       { elementId: "kubernetes-request-timeout", message: t("executors:kubernetesTimeoutInvalid") },
     ];

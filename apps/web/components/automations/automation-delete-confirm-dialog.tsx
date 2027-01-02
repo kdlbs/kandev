@@ -8,7 +8,7 @@ type AutomationDeleteConfirmDialogProps = {
   automationName: string;
   isDeleting?: boolean;
   onOpenChange: (open: boolean) => void;
-  onConfirm: () => void | Promise<void>;
+  onConfirm: () => Promise<boolean | void> | boolean | void;
 };
 
 export function AutomationDeleteConfirmDialog({

@@ -15,10 +15,9 @@ import {
   SettingsGroup,
   SettingsRow,
 } from "@/components/settings/settings-group";
-import { SettingsPageHeader } from "@/components/settings/settings-typography";
+import { SETTINGS_TYPOGRAPHY, SettingsPageHeader } from "@/components/settings/settings-typography";
 import { settingsActionClassName } from "@/components/settings/settings-control";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
-import { SettingsField } from "@/components/settings/settings-field";
 
 export type SaveStatus = "idle" | "loading" | "success" | "error";
 
@@ -162,12 +161,12 @@ export function DeleteProfileDialog({
       }
     >
       {hasRelatedContainers && (
-        <SettingsField
-          label={t("executors:relatedDockerContainersRemoved", {
-            count: relatedDockerContainerCount,
-          })}
-          labelProps={{ htmlFor: "remove-related-docker-containers" }}
-        >
+        <div className="space-y-2">
+          <p className={SETTINGS_TYPOGRAPHY.fieldLabel}>
+            {t("executors:relatedDockerContainersRemoved", {
+              count: relatedDockerContainerCount,
+            })}
+          </p>
           <label
             htmlFor="remove-related-docker-containers"
             className="flex cursor-pointer items-center gap-2 text-sm max-md:min-h-11"
@@ -179,7 +178,7 @@ export function DeleteProfileDialog({
             />
             <span>{t("executors:removeRelatedDockerContainers")}</span>
           </label>
-        </SettingsField>
+        </div>
       )}
     </SettingsDialog>
   );

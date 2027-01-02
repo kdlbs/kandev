@@ -1,8 +1,8 @@
 "use client";
 
+import { OpenCodeSavedLoginWarning } from "@/components/settings/opencode-saved-login-warning";
 import { useCallback, useMemo } from "react";
-import { Trans, useTranslation } from "react-i18next";
-import { IconAlertTriangle } from "@tabler/icons-react";
+import { useTranslation } from "react-i18next";
 import type { SelectConfigOption } from "@/components/model-config-selector";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
@@ -29,11 +29,6 @@ import type {
   PassthroughConfig,
   ProfileLaunchSettingsRequest,
 } from "@/lib/types/http";
-
-// i18n-exempt: OpenCode environment variable identifiers stay literal.
-const OPENCODE_API_KEY_NAME = "OPENCODE_API_KEY";
-// i18n-exempt: OpenCode environment variable identifiers stay literal.
-const XDG_DATA_HOME_NAME = "XDG_DATA_HOME";
 
 export type ProfileFormData = {
   name: string;
@@ -353,9 +348,8 @@ export function ProfileFormFields(props: ProfileFormFieldsProps) {
       />
 
       <OpenCodeSavedLoginWarning
-        visible={
-          agentName === "opencode-acp" && capabilityResult.overriddenEnvKey === "OPENCODE_API_KEY"
-        }
+        agentName={agentName}
+        overriddenEnvKey={capabilityResult.overriddenEnvKey}
       />
 
       <DevinSandboxPreferenceField
@@ -404,36 +398,6 @@ export function ProfileFormFields(props: ProfileFormFieldsProps) {
         disableUnverifiedModels={capabilityResult.discoveryState !== "ready"}
       />
     </div>
-  );
-}
-
-function OpenCodeSavedLoginWarning({ visible }: { visible: boolean }) {
-  const { t } = useTranslation();
-  if (!visible) return null;
-
-  return (
-    <aside
-      role="status"
-      data-testid="opencode-saved-login-warning"
-      className="flex min-w-0 items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3"
-    >
-      <IconAlertTriangle
-        aria-hidden="true"
-        className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-300"
-      />
-      <div className="min-w-0 space-y-0.5">
-        <p className="text-sm font-medium">{t("agents:opencodeSavedLoginWarningTitle")}</p>
-        <p className="break-words text-sm text-muted-foreground">
-          <Trans
-            i18nKey="agents:opencodeSavedLoginWarningDescription"
-            values={{ apiKey: OPENCODE_API_KEY_NAME, dataHome: XDG_DATA_HOME_NAME }}
-          >
-            <code className="text-xs" />
-            <code className="text-xs" />
-          </Trans>
-        </p>
-      </div>
-    </aside>
   );
 }
 

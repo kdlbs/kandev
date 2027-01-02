@@ -33,6 +33,7 @@ export function TokenDialogShell({
         if (!next && busy) return;
         onOpenChange(next);
       }}
+      disableClose={busy}
       title={title}
       description={description}
       contentTestId="api-tokens-mint-dialog"

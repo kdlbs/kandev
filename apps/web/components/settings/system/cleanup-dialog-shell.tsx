@@ -34,6 +34,7 @@ export function CleanupDialogShell({
       title={title}
       description={description}
       size="wide"
+      focusTitleOnPhone
       contentTestId={`${testIdBase}-${isMobile ? "drawer" : "dialog"}`}
       footer={footer}
       getReturnFocus={() => returnFocusRef?.current ?? null}

@@ -386,6 +386,7 @@ function AutomationDeleteControls({
       await onDelete();
     } catch {
       // onDelete already reports the deletion error to the user.
+      return false;
     } finally {
       setDeleting(false);
     }

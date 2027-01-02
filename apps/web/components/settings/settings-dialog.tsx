@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEventHandler, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEventHandler,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { IconLoader2, IconX } from "@tabler/icons-react";
 
@@ -29,9 +36,11 @@ import {
   DrawerContent,
   DrawerDescription,
   DrawerHeader,
+  DrawerNested,
   DrawerTitle,
 } from "@kandev/ui/drawer";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
+import { handleDialogDefaultActionKeyDown } from "@kandev/ui/lib/dialog-default-action";
 
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 
@@ -63,8 +72,20 @@ export type SettingsDialogProps = {
   contentProps?: Record<string, string | undefined>;
   /** Keyboard handler on the dialog or drawer surface (e.g. Enter-to-confirm). */
   onSurfaceKeyDown?: React.KeyboardEventHandler<HTMLDivElement>;
+  /** Pressing Enter activates the dialog's single primary action. Default: true. */
+  enterConfirms?: boolean;
+  /** A control shown before the title, such as a back button. */
+  headerStart?: ReactNode;
+  /** On phones, focus the title on open so the content is read from the top. */
+  focusTitleOnPhone?: boolean;
+  /** Set when the dialog opens from inside another drawer. */
+  nested?: boolean;
   children: ReactNode;
 };
+
+function titleFocusAttributes(focusTitle: boolean | undefined) {
+  return focusTitle ? { tabIndex: -1, "data-settings-dialog-autofocus": "true" } : undefined;
+}
 
 function SettingsDialogLayout({
   title,
@@ -77,6 +98,8 @@ function SettingsDialogLayout({
   bodyClassName,
   hideCloseButton,
   disableClose,
+  headerStart,
+  focusTitleOnPhone,
   children,
   mobile,
 }: Omit<SettingsDialogProps, "open" | "onOpenChange" | "size"> & {
@@ -87,11 +110,17 @@ function SettingsDialogLayout({
   const Title = mobile ? DrawerTitle : DialogTitle;
   const Description = mobile ? DrawerDescription : DialogDescription;
   const Close = mobile ? DrawerClose : DialogClose;
+  const titleFocusProps = titleFocusAttributes(mobile && focusTitleOnPhone);
   const body = (
     <>
       <Header className="flex-row items-start justify-between gap-3 px-4 py-4 text-left">
         <div className="min-w-0 flex-1 space-y-1">
-          <Title className="text-base font-semibold">{title}</Title>
+          <div className="flex items-center gap-2">
+            {headerStart}
+            <Title className="min-w-0 text-base font-semibold outline-none" {...titleFocusProps}>
+              {title}
+            </Title>
+          </div>
           {description ? (
             <Description>{description}</Description>
           ) : (
@@ -123,7 +152,7 @@ function SettingsDialogLayout({
       {error && <div className="min-w-0 px-4 pb-3">{error}</div>}
       {footer && (
         <div
-          className="grid grid-cols-2 gap-2 border-t px-4 py-3 pb-[calc(0.75rem_+_env(safe-area-inset-bottom))] sm:flex sm:justify-end [&>button]:w-full sm:[&>button]:w-auto"
+          className="grid grid-cols-2 gap-2 border-t px-4 py-3 pb-[calc(0.75rem_+_env(safe-area-inset-bottom))] sm:flex sm:justify-end [&>button]:w-full sm:[&>button]:w-auto [&>:only-child]:col-span-2 empty:hidden has-[>:only-child:empty]:hidden"
           data-slot="dialog-footer"
           data-testid="settings-dialog-footer"
         >
@@ -210,6 +239,10 @@ export function SettingsDialog({
   onCloseAutoFocus,
   contentProps,
   onSurfaceKeyDown,
+  enterConfirms = true,
+  headerStart,
+  focusTitleOnPhone,
+  nested,
   children,
 }: SettingsDialogProps) {
   const { t } = useTranslation();
@@ -229,6 +262,8 @@ export function SettingsDialog({
       bodyClassName={bodyClassName}
       hideCloseButton={hideCloseButton}
       disableClose={disableClose}
+      headerStart={headerStart}
+      focusTitleOnPhone={focusTitleOnPhone}
       mobile={isMobile}
     >
       {children}
@@ -236,19 +271,25 @@ export function SettingsDialog({
   );
 
   if (isMobile) {
+    const Root = nested ? DrawerNested : Drawer;
+    const handleDrawerKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+      onSurfaceKeyDown?.(event);
+      if (enterConfirms) handleDialogDefaultActionKeyDown(event);
+    };
     return (
-      <Drawer open={open} onOpenChange={handleOpenChange}>
+      <Root open={open} onOpenChange={handleOpenChange}>
         <DrawerContent
+          onKeyDown={handleDrawerKeyDown}
           onOpenAutoFocus={handleOpenAutoFocus}
           onCloseAutoFocus={handleCloseAutoFocus}
-          className="grid max-h-[100dvh] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] gap-0 overflow-hidden rounded-none p-0 before:inset-x-0 before:top-2 before:bottom-0 before:rounded-t-xl before:rounded-b-none data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:max-h-[100dvh]"
+          className="grid max-h-[100dvh] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)_auto_auto] gap-0 overflow-clip rounded-none p-0 before:inset-x-0 before:top-2 before:bottom-0 before:rounded-t-xl before:rounded-b-none data-[vaul-drawer-direction=bottom]:mt-0 data-[vaul-drawer-direction=bottom]:max-h-[100dvh]"
           {...contentProps}
           data-testid={contentTestId ?? "settings-dialog-content"}
           toastOutlet={false}
         >
           {layout}
         </DrawerContent>
-      </Drawer>
+      </Root>
     );
   }
 
@@ -258,8 +299,9 @@ export function SettingsDialog({
         showCloseButton={false}
         onOpenAutoFocus={handleOpenAutoFocus}
         onCloseAutoFocus={handleCloseAutoFocus}
-        className={`grid max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto_auto] gap-0 overflow-hidden p-0 ${widthClass}`}
+        className={`grid max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto_auto] gap-0 overflow-clip p-0 ${widthClass}`}
         onKeyDown={onSurfaceKeyDown}
+        enterConfirms={enterConfirms}
         {...contentProps}
         data-testid={contentTestId ?? "settings-dialog-content"}
         toastOutlet={false}
@@ -277,6 +319,8 @@ export type SettingsConfirmDialogBaseProps = {
   description?: ReactNode;
   itemName?: ReactNode;
   consequence?: ReactNode;
+  /** Block content under the description, for details that are not running text. */
+  details?: ReactNode;
   destructive?: boolean;
   pending?: boolean;
   error?: ReactNode;
@@ -312,24 +356,24 @@ function ConfirmDetails({
 export function SettingsConfirmDialog(props: SettingsConfirmDialogProps) {
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
-  const {
-    open,
-    onOpenChange,
-    title,
-    description,
-    itemName,
-    consequence,
-    pending = false,
-    error,
-  } = props;
-  const { handleOpenAutoFocus, handleCloseAutoFocus, handleOpenChange } =
-    useSettingsDialogFocusHandlers(open, onOpenChange, props.getReturnFocus);
-  const [caughtError, setCaughtError] = useState<ReactNode>(null);
+  const { open, onOpenChange, title, description, itemName, consequence, error } = props;
+  const [running, setRunning] = useState(false);
   const confirming = useRef(false);
+  const pending = running || Boolean(props.pending);
+  const { handleOpenAutoFocus, handleCloseAutoFocus, handleOpenChange } =
+    useSettingsDialogFocusHandlers(
+      open,
+      (nextOpen) => {
+        if (nextOpen || !confirming.current) onOpenChange(nextOpen);
+      },
+      props.getReturnFocus,
+    );
+  const [caughtError, setCaughtError] = useState<ReactNode>(null);
   const handleConfirm = async () => {
     if (confirming.current || pending || !props.onConfirm) return;
     confirming.current = true;
     setCaughtError(null);
+    setRunning(true);
     try {
       const completed = await props.onConfirm();
       if (completed !== false) onOpenChange(false);
@@ -337,6 +381,7 @@ export function SettingsConfirmDialog(props: SettingsConfirmDialogProps) {
       setCaughtError(reason instanceof Error ? reason.message : t("common:requestFailed"));
     } finally {
       confirming.current = false;
+      setRunning(false);
     }
   };
   const combinedError =
@@ -347,7 +392,7 @@ export function SettingsConfirmDialog(props: SettingsConfirmDialogProps) {
   const descriptionContent = (
     <ConfirmDetails description={description} itemName={itemName} consequence={consequence} />
   );
-  const mobileProps = { ...props, onOpenChange: handleOpenChange };
+  const footerProps = { ...props, pending, onOpenChange: handleOpenChange };
 
   if (isMobile) {
     return (
@@ -368,9 +413,10 @@ export function SettingsConfirmDialog(props: SettingsConfirmDialogProps) {
             {(description || itemName || consequence) && (
               <DrawerDescription>{descriptionContent}</DrawerDescription>
             )}
+            {props.details}
           </div>
           {combinedError && <div className="min-w-0 px-4 pb-3">{combinedError}</div>}
-          {renderConfirmFooter(mobileProps, t, handleConfirm, true)}
+          {renderConfirmFooter(footerProps, t, handleConfirm, true)}
         </DrawerContent>
       </Drawer>
     );
@@ -394,8 +440,9 @@ export function SettingsConfirmDialog(props: SettingsConfirmDialogProps) {
             </AlertDialogDescription>
           )}
         </AlertDialogHeader>
+        {props.details}
         {combinedError}
-        {renderConfirmFooter(props, t, handleConfirm, false)}
+        {renderConfirmFooter(footerProps, t, handleConfirm, false)}
       </AlertDialogContent>
     </AlertDialog>
   );

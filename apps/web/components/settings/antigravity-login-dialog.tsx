@@ -126,6 +126,7 @@ export function AntigravityLoginDialog({
   open,
   onOpenChange,
   onComplete,
+  onCloseAutoFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -157,6 +158,7 @@ export function AntigravityLoginDialog({
       description={t("agents:antigravityLoginDescription")}
       size="wide"
       contentTestId={isMobile ? "antigravity-login-sheet" : "antigravity-login-dialog"}
+      onCloseAutoFocus={onCloseAutoFocus}
       footer={<LoginActions login={login} isMobile showStart={showStart} onCancel={handleCancel} />}
     >
       <LoginBody login={login} />

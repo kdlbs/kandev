@@ -27,6 +27,21 @@ export function GroupDelta({ label, groups }: { label: string; groups: string[] 
   );
 }
 
+/** The groups a policy save adds and removes. */
+function GroupChanges({ changes }: { changes: { added: string[]; removed: string[] } }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {changes.added.length > 0 && (
+        <GroupDelta label={t("settings:ssoGroupsAdded")} groups={changes.added} />
+      )}
+      {changes.removed.length > 0 && (
+        <GroupDelta label={t("settings:ssoGroupsRemoved")} groups={changes.removed} />
+      )}
+    </>
+  );
+}
+
 export function PolicyConflictPanel({
   binding,
   onKeep,
@@ -285,12 +300,7 @@ export function PolicyPreviewPanel({
       <h3 className="text-sm font-medium">{t("settings:ssoChangePreview")}</h3>
       {hasGroupChanges ? (
         <>
-          {changes.added.length > 0 && (
-            <GroupDelta label={t("settings:ssoGroupsAdded")} groups={changes.added} />
-          )}
-          {changes.removed.length > 0 && (
-            <GroupDelta label={t("settings:ssoGroupsRemoved")} groups={changes.removed} />
-          )}
+          <GroupChanges changes={changes} />
           {isLive && (
             <p className="text-sm text-destructive" data-testid="settings:sso-live-warning">
               {t("settings:ssoChangedSetWarning")}
@@ -381,6 +391,7 @@ export function PolicyConfirmDialog({
   open,
   busy,
   hasGroupChanges,
+  changes,
   onCancel,
   onConfirm,
 }: {
@@ -403,6 +414,13 @@ export function PolicyConfirmDialog({
       }}
       title={t("settings:ssoConfirmPolicyTitle")}
       description={description}
+      details={
+        hasGroupChanges && (
+          <div className="space-y-2">
+            <GroupChanges changes={changes} />
+          </div>
+        )
+      }
       confirmLabel={hasGroupChanges ? t("settings:ssoSaveAndSuspend") : t("settings:ssoSaveLive")}
       pending={busy}
       onConfirm={onConfirm}

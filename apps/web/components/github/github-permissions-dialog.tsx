@@ -34,7 +34,9 @@ function permissionStates(status: GitHubStatus): PermissionState[] {
 export function GitHubPermissionsDialog({ status }: { status: GitHubStatus }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  if (status.automation?.source !== "github_app_installation") return null;
+  const eligible = status.automation?.source === "github_app_installation";
+  if (open && !eligible) setOpen(false);
+  if (!eligible) return null;
   const permissions = permissionStates(status);
   if (permissions.length === 0) return null;
   const missingCount = permissions.filter((permission) => !permission.available).length;

@@ -6,6 +6,7 @@ import { Input } from "@kandev/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { SettingsSection } from "@/components/settings/settings-section";
 import { useTranslation } from "react-i18next";
+import { GENERAL_SETTINGS_TARGETS } from "@/lib/settings-discovery/catalog/preferences";
 
 const AUTO_SHELL = "auto";
 const CUSTOM_SHELL = "custom";
@@ -118,6 +119,7 @@ export function ShellSettingsCard({
 
   return (
     <SettingsSection
+      discoveryTargetId={GENERAL_SETTINGS_TARGETS.preferredShell}
       icon={<IconCode className="h-5 w-5" />}
       title={t("common:shell")}
       description={t("settings:pickTheDefaultShellForTask")}
