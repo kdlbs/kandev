@@ -19,7 +19,6 @@ system_design:
   - ../../specs/tasks/system-design/task-unarchive.md
 ---
 
-
 # Task 02: Report every task branch with an accurate status
 
 ## Summary
@@ -169,7 +168,7 @@ Recovery reports each repository and branch identity. It separates missing, chan
 
 - statuses (AC-TASKS-UNARCHIVE-003.1): temporary Git repositories with a local, remote-only, absent, and moved compacted branch, and a cancelled check; call RecoverBranchStatus; expect local, remote, missing, changed, unknown. Check: TestRecoverBranchStatusClassifiesResults.
 - multi-branch (AC-TASKS-UNARCHIVE-003.1, AC-TASKS-UNARCHIVE-003.3): one repository attached twice and a second attached once, with older records; call RecoverTaskBranches; expect three named results from the newest records; neither double attachment changes. Check: TestRecoverTaskBranches_ReportsEachBranchIdentity.
-- write-back (AC-TASKS-UNARCHIVE-003.2): single attachments with each status; call RecoverTaskBranches; expect `checkout_branch` is set for local and remote only. Check: extend TestRecoverTaskBranches_*.
+- write-back (AC-TASKS-UNARCHIVE-003.2): single attachments with each status; call RecoverTaskBranches; expect `checkout_branch` is set for local and remote only. Check: extend TestRecoverTaskBranches\_\*.
 - base-branch (AC-TASKS-UNARCHIVE-003.4): two attachments of one repository with different base branches, and one that cannot be matched; build the branch recovery error; expect the matching base branch, or none when unmatched. Check: TestBranchRecoveryBaseBranchPerAttachment.
 - after-cleanup (AC-TASKS-UNARCHIVE-003.1, AC-TASKS-UNARCHIVE-003.2): a real SQLite store and Git repositories, with two repositories whose worktrees archive cleanup removed and marked deleted, one compacted branch, an older empty-slug record beside a newer named-slug record of a repository attached once, and one record of a repository that is no longer attached; call RecoverTaskBranches; expect one result for each attached repository, taken from the newer record where there are two, the compacted branch is restored, `checkout_branch` is set, and GetWorktreesByTaskID still returns no deleted record. Check: TestRecoverTaskBranches_AfterArchiveCleanup and TestSQLiteStore_ListBranchHistoryByTaskIDIncludesDeletedWorktrees.
 - read-errors (AC-TASKS-UNARCHIVE-003.1, AC-TASKS-UNARCHIVE-003.2): one attached repository with an unreadable branch history or attachment list; call RecoverTaskBranches; expect an explicit error, no branch result or probe, and no checkout_branch write. Check: TestRecoverTaskBranchesReturnsErrorWhenInputsCannotBeRead.
@@ -230,11 +229,11 @@ None.
 
 ```json
 {
-  "progress": "Implementation and scenario verification are complete against the current linked inputs.",
-  "files": "All scoped work-order inputs and tests are implemented.",
-  "evidence": "Current pass receipts, evidence hashes, and required UI captures are recorded in Results.",
-  "remaining": "No implementation work remains; the ready-for-review PR is the remaining delivery action.",
-  "next": "Run the final implementation handoff check, then commit, push, and open the ready PR."
+  "progress": "All nine branch-status, history, write-back, read-error, and recovered-start scenarios pass on the final implementation commit.",
+  "files": "Branch history requires a worktree_id, excludes executor-type filtering, and preserves recovered branch provenance through recreate cycles.",
+  "evidence": ".kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log",
+  "remaining": "Independent reviewer recheck and PR Delivery checks remain.",
+  "next": "Keep this order done while Delivery completes reviewer recheck, CI, and thread resolution."
 }
 ```
 
@@ -776,6 +775,292 @@ None.
     },
     "verdict": "pass",
     "resolution": "Rebound the passing receipt to committed head aeecae09a57cd25bd480675cc39ab4471882507a with repository-accessible test evidence."
+  },
+  {
+    "id": "statuses",
+    "attempt": 7,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "39a1b331a96bee8c8afe5ae327164fe9e3970e70d791a3c8cc9f51e625050462",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "Local, remote-only, missing, changed, and canceled probes produced local, remote, missing, changed, and unknown statuses.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the final implementation after correcting the recovery boundary and branch-history eligibility; this supersedes the earlier candidate receipt."
+  },
+  {
+    "id": "multi-branch",
+    "attempt": 7,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "39a1b331a96bee8c8afe5ae327164fe9e3970e70d791a3c8cc9f51e625050462",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "Recovery returned the newest record for each repository and recorded branch-slug identity, including separate branches for a multiply attached repository.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the final implementation after correcting the recovery boundary and branch-history eligibility; this supersedes the earlier candidate receipt."
+  },
+  {
+    "id": "write-back",
+    "attempt": 7,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "39a1b331a96bee8c8afe5ae327164fe9e3970e70d791a3c8cc9f51e625050462",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "Only the newest singly attached local or remote branch was written to checkout_branch; missing, changed, unknown, and multiply attached branches were not written.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the final implementation after correcting the recovery boundary and branch-history eligibility; this supersedes the earlier candidate receipt."
+  },
+  {
+    "id": "base-branch",
+    "attempt": 7,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "39a1b331a96bee8c8afe5ae327164fe9e3970e70d791a3c8cc9f51e625050462",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "Session recovery used the matching attachment base branch and did not infer one for an unmatched branch in a multiply attached repository.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the final implementation after correcting the recovery boundary and branch-history eligibility; this supersedes the earlier candidate receipt."
+  },
+  {
+    "id": "after-cleanup",
+    "attempt": 5,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "39a1b331a96bee8c8afe5ae327164fe9e3970e70d791a3c8cc9f51e625050462",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "Real SQLite history after cleanup returned one result per attached repository; the newer branch identity and compacted recovery head were written back, and detached repositories were omitted.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the final implementation after correcting the recovery boundary and branch-history eligibility; this supersedes the earlier candidate receipt."
+  },
+  {
+    "id": "read-errors",
+    "attempt": 2,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "39a1b331a96bee8c8afe5ae327164fe9e3970e70d791a3c8cc9f51e625050462",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "Attachment-read and branch-history-read failures returned an error before probing or writing checkout_branch.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the final implementation after correcting the recovery boundary and branch-history eligibility; this supersedes the earlier candidate receipt."
+  },
+  {
+    "id": "branch-only-records",
+    "attempt": 1,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "39a1b331a96bee8c8afe5ae327164fe9e3970e70d791a3c8cc9f51e625050462",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "SSH and local-executor branch-only rows without worktree_id produced no recovery result, no probe, and no checkout_branch write.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "local-adopted-worktree",
+    "attempt": 1,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "39a1b331a96bee8c8afe5ae327164fe9e3970e70d791a3c8cc9f51e625050462",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "A local-executor row with a nonempty worktree_id was reported and wrote the recovered checkout branch.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "start-recovered",
+    "attempt": 5,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "39a1b331a96bee8c8afe5ae327164fe9e3970e70d791a3c8cc9f51e625050462",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "Create and recreate used an unpublished recovered local branch, kept managed ownership through a second cycle, restored a compacted branch, and retained strict selected-remote-ref behavior for user-selected branches and PR snapshots.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the final implementation after correcting the recovery boundary and branch-history eligibility; this supersedes the earlier candidate receipt."
+  },
+  {
+    "id": "statuses",
+    "attempt": 8,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "3a3f86c736a931a0848fd9ba37a0c611843e1ece4574ddd84208955ef7a2ffb0",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "Local, remote-only, missing, changed, and canceled probes produced local, remote, missing, changed, and unknown statuses.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Prettier normalized the work-order scenario JSON only; reusing the final verbose backend pass because production and test inputs are unchanged."
+  },
+  {
+    "id": "multi-branch",
+    "attempt": 8,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "3a3f86c736a931a0848fd9ba37a0c611843e1ece4574ddd84208955ef7a2ffb0",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "Recovery returned the newest record for each repository and recorded branch-slug identity, including separate branches for a multiply attached repository.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Prettier normalized the work-order scenario JSON only; reusing the final verbose backend pass because production and test inputs are unchanged."
+  },
+  {
+    "id": "write-back",
+    "attempt": 8,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "3a3f86c736a931a0848fd9ba37a0c611843e1ece4574ddd84208955ef7a2ffb0",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "Only the newest singly attached local or remote branch was written to checkout_branch; missing, changed, unknown, and multiply attached branches were not written.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Prettier normalized the work-order scenario JSON only; reusing the final verbose backend pass because production and test inputs are unchanged."
+  },
+  {
+    "id": "base-branch",
+    "attempt": 8,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "3a3f86c736a931a0848fd9ba37a0c611843e1ece4574ddd84208955ef7a2ffb0",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "Session recovery used the matching attachment base branch and did not infer one for an unmatched branch in a multiply attached repository.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Prettier normalized the work-order scenario JSON only; reusing the final verbose backend pass because production and test inputs are unchanged."
+  },
+  {
+    "id": "after-cleanup",
+    "attempt": 6,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "3a3f86c736a931a0848fd9ba37a0c611843e1ece4574ddd84208955ef7a2ffb0",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "Real SQLite history after cleanup returned one result per attached repository; the newer branch identity and compacted recovery head were written back, and detached repositories were omitted.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Prettier normalized the work-order scenario JSON only; reusing the final verbose backend pass because production and test inputs are unchanged."
+  },
+  {
+    "id": "read-errors",
+    "attempt": 3,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "3a3f86c736a931a0848fd9ba37a0c611843e1ece4574ddd84208955ef7a2ffb0",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "Attachment-read and branch-history-read failures returned an error before probing or writing checkout_branch.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Prettier normalized the work-order scenario JSON only; reusing the final verbose backend pass because production and test inputs are unchanged."
+  },
+  {
+    "id": "branch-only-records",
+    "attempt": 2,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "3a3f86c736a931a0848fd9ba37a0c611843e1ece4574ddd84208955ef7a2ffb0",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "SSH and local-executor branch-only rows without worktree_id produced no recovery result, no probe, and no checkout_branch write.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Prettier normalized the work-order scenario JSON only; reusing the final verbose backend pass because production and test inputs are unchanged."
+  },
+  {
+    "id": "local-adopted-worktree",
+    "attempt": 2,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "3a3f86c736a931a0848fd9ba37a0c611843e1ece4574ddd84208955ef7a2ffb0",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "A local-executor row with a nonempty worktree_id was reported and wrote the recovered checkout branch.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Prettier normalized the work-order scenario JSON only; reusing the final verbose backend pass because production and test inputs are unchanged."
+  },
+  {
+    "id": "start-recovered",
+    "attempt": 6,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "3a3f86c736a931a0848fd9ba37a0c611843e1ece4574ddd84208955ef7a2ffb0",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "Create and recreate used an unpublished recovered local branch, kept managed ownership through a second cycle, restored a compacted branch, and retained strict selected-remote-ref behavior for user-selected branches and PR snapshots.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Prettier normalized the work-order scenario JSON only; reusing the final verbose backend pass because production and test inputs are unchanged."
   }
 ]
 ```

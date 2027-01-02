@@ -261,11 +261,11 @@ make build-backend build-web-e2e
 
 ```json
 {
-  "progress": "Implementation and scenario verification are complete against the current linked inputs.",
-  "files": "All scoped work-order inputs and tests are implemented.",
-  "evidence": "Current pass receipts, evidence hashes, and required UI captures are recorded in Results.",
-  "remaining": "No implementation work remains; the ready-for-review PR is the remaining delivery action.",
-  "next": "Run the final implementation handoff check, then commit, push, and open the ready PR."
+  "progress": "The desktop and phone multi-repository journeys and the public documentation scenario pass on the final implementation inputs.",
+  "files": "The browser journey covers cleanup timing, two named repository branches, task/subtask state, toast count, and resumed commits; the public guide covers restore behavior.",
+  "evidence": ".kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.xlchLDmm.log, .kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.bjbWrEeM.log, and .kandev-artifacts/runs/delivery-6609-20270102/recheck/public-doc-inspection.txt",
+  "remaining": "Physical-device validation is unavailable and remains the documented issue-closure gate; independent reviewer recheck and PR Delivery checks remain.",
+  "next": "Keep the gate visible while Delivery obtains reviewer recheck, resolves PR feedback, and completes CI."
 }
 ```
 
@@ -768,6 +768,77 @@ make build-backend build-web-e2e
     },
     "verdict": "pass",
     "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed."
+  },
+  {
+    "id": "integrated",
+    "attempt": 7,
+    "revision": "de76ab648df1b46b7fe88a0d19a9bd43956a0b76+dirty",
+    "digest": "985fe1758f768ab377128feec3d3ed5413cc499c304937fc2a138ea0f9f400ae",
+    "observed": "Desktop waited for cleanup to finish; phone unarchived immediately without asserting cleanup state. Both browser journeys restored the parent and subtask, returned one named branch result per repository, counted the subtask in the toast, and resumed each worktree on its original branch and commit. Desktop passed 12 tests and phone passed 8; physical-device validation remains an issue-closure gate.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.xlchLDmm.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.bjbWrEeM.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.xlchLDmm.log": "d610b9bc896149b5461af862758dcefb39a8f934bff73f0ae0515c5dc5371eb7",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.bjbWrEeM.log": "492a9c022c784d089d09c753c9074b927db54f58782117e8ae159bd36b6bc8da",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-multi-repo-desktop-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-restored-tasks.png": "6f403e6055ff96c652f1a8ce35565fb3b0abf70a3be23834f0be2fd5d689e72e",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-multi-repo-desktop-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-resumed-session.png": "9cc77482edfb0d35b0740d3d4991b5651e97c0040c5d9d33017a69d353717e9b",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-multi-repo-phone-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-restored-tasks.png": "e6318c08e8f3c7b424c11d0d3d4fe3f3bde6e16d49cfb5779c5c9ecaefd1910f",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-multi-repo-phone-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-resumed-session.png": "3a07be8617b650c60cc1ba7268f32a8fd6c25d723b8c970622f977ccb8bec849"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the integrated desktop and phone journeys after the branch-recovery and menu refresh fixes; screenshots cover the unchanged result and session layouts.",
+    "review": {
+      "desktop/tasks": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-multi-repo-desktop-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-restored-tasks.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The restored parent and children are available without another step.",
+        "visual_verdict": "pass",
+        "visual": "All task rows fit the desktop view."
+      },
+      "desktop/session": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-multi-repo-desktop-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-resumed-session.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The session resumes on the restored branches with their commits.",
+        "visual_verdict": "pass",
+        "visual": "Conversation and controls fit the desktop view."
+      },
+      "phone/tasks": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-multi-repo-phone-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-restored-tasks.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The restored parent and children are available in the phone list.",
+        "visual_verdict": "pass",
+        "visual": "Rows remain legible on the phone viewport."
+      },
+      "phone/session": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-multi-repo-phone-archives-and-restores-a-parent-across-repositories-then-resumes-it--multi-repo-resumed-session.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The session resumes on the restored branches with their commits.",
+        "visual_verdict": "pass",
+        "visual": "Conversation and controls fit the phone viewport."
+      }
+    }
+  },
+  {
+    "id": "docs",
+    "attempt": 7,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "985fe1758f768ab377128feec3d3ed5413cc499c304937fc2a138ea0f9f400ae",
+    "observed": "The public guide now describes the 20-second cleanup wait, current and archived task menu entries, archive impact details, branch-by-branch recovery, and explicit recovery when a branch is unavailable; documentation and specification validators passed.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/public-doc-inspection.txt",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.docs-receipts.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.specs-receipts.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/public-doc-inspection.txt": "68b257919d89ef038e963319e01279ff6b98b7bc9601fed6f8a3a552a7b6365a",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.docs-receipts.log": "400d213d79658abc2eb6787db5dd3637cc39029b99b6d18e3e1d7a4dc1e71604",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.specs-receipts.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
+    },
+    "verdict": "pass",
+    "command": "python3 scripts/list-docs.py validate",
+    "resolution": "Reread and validated the final public guide after the documentation correction."
   }
 ]
 ```

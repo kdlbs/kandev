@@ -104,7 +104,7 @@ Each UI order states which structural choices are required.
 
 ## Verification results
 
-All six work orders have current passing receipts against their linked inputs. Focused Go service, handler, worktree and orchestrator checks passed; the changed web tests, typecheck, i18n pseudo generation and catalog check passed; external OpenAPI validation passed. Desktop and phone integrated E2E batches passed (12 and 8 tests). Documentation validation and spec lint passed. The optional `i18n:zh-hant` generator still reports pre-existing Simplified Chinese residue; it is outside the required checks.
+All six work orders have current passing receipts. Focused Go handler, service, orchestrator, and worktree regressions; web unit tests, typecheck, i18n; external OpenAPI validation; desktop and phone E2E; documentation validation; and specification lint passed. Physical-device validation remains an issue-closure gate. The optional `i18n:zh-hant` generator still reports pre-existing Simplified Chinese residue; it is outside the required checks.
 
 ## Risks
 

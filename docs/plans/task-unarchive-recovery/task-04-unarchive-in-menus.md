@@ -23,9 +23,6 @@ system_design:
   - ../../specs/tasks/system-design/task-actions-menu.md
 ---
 
-
-
-
 # Task 04: Offer Unarchive in archived task menus
 
 ## Summary
@@ -118,26 +115,17 @@ UI-02 shows the sidebar row menu and UI-03 the phone action sheet (004.1, 004.2)
       "action": "unarchive from the row menu with a delayed response and retry while pending; then unarchive the currently open task from its sidebar row",
       "expected": "one request for the delayed action; the row leaves; the open task, URL, and conversation stay; the current archived task refreshes its detail state",
       "check": "unarchive-menus.spec.ts",
-      "surfaces": [
-        "desktop/sidebar",
-        "desktop/detail"
-      ]
+      "surfaces": ["desktop/sidebar", "desktop/detail"]
     },
     {
       "id": "phone-menus",
-      "ac": [
-        "AC-TASKS-UNARCHIVE-004.2",
-        "AC-TASKS-UNARCHIVE-004.5"
-      ],
+      "ac": ["AC-TASKS-UNARCHIVE-004.2", "AC-TASKS-UNARCHIVE-004.5"],
       "owner": "04-unarchive-in-menus",
       "setup": "an archived task on a phone, then an archived task open while its task switcher is visible",
       "action": "unarchive from the Tasks page and task switcher, including the currently open task",
       "expected": "the target is at least 44 CSS px, the row leaves, the list stays open, and current task details refresh after unarchive",
       "check": "mobile-unarchive-menus.spec.ts",
-      "surfaces": [
-        "phone/tasks",
-        "phone/switcher"
-      ]
+      "surfaces": ["phone/tasks", "phone/switcher"]
     }
   ]
 }
@@ -208,11 +196,11 @@ make build-backend build-web-e2e
 
 ```json
 {
-  "progress": "Implementation and scenario verification are complete against the current linked inputs.",
-  "files": "All scoped work-order inputs and tests are implemented.",
-  "evidence": "Current pass receipts, evidence hashes, and required UI captures are recorded in Results.",
-  "remaining": "No implementation work remains; the ready-for-review PR is the remaining delivery action.",
-  "next": "Run the final implementation handoff check, then commit, push, and open the ready PR."
+  "progress": "All menu-entry, desktop, phone, and open-task refresh scenarios pass on the final implementation commit.",
+  "files": "Shared task menu entries and the desktop sidebar/phone switcher unarchive refresh paths are covered by current unit and browser runs.",
+  "evidence": ".kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.web-unit-final.8FgrSh19.log, .kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.xlchLDmm.log, and .kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.bjbWrEeM.log",
+  "remaining": "Independent reviewer recheck and PR Delivery checks remain.",
+  "next": "Keep this order done while Delivery completes reviewer recheck, CI, and thread resolution."
 }
 ```
 
@@ -650,9 +638,7 @@ make build-backend build-web-e2e
     "digest": "966c3bdc7b6bd63109a81a6396ecef7583d1cd003bd7e395e3a42125b81d01e1",
     "command": "pnpm --dir apps/web test -- lib/kanban/task-actions-menu-entries.test.ts hooks/use-unarchive-task.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-menus.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-menus.spec.ts",
     "observed": "Archived entries placed Unarchive immediately above Delete, omitted the leading separator without a plugin action, and excluded Unarchive for active tasks.",
-    "evidence": [
-      "apps/web/lib/kanban/task-actions-menu-entries.test.ts"
-    ],
+    "evidence": ["apps/web/lib/kanban/task-actions-menu-entries.test.ts"],
     "sha256": {
       "apps/web/lib/kanban/task-actions-menu-entries.test.ts": "d4a5b95d328a3644c51adbdb29d27d7e6243beb307f84ed0c32bf2645f276607"
     },
@@ -666,9 +652,7 @@ make build-backend build-web-e2e
     "digest": "966c3bdc7b6bd63109a81a6396ecef7583d1cd003bd7e395e3a42125b81d01e1",
     "command": "pnpm --dir apps/web test -- lib/kanban/task-actions-menu-entries.test.ts hooks/use-unarchive-task.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-menus.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-menus.spec.ts",
     "observed": "Desktop sidebar and detail menus unarchived in place; the active conversation and URL remained intact.",
-    "evidence": [
-      "apps/web/e2e/tests/task/unarchive-menus.spec.ts"
-    ],
+    "evidence": ["apps/web/e2e/tests/task/unarchive-menus.spec.ts"],
     "sha256": {
       "apps/web/e2e/tests/task/unarchive-menus.spec.ts": "64b522a49f6d93b15d5806765c99e82c17bd1bac3d0acb98020b2f3259098d2e",
       "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-menus-desktop-unarchives-from-the-sidebar-without-moving-the-open-conversation--desktop-sidebar-unarchive-menu.png": "dadc725002f0e7cadde5193e7e223f611af607670e4abbcd7ae45f775a506fa3",
@@ -700,9 +684,7 @@ make build-backend build-web-e2e
     "digest": "966c3bdc7b6bd63109a81a6396ecef7583d1cd003bd7e395e3a42125b81d01e1",
     "command": "pnpm --dir apps/web test -- lib/kanban/task-actions-menu-entries.test.ts hooks/use-unarchive-task.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-menus.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-menus.spec.ts",
     "observed": "Phone Tasks and switcher sheets unarchived without closing the list or conversation; action targets remained touch-sized.",
-    "evidence": [
-      "apps/web/e2e/tests/task/mobile-unarchive-menus.spec.ts"
-    ],
+    "evidence": ["apps/web/e2e/tests/task/mobile-unarchive-menus.spec.ts"],
     "sha256": {
       "apps/web/e2e/tests/task/mobile-unarchive-menus.spec.ts": "aaa3e76c7edb4100fab9a9e83cb2b5e3c2979c510f61bb64366ab970a3b2f5d5",
       "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-menus-phone-tasks-page-unarchives-from-the-row-action-sheet-and-keeps-the-list-open--phone-tasks-unarchive-action-sheet.png": "8aa42184c79aa79a8b8f4e166fb2d7d9621e4ea4361d5487858be0bc59b71aaa",
@@ -734,9 +716,7 @@ make build-backend build-web-e2e
     "digest": "3313cdf35b144ca10aa91daedeb6e7219dfac63ee4962bff2de99c63c000b134",
     "command": "pnpm --dir apps/web test -- lib/kanban/task-actions-menu-entries.test.ts hooks/use-unarchive-task.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-menus.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-menus.spec.ts",
     "observed": "Archived entries placed Unarchive immediately above Delete, omitted the leading separator without a plugin action, and excluded Unarchive for active tasks.",
-    "evidence": [
-      "apps/web/lib/kanban/task-actions-menu-entries.test.ts"
-    ],
+    "evidence": ["apps/web/lib/kanban/task-actions-menu-entries.test.ts"],
     "sha256": {
       "apps/web/lib/kanban/task-actions-menu-entries.test.ts": "d4a5b95d328a3644c51adbdb29d27d7e6243beb307f84ed0c32bf2645f276607"
     },
@@ -750,9 +730,7 @@ make build-backend build-web-e2e
     "digest": "3313cdf35b144ca10aa91daedeb6e7219dfac63ee4962bff2de99c63c000b134",
     "command": "pnpm --dir apps/web test -- lib/kanban/task-actions-menu-entries.test.ts hooks/use-unarchive-task.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-menus.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-menus.spec.ts",
     "observed": "Desktop sidebar and detail menus unarchived in place; the active conversation and URL remained intact.",
-    "evidence": [
-      "apps/web/e2e/tests/task/unarchive-menus.spec.ts"
-    ],
+    "evidence": ["apps/web/e2e/tests/task/unarchive-menus.spec.ts"],
     "sha256": {
       "apps/web/e2e/tests/task/unarchive-menus.spec.ts": "64b522a49f6d93b15d5806765c99e82c17bd1bac3d0acb98020b2f3259098d2e",
       "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-menus-desktop-unarchives-from-the-sidebar-without-moving-the-open-conversation--desktop-sidebar-unarchive-menu.png": "dadc725002f0e7cadde5193e7e223f611af607670e4abbcd7ae45f775a506fa3",
@@ -784,9 +762,7 @@ make build-backend build-web-e2e
     "digest": "3313cdf35b144ca10aa91daedeb6e7219dfac63ee4962bff2de99c63c000b134",
     "command": "pnpm --dir apps/web test -- lib/kanban/task-actions-menu-entries.test.ts hooks/use-unarchive-task.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-menus.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-menus.spec.ts",
     "observed": "Phone Tasks and switcher sheets unarchived without closing the list or conversation; action targets remained touch-sized.",
-    "evidence": [
-      "apps/web/e2e/tests/task/mobile-unarchive-menus.spec.ts"
-    ],
+    "evidence": ["apps/web/e2e/tests/task/mobile-unarchive-menus.spec.ts"],
     "sha256": {
       "apps/web/e2e/tests/task/mobile-unarchive-menus.spec.ts": "aaa3e76c7edb4100fab9a9e83cb2b5e3c2979c510f61bb64366ab970a3b2f5d5",
       "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-menus-phone-tasks-page-unarchives-from-the-row-action-sheet-and-keeps-the-list-open--phone-tasks-unarchive-action-sheet.png": "8aa42184c79aa79a8b8f4e166fb2d7d9621e4ea4361d5487858be0bc59b71aaa",
@@ -794,6 +770,168 @@ make build-backend build-web-e2e
     },
     "verdict": "pass",
     "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed.",
+    "review": {
+      "phone/tasks": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-menus-phone-tasks-page-unarchives-from-the-row-action-sheet-and-keeps-the-list-open--phone-tasks-unarchive-action-sheet.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The task action sheet exposes Unarchive without another navigation step.",
+        "visual_verdict": "pass",
+        "visual": "The row action target meets the touch-size requirement and the list stays open."
+      },
+      "phone/switcher": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-menus-phone-task-switcher-unarchives-without-closing-the-list-or-conversation--phone-switcher-unarchive-action-sheet.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The switcher action sheet exposes Unarchive without closing the current conversation.",
+        "visual_verdict": "pass",
+        "visual": "The task name and actions fit the phone sheet."
+      }
+    }
+  },
+  {
+    "id": "entries",
+    "attempt": 8,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "2487627f1d9f0a9a756075273b5eb12cea3dab650c3e2236da1668f335f3a601",
+    "observed": "Menu entries kept Unarchive ahead of Delete, omitted the leading separator, and hid Unarchive for active tasks.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.web-unit-final.8FgrSh19.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.web-unit-final.8FgrSh19.log": "25da3ea7bd24d09578c3b19d8c117224d8a2f02555ade6cde66a49e613437daf"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the focused web checks and desktop/phone browser journeys after adding the open-task refresh path; prior menu screenshots remain representative because menu layout and copy did not change."
+  },
+  {
+    "id": "desktop-menus",
+    "attempt": 8,
+    "revision": "de76ab648df1b46b7fe88a0d19a9bd43956a0b76+dirty",
+    "digest": "2487627f1d9f0a9a756075273b5eb12cea3dab650c3e2236da1668f335f3a601",
+    "observed": "Desktop delayed unarchive made one request; the row left the archive list, and unarchiving the currently open task refreshed its detail state without navigation.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.xlchLDmm.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.xlchLDmm.log": "d610b9bc896149b5461af862758dcefb39a8f934bff73f0ae0515c5dc5371eb7",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-menus-desktop-unarchives-from-the-sidebar-without-moving-the-open-conversation--desktop-sidebar-unarchive-menu.png": "dadc725002f0e7cadde5193e7e223f611af607670e4abbcd7ae45f775a506fa3",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-menus-desktop-detail-menu-unarchives-in-place--desktop-detail-unarchive-menu.png": "7ca58261be8eb56a19bb2b79659640d5e9759d9364f280a7a710a1dc3781dde4"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the focused web checks and desktop/phone browser journeys after adding the open-task refresh path; prior menu screenshots remain representative because menu layout and copy did not change.",
+    "review": {
+      "desktop/sidebar": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-menus-desktop-unarchives-from-the-sidebar-without-moving-the-open-conversation--desktop-sidebar-unarchive-menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Unarchive is available from the archived row without leaving the active conversation.",
+        "visual_verdict": "pass",
+        "visual": "The action order matches UI-02 and the list remains visible."
+      },
+      "desktop/detail": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-menus-desktop-detail-menu-unarchives-in-place--desktop-detail-unarchive-menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The detail menu unarchives the task in place.",
+        "visual_verdict": "pass",
+        "visual": "Unarchive appears directly above Delete."
+      }
+    }
+  },
+  {
+    "id": "phone-menus",
+    "attempt": 8,
+    "revision": "de76ab648df1b46b7fe88a0d19a9bd43956a0b76+dirty",
+    "digest": "2487627f1d9f0a9a756075273b5eb12cea3dab650c3e2236da1668f335f3a601",
+    "observed": "Phone row actions remained touch-sized; the Tasks list and switcher stayed open, and unarchiving the current task refreshed its detail state.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.bjbWrEeM.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.bjbWrEeM.log": "492a9c022c784d089d09c753c9074b927db54f58782117e8ae159bd36b6bc8da",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-menus-phone-tasks-page-unarchives-from-the-row-action-sheet-and-keeps-the-list-open--phone-tasks-unarchive-action-sheet.png": "8aa42184c79aa79a8b8f4e166fb2d7d9621e4ea4361d5487858be0bc59b71aaa",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-menus-phone-task-switcher-unarchives-without-closing-the-list-or-conversation--phone-switcher-unarchive-action-sheet.png": "d7211ed162e84387d9487aa6227622eec60bdc81e7028d3a4b846d716f2db0ac"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the focused web checks and desktop/phone browser journeys after adding the open-task refresh path; prior menu screenshots remain representative because menu layout and copy did not change.",
+    "review": {
+      "phone/tasks": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-menus-phone-tasks-page-unarchives-from-the-row-action-sheet-and-keeps-the-list-open--phone-tasks-unarchive-action-sheet.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The task action sheet exposes Unarchive without another navigation step.",
+        "visual_verdict": "pass",
+        "visual": "The row action target meets the touch-size requirement and the list stays open."
+      },
+      "phone/switcher": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-menus-phone-task-switcher-unarchives-without-closing-the-list-or-conversation--phone-switcher-unarchive-action-sheet.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The switcher action sheet exposes Unarchive without closing the current conversation.",
+        "visual_verdict": "pass",
+        "visual": "The task name and actions fit the phone sheet."
+      }
+    }
+  },
+  {
+    "id": "entries",
+    "attempt": 9,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "77605f924c36e51a72adf598628006f2cd74978ed5558aa314a5947743af2ce6",
+    "observed": "Menu entries kept Unarchive ahead of Delete, omitted the leading separator, and hid Unarchive for active tasks.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.web-unit-final.8FgrSh19.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.web-unit-final.8FgrSh19.log": "25da3ea7bd24d09578c3b19d8c117224d8a2f02555ade6cde66a49e613437daf"
+    },
+    "verdict": "pass",
+    "resolution": "Prettier normalized the work-order scenario JSON only; reusing the latest pass because product and test inputs are unchanged."
+  },
+  {
+    "id": "desktop-menus",
+    "attempt": 9,
+    "revision": "de76ab648df1b46b7fe88a0d19a9bd43956a0b76+dirty",
+    "digest": "77605f924c36e51a72adf598628006f2cd74978ed5558aa314a5947743af2ce6",
+    "observed": "Desktop delayed unarchive made one request; the row left the archive list, and unarchiving the currently open task refreshed its detail state without navigation.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.xlchLDmm.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.xlchLDmm.log": "d610b9bc896149b5461af862758dcefb39a8f934bff73f0ae0515c5dc5371eb7",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-menus-desktop-unarchives-from-the-sidebar-without-moving-the-open-conversation--desktop-sidebar-unarchive-menu.png": "dadc725002f0e7cadde5193e7e223f611af607670e4abbcd7ae45f775a506fa3",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-menus-desktop-detail-menu-unarchives-in-place--desktop-detail-unarchive-menu.png": "7ca58261be8eb56a19bb2b79659640d5e9759d9364f280a7a710a1dc3781dde4"
+    },
+    "verdict": "pass",
+    "resolution": "Prettier normalized the work-order scenario JSON only; reusing the latest pass because product and test inputs are unchanged.",
+    "review": {
+      "desktop/sidebar": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-menus-desktop-unarchives-from-the-sidebar-without-moving-the-open-conversation--desktop-sidebar-unarchive-menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Unarchive is available from the archived row without leaving the active conversation.",
+        "visual_verdict": "pass",
+        "visual": "The action order matches UI-02 and the list remains visible."
+      },
+      "desktop/detail": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-menus-desktop-detail-menu-unarchives-in-place--desktop-detail-unarchive-menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The detail menu unarchives the task in place.",
+        "visual_verdict": "pass",
+        "visual": "Unarchive appears directly above Delete."
+      }
+    }
+  },
+  {
+    "id": "phone-menus",
+    "attempt": 9,
+    "revision": "de76ab648df1b46b7fe88a0d19a9bd43956a0b76+dirty",
+    "digest": "77605f924c36e51a72adf598628006f2cd74978ed5558aa314a5947743af2ce6",
+    "observed": "Phone row actions remained touch-sized; the Tasks list and switcher stayed open, and unarchiving the current task refreshed its detail state.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.bjbWrEeM.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.bjbWrEeM.log": "492a9c022c784d089d09c753c9074b927db54f58782117e8ae159bd36b6bc8da",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-menus-phone-tasks-page-unarchives-from-the-row-action-sheet-and-keeps-the-list-open--phone-tasks-unarchive-action-sheet.png": "8aa42184c79aa79a8b8f4e166fb2d7d9621e4ea4361d5487858be0bc59b71aaa",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-menus-phone-task-switcher-unarchives-without-closing-the-list-or-conversation--phone-switcher-unarchive-action-sheet.png": "d7211ed162e84387d9487aa6227622eec60bdc81e7028d3a4b846d716f2db0ac"
+    },
+    "verdict": "pass",
+    "resolution": "Prettier normalized the work-order scenario JSON only; reusing the latest pass because product and test inputs are unchanged.",
     "review": {
       "phone/tasks": {
         "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-menus-phone-tasks-page-unarchives-from-the-row-action-sheet-and-keeps-the-list-open--phone-tasks-unarchive-action-sheet.png",

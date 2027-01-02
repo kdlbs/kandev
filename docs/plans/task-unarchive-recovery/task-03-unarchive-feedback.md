@@ -114,7 +114,11 @@ UI-01 shows the result toasts (002.1 to 002.7) and the retry message (001.2). Re
     },
     {
       "id": "hook",
-      "ac": ["AC-TASKS-UNARCHIVE-001.2", "AC-TASKS-UNARCHIVE-001.6", "AC-TASKS-UNARCHIVE-002.8"],
+      "ac": [
+        "AC-TASKS-UNARCHIVE-001.2",
+        "AC-TASKS-UNARCHIVE-001.6",
+        "AC-TASKS-UNARCHIVE-002.8"
+      ],
       "owner": "03-unarchive-feedback",
       "setup": "success, already active, 409, 503, and two quick calls",
       "action": "run the hook",
@@ -214,11 +218,11 @@ client types against their final responses, and run the browser scenario on them
 
 ```json
 {
-  "progress": "Implementation and scenario verification are complete against the current linked inputs.",
-  "files": "All scoped work-order inputs and tests are implemented.",
-  "evidence": "Current pass receipts, evidence hashes, and required UI captures are recorded in Results.",
-  "remaining": "No implementation work remains; the ready-for-review PR is the remaining delivery action.",
-  "next": "Run the final implementation handoff check, then commit, push, and open the ready PR."
+  "progress": "All toast, shared-hook, and detail-refresh scenarios pass on the final implementation commit.",
+  "files": "The response types, toast builder, locale copy, shared hook, and task-detail refresh handler are covered by current unit and browser runs.",
+  "evidence": ".kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.web-unit-final.8FgrSh19.log, .kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.xlchLDmm.log, and .kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.bjbWrEeM.log",
+  "remaining": "Independent reviewer recheck and PR Delivery checks remain.",
+  "next": "Keep this order done while Delivery completes reviewer recheck, CI, and thread resolution."
 }
 ```
 
@@ -587,9 +591,7 @@ client types against their final responses, and run the browser scenario on them
     "digest": "61fd9c32ee8ca33831adac284632d7b0186f17f1c9e9f8b793bc941b7bf089fe",
     "command": "pnpm --dir apps/web test -- lib/tasks/unarchive-feedback.test.ts hooks/use-unarchive-task.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-storage-recovery.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-detail-toast.spec.ts",
     "observed": "Result copy kept the title first, warning order, repository names, three-branch limit, and ten-second warning duration.",
-    "evidence": [
-      "apps/web/lib/tasks/unarchive-feedback.test.ts"
-    ],
+    "evidence": ["apps/web/lib/tasks/unarchive-feedback.test.ts"],
     "sha256": {
       "apps/web/lib/tasks/unarchive-feedback.test.ts": "3f77c6919c36ac94ccf955bd5ea08f9e35e68b759ef8a9dcc21add8a8767c6ed"
     },
@@ -603,9 +605,7 @@ client types against their final responses, and run the browser scenario on them
     "digest": "61fd9c32ee8ca33831adac284632d7b0186f17f1c9e9f8b793bc941b7bf089fe",
     "command": "pnpm --dir apps/web test -- lib/tasks/unarchive-feedback.test.ts hooks/use-unarchive-task.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-storage-recovery.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-detail-toast.spec.ts",
     "observed": "The shared hook deduplicated task requests and only signaled active restored tasks to callers.",
-    "evidence": [
-      "apps/web/hooks/use-unarchive-task.test.tsx"
-    ],
+    "evidence": ["apps/web/hooks/use-unarchive-task.test.tsx"],
     "sha256": {
       "apps/web/hooks/use-unarchive-task.test.tsx": "6e5aa54eaf899ce717582ccfb93baa1373c194f5bcae072ff6347783049d846e"
     },
@@ -655,9 +655,7 @@ client types against their final responses, and run the browser scenario on them
     "digest": "a69c68f4266a7b643143593fe7469a54c92b62806f590cd8915f44fac696b679",
     "command": "pnpm --dir apps/web test -- lib/tasks/unarchive-feedback.test.ts hooks/use-unarchive-task.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-storage-recovery.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-detail-toast.spec.ts",
     "observed": "Result copy kept the title first, warning order, repository names, three-branch limit, and ten-second warning duration.",
-    "evidence": [
-      "apps/web/lib/tasks/unarchive-feedback.test.ts"
-    ],
+    "evidence": ["apps/web/lib/tasks/unarchive-feedback.test.ts"],
     "sha256": {
       "apps/web/lib/tasks/unarchive-feedback.test.ts": "3f77c6919c36ac94ccf955bd5ea08f9e35e68b759ef8a9dcc21add8a8767c6ed"
     },
@@ -671,9 +669,7 @@ client types against their final responses, and run the browser scenario on them
     "digest": "a69c68f4266a7b643143593fe7469a54c92b62806f590cd8915f44fac696b679",
     "command": "pnpm --dir apps/web test -- lib/tasks/unarchive-feedback.test.ts hooks/use-unarchive-task.test.tsx; pnpm --dir apps/web e2e:run --project chromium tests/task/unarchive-storage-recovery.spec.ts; pnpm --dir apps/web e2e:run --project mobile-chrome tests/task/mobile-unarchive-detail-toast.spec.ts",
     "observed": "The shared hook deduplicated task requests and only signaled active restored tasks to callers.",
-    "evidence": [
-      "apps/web/hooks/use-unarchive-task.test.tsx"
-    ],
+    "evidence": ["apps/web/hooks/use-unarchive-task.test.tsx"],
     "sha256": {
       "apps/web/hooks/use-unarchive-task.test.tsx": "6e5aa54eaf899ce717582ccfb93baa1373c194f5bcae072ff6347783049d846e"
     },
@@ -699,6 +695,146 @@ client types against their final responses, and run the browser scenario on them
     },
     "verdict": "pass",
     "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed.",
+    "review": {
+      "desktop/detail": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-storage-recovery-unarchive-warns-when-a-quarantined-workspace-cannot-be-restored--task-unarchive-storage-warning.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The warning follows the result title and stays inside the detail surface.",
+        "visual_verdict": "pass",
+        "visual": "The toast text and close control fit the desktop container; the host path stays hidden."
+      },
+      "phone/detail": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-detail-toast-phone-unarchive-shows-the-stored-file-warning-without-exposing-its-path--phone-unarchive-storage-warning.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same warning is visible without adding controls or navigation.",
+        "visual_verdict": "pass",
+        "visual": "The text and close control fit the phone viewport; the host path stays hidden."
+      }
+    }
+  },
+  {
+    "id": "toast",
+    "attempt": 8,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "10967c9cb942e0a0a73f3b124f4027d0c4245cc98eaa1eec1c1c2e08a10b6277",
+    "command": "pnpm --dir apps/web test -- lib/tasks/unarchive-feedback.test.ts",
+    "observed": "The toast title and warning order stayed correct; workspace paths remained hidden and branch details stayed capped.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.web-unit-final.8FgrSh19.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.i18n-final.WsJK6Zs1.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.web-unit-final.8FgrSh19.log": "25da3ea7bd24d09578c3b19d8c117224d8a2f02555ade6cde66a49e613437daf",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.i18n-final.WsJK6Zs1.log": "6a9d2a0703600d1712a48458e61a4a96978e27e08232d83b8a18b81709496727"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked current web behavior after the sidebar and phone switcher detail-refresh paths were added; the UI layout and copy remain unchanged."
+  },
+  {
+    "id": "hook",
+    "attempt": 8,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "10967c9cb942e0a0a73f3b124f4027d0c4245cc98eaa1eec1c1c2e08a10b6277",
+    "command": "pnpm --dir apps/web test -- hooks/use-unarchive-task.test.tsx lib/kanban/task-actions-menu-entries.test.ts",
+    "observed": "The hook deduplicated calls by task ID and returned settled state; active and server errors mapped correctly.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.web-unit-final.8FgrSh19.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.web-unit-final.8FgrSh19.log": "25da3ea7bd24d09578c3b19d8c117224d8a2f02555ade6cde66a49e613437daf"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked current web behavior after the sidebar and phone switcher detail-refresh paths were added; the UI layout and copy remain unchanged."
+  },
+  {
+    "id": "detail-toast",
+    "attempt": 8,
+    "revision": "de76ab648df1b46b7fe88a0d19a9bd43956a0b76+dirty",
+    "digest": "10967c9cb942e0a0a73f3b124f4027d0c4245cc98eaa1eec1c1c2e08a10b6277",
+    "command": "pnpm e2e:run (desktop and mobile unarchive detail scenarios)",
+    "observed": "Desktop and phone browser scenarios passed; the warning stayed visible, private paths stayed hidden, and archived controls disappeared after successful detail unarchive.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.xlchLDmm.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.bjbWrEeM.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.xlchLDmm.log": "d610b9bc896149b5461af862758dcefb39a8f934bff73f0ae0515c5dc5371eb7",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.bjbWrEeM.log": "492a9c022c784d089d09c753c9074b927db54f58782117e8ae159bd36b6bc8da",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-storage-recovery-unarchive-warns-when-a-quarantined-workspace-cannot-be-restored--task-unarchive-storage-warning.png": "8937894db4287ff9847f9d4a99f80d1a319d84817fc368a3b533f91765dd138b",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-detail-toast-phone-unarchive-shows-the-stored-file-warning-without-exposing-its-path--phone-unarchive-storage-warning.png": "c4ae1ef7bce456f7a789a618115d5129862284d454d54ee661ad4e4a886d606a"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked current web behavior after the sidebar and phone switcher detail-refresh paths were added; the UI layout and copy remain unchanged.",
+    "review": {
+      "desktop/detail": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-storage-recovery-unarchive-warns-when-a-quarantined-workspace-cannot-be-restored--task-unarchive-storage-warning.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The warning follows the result title and stays inside the detail surface.",
+        "visual_verdict": "pass",
+        "visual": "The toast text and close control fit the desktop container; the host path stays hidden."
+      },
+      "phone/detail": {
+        "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-detail-toast-phone-unarchive-shows-the-stored-file-warning-without-exposing-its-path--phone-unarchive-storage-warning.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same warning is visible without adding controls or navigation.",
+        "visual_verdict": "pass",
+        "visual": "The text and close control fit the phone viewport; the host path stays hidden."
+      }
+    }
+  },
+  {
+    "id": "toast",
+    "attempt": 9,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "f1c7ead7e76e96a4a190902164313a53f527b306982110e5ffd18b5dbd856f56",
+    "command": "pnpm --dir apps/web test -- lib/tasks/unarchive-feedback.test.ts",
+    "observed": "The toast title and warning order stayed correct; workspace paths remained hidden and branch details stayed capped.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.web-unit-final.8FgrSh19.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.i18n-final.WsJK6Zs1.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.web-unit-final.8FgrSh19.log": "25da3ea7bd24d09578c3b19d8c117224d8a2f02555ade6cde66a49e613437daf",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.i18n-final.WsJK6Zs1.log": "6a9d2a0703600d1712a48458e61a4a96978e27e08232d83b8a18b81709496727"
+    },
+    "verdict": "pass",
+    "resolution": "Prettier normalized the work-order scenario JSON only; reusing the latest pass because product and test inputs are unchanged."
+  },
+  {
+    "id": "hook",
+    "attempt": 9,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "f1c7ead7e76e96a4a190902164313a53f527b306982110e5ffd18b5dbd856f56",
+    "command": "pnpm --dir apps/web test -- hooks/use-unarchive-task.test.tsx lib/kanban/task-actions-menu-entries.test.ts",
+    "observed": "The hook deduplicated calls by task ID and returned settled state; active and server errors mapped correctly.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.web-unit-final.8FgrSh19.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.web-unit-final.8FgrSh19.log": "25da3ea7bd24d09578c3b19d8c117224d8a2f02555ade6cde66a49e613437daf"
+    },
+    "verdict": "pass",
+    "resolution": "Prettier normalized the work-order scenario JSON only; reusing the latest pass because product and test inputs are unchanged."
+  },
+  {
+    "id": "detail-toast",
+    "attempt": 9,
+    "revision": "de76ab648df1b46b7fe88a0d19a9bd43956a0b76+dirty",
+    "digest": "f1c7ead7e76e96a4a190902164313a53f527b306982110e5ffd18b5dbd856f56",
+    "command": "pnpm e2e:run (desktop and mobile unarchive detail scenarios)",
+    "observed": "Desktop and phone browser scenarios passed; the warning stayed visible, private paths stayed hidden, and archived controls disappeared after successful detail unarchive.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.xlchLDmm.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.bjbWrEeM.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.xlchLDmm.log": "d610b9bc896149b5461af862758dcefb39a8f934bff73f0ae0515c5dc5371eb7",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.e2e.bjbWrEeM.log": "492a9c022c784d089d09c753c9074b927db54f58782117e8ae159bd36b6bc8da",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-storage-recovery-unarchive-warns-when-a-quarantined-workspace-cannot-be-restored--task-unarchive-storage-warning.png": "8937894db4287ff9847f9d4a99f80d1a319d84817fc368a3b533f91765dd138b",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/phone/mobile-unarchive-detail-toast-phone-unarchive-shows-the-stored-file-warning-without-exposing-its-path--phone-unarchive-storage-warning.png": "c4ae1ef7bce456f7a789a618115d5129862284d454d54ee661ad4e4a886d606a"
+    },
+    "verdict": "pass",
+    "resolution": "Prettier normalized the work-order scenario JSON only; reusing the latest pass because product and test inputs are unchanged.",
     "review": {
       "desktop/detail": {
         "capture": "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/screenshots/desktop/unarchive-storage-recovery-unarchive-warns-when-a-quarantined-workspace-cannot-be-restored--task-unarchive-storage-warning.png",

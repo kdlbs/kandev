@@ -20,7 +20,6 @@ system_design:
   - ../../specs/tasks/system-design/task-unarchive.md
 ---
 
-
 # Task 01: Make unarchive wait for cleanup and report the real result
 
 ## Summary
@@ -202,11 +201,11 @@ None.
 
 ```json
 {
-  "progress": "Implementation and scenario verification are complete against the current linked inputs.",
-  "files": "All scoped work-order inputs and tests are implemented.",
-  "evidence": "Current pass receipts, evidence hashes, and required UI captures are recorded in Results.",
-  "remaining": "No implementation work remains; the ready-for-review PR is the remaining delivery action.",
-  "next": "Run the final implementation handoff check, then commit, push, and open the ready PR."
+  "progress": "All seven scenarios pass on the final implementation commit.",
+  "files": "The unarchive wait, readback retry, recovery boundaries, response contracts, and regression tests are present in f289992222c89e1d19b6810579f401f656a86ed1.",
+  "evidence": ".kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log and .kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.external-openapi.XN00gyhD.log",
+  "remaining": "Independent reviewer recheck and PR Delivery checks remain.",
+  "next": "Keep this order done while Delivery completes reviewer recheck, CI, and thread resolution."
 }
 ```
 
@@ -829,6 +828,119 @@ None.
     },
     "verdict": "pass",
     "resolution": "Refreshed the passing receipt for the declared inputs at committed code head aeecae09a57cd25bd480675cc39ab4471882507a; the implementation and scenarios are unchanged, and the affected focused checks passed."
+  },
+  {
+    "id": "wait",
+    "attempt": 8,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "73bcb45a2a7f280e04e3164471fc504eb1eefe1ede15caa4addb9807026dea76",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "Cleanup wait held ordinary and cascade restores until cleanup finished.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the final implementation after correcting the recovery boundary and branch-history eligibility; this supersedes the earlier candidate receipt."
+  },
+  {
+    "id": "timeout",
+    "attempt": 8,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "73bcb45a2a7f280e04e3164471fc504eb1eefe1ede15caa4addb9807026dea76",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "A stuck cleanup returned 409, kept the cascade archived, and requeued cleanup; active tasks received no recovery writes.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the final implementation after correcting the recovery boundary and branch-history eligibility; this supersedes the earlier candidate receipt."
+  },
+  {
+    "id": "restore-deadline",
+    "attempt": 3,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "73bcb45a2a7f280e04e3164471fc504eb1eefe1ede15caa4addb9807026dea76",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "A manual root and cascade completed restore under the operation deadline after the shorter cleanup wait.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the final implementation after correcting the recovery boundary and branch-history eligibility; this supersedes the earlier candidate receipt."
+  },
+  {
+    "id": "follow-up",
+    "attempt": 8,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "73bcb45a2a7f280e04e3164471fc504eb1eefe1ede15caa4addb9807026dea76",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "Confirmed active tasks received branch and workspace follow-up recovery; an archived result returned 503 without claiming success.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the final implementation after correcting the recovery boundary and branch-history eligibility; this supersedes the earlier candidate receipt."
+  },
+  {
+    "id": "idempotent",
+    "attempt": 8,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "73bcb45a2a7f280e04e3164471fc504eb1eefe1ede15caa4addb9807026dea76",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "An already-active task returned already_active with no branch/workspace recovery call or checkout_branch write.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the final implementation after correcting the recovery boundary and branch-history eligibility; this supersedes the earlier candidate receipt."
+  },
+  {
+    "id": "readback-retry",
+    "attempt": 1,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "73bcb45a2a7f280e04e3164471fc504eb1eefe1ede15caa4addb9807026dea76",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "A transient first read failure recovered in the same request; three failed reads returned 503 with no recovery.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "external",
+    "attempt": 8,
+    "revision": "f289992222c89e1d19b6810579f401f656a86ed1",
+    "digest": "73bcb45a2a7f280e04e3164471fc504eb1eefe1ede15caa4addb9807026dea76",
+    "command": "go -C apps/backend test -trimpath -tags fts5 -p=1 -count=1 -v -timeout=3m ./internal/task/handlers ./internal/task/service ./internal/orchestrator ./internal/worktree -run '<targeted unarchive and branch-recovery test regex>'",
+    "observed": "The external unarchive response contract stayed unchanged and generated OpenAPI bindings matched.",
+    "evidence": [
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.external-openapi.XN00gyhD.log"
+    ],
+    "sha256": {
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.backend-focused-verbose.log": "5b804f6915c0a2729f2ffc6dad15d1f791d6bec7d8e329f41225db39997acdeb",
+      "/home/worker/.kandev/tasks/check-the-kandev-exp_icrf6epp/.kandev-artifacts/runs/delivery-6609-20270102/recheck/kandev-run.external-openapi.XN00gyhD.log": "2d21a8996ebaf0552df1c6ea21f4b379b826862f68ca3b521f10bf185828bca2"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the final implementation after correcting the recovery boundary and branch-history eligibility; this supersedes the earlier candidate receipt."
   }
 ]
 ```
