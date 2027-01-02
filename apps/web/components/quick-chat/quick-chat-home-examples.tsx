@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { useAppStore } from "@/components/state-provider";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useVisualViewportOffset } from "@/hooks/use-visual-viewport-offset";
 import { isQuickChatSetupSessionId } from "@/lib/state/slices/ui/quick-chat-session";
 import { useChatCard } from "@/lib/plugins/chat-card-read-model";
 
@@ -9,6 +11,12 @@ const EXAMPLES = [
   "settings:workspaceHomeExampleBoard",
   "settings:workspaceHomeExampleStandup",
 ] as const;
+
+function useMobileKeyboardOpen(): boolean {
+  const { isMobile } = useResponsiveBreakpoint();
+  const { keyboardOpen } = useVisualViewportOffset();
+  return isMobile && keyboardOpen;
+}
 
 export function QuickChatHomeExamples({
   workspaceId,
@@ -22,6 +30,7 @@ export function QuickChatHomeExamples({
   onSelect: (message: string) => void;
 }) {
   const { t } = useTranslation();
+  const mobileKeyboardOpen = useMobileKeyboardOpen();
   const snapshot = useChatCard();
   const sessions = useAppStore((state) => state.quickChat?.sessions);
   const chatListLoaded = useAppStore(
@@ -42,6 +51,7 @@ export function QuickChatHomeExamples({
 
   if (
     !hasAvailableAgent ||
+    mobileKeyboardOpen ||
     message.trim() ||
     !chatListLoaded ||
     !cardStateLoaded ||

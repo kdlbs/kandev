@@ -7,6 +7,8 @@ const OTHER_WORKSPACE_ID = "ws-2";
 const GROUP_LABEL = "Try one of these";
 
 const state = vi.hoisted(() => ({
+  isMobile: false,
+  keyboardOpen: false,
   sessions: [] as Array<Record<string, unknown>>,
   selectionReadyByWorkspace: {} as Record<string, boolean>,
   card: {
@@ -15,6 +17,13 @@ const state = vi.hoisted(() => ({
     state: null,
     cards: [],
   } as Record<string, unknown>,
+}));
+
+vi.mock("@/hooks/use-responsive-breakpoint", () => ({
+  useResponsiveBreakpoint: () => ({ isMobile: state.isMobile }),
+}));
+vi.mock("@/hooks/use-visual-viewport-offset", () => ({
+  useVisualViewportOffset: () => ({ keyboardOpen: state.keyboardOpen }),
 }));
 
 vi.mock("@/components/state-provider", () => ({
@@ -41,6 +50,8 @@ vi.mock("react-i18next", () => ({
 
 afterEach(() => {
   cleanup();
+  state.isMobile = false;
+  state.keyboardOpen = false;
   state.sessions = [];
   state.selectionReadyByWorkspace = {};
   state.card = { phase: "empty", workspaceId: null, state: null, cards: [] };
@@ -279,4 +290,31 @@ it("hides examples when no agent can start a chat", () => {
     />,
   );
   expect(screen.queryByRole("group")).toBeNull();
+});
+
+it("hides examples while the mobile keyboard is open", () => {
+  state.selectionReadyByWorkspace = { [WORKSPACE_ID]: true };
+  state.card = emptyCardSnapshot(WORKSPACE_ID);
+  state.isMobile = true;
+  state.keyboardOpen = true;
+  const { rerender } = render(
+    <QuickChatHomeExamples
+      workspaceId={WORKSPACE_ID}
+      message=""
+      hasAvailableAgent
+      onSelect={vi.fn()}
+    />,
+  );
+  expect(screen.queryByRole("group")).toBeNull();
+
+  state.isMobile = false;
+  rerender(
+    <QuickChatHomeExamples
+      workspaceId={WORKSPACE_ID}
+      message=""
+      hasAvailableAgent
+      onSelect={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole("group", { name: GROUP_LABEL })).toBeTruthy();
 });
