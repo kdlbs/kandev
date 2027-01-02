@@ -22,6 +22,8 @@ const { store, terminal, restoration } = vi.hoisted(() => {
   const subscribe = () => ({ dispose: () => {} });
   const terminal = {
     rows: 24,
+    options: { fontFamily: "monospace", fontSize: 13 },
+    clearTextureAtlas: vi.fn(),
     textarea: { focus: vi.fn() },
     buffer: { active: { type: "normal", viewportY: 0, baseY: 0 }, onBufferChange: subscribe },
     onScroll: subscribe,
@@ -143,6 +145,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("WebSocket", ControlledSocket);
   restoration.status = null;
+  terminal.options = { fontFamily: "monospace", fontSize: 13 };
   store.state = {
     tasks: { activeSessionId: "session-1" },
     taskSessions: { items: {} },
