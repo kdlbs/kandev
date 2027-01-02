@@ -125,6 +125,8 @@ shows a warning. Today these read `sprite command failed`, 2 ms and a completed 
 
 ## Verification
 
+Nightly backend lint checks that the Sprites command runner has no unused result helpers.
+
 The most likely failure is that wrapping the earlier exit error makes `spriteExitStatus`
 find it and hide the unconfirmed stop. The second scenario exposes it.
 

@@ -44,22 +44,6 @@ func TestInstallationControlsOverrides(t *testing.T) {
 	}
 }
 
-func assertDefaultOnEverywhere(t *testing.T, name string) {
-	t.Helper()
-	for _, profile := range []struct{ name, dev, e2e string }{
-		{"prod", "false", "false"}, {"dev", "true", "false"}, {"e2e", "false", "true"},
-	} {
-		t.Run(profile.name, func(t *testing.T) {
-			t.Setenv("KANDEV_DEBUG_DEV_MODE", profile.dev)
-			t.Setenv("KANDEV_E2E_MOCK", profile.e2e)
-			defaults, err := profiles.FeatureFlagDefaults()
-			if err != nil || defaults[name] != "true" {
-				t.Fatalf("%s default = %q, err = %v", name, defaults[name], err)
-			}
-		})
-	}
-}
-
 // assertOverrideLifecycle pins the precedence a saved choice and an
 // environment lock keep over the shipped default, and that reset restores it.
 func assertOverrideLifecycle(t *testing.T, key, envVar string, defaultOn bool) {
