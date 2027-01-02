@@ -19,6 +19,10 @@ func TestWrapAndUnwrap(t *testing.T) {
 	if got := Unwrap(outer); !slices.Equal(got, append([]string{"sandbox", "--"}, command...)) {
 		t.Fatalf("Unwrap inside a wrapper = %v", got)
 	}
+	lookalike := []string{"tool", "run", Subcommand, "--", "other"}
+	if got := Unwrap(lookalike); !slices.Equal(got, lookalike) {
+		t.Fatalf("Unwrap lookalike = %v", got)
+	}
 	native := []string{"opencode", "acp"}
 	if got := Wrap("/a", native); !slices.Equal(got, native) {
 		t.Fatalf("Wrap native = %v", got)

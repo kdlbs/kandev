@@ -96,8 +96,8 @@ Run the live check first, because it is the only proof on a real sandbox. The mo
 is that the image resolves Node.js differently from the local test.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags sprites_e2e ./internal/agent/runtime/lifecycle -run '^TestSpritesE2EAgentStartsInUntrustedMiseRepository$' -count=1 -v -timeout=10m)
-(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run '^(TestSpritesInstanceRequestIsolatesAgentNode|TestSpriteCreateInstanceRequestMapsEveryField)$' -count=1 -timeout=180s)
+(cd apps/backend && go test -trimpath -tags fts5,sprites_e2e ./internal/agent/runtime/lifecycle -run '^TestSpritesE2EAgentStartsInUntrustedMiseRepository$' -count=1 -v -timeout=10m)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle -run '^(TestSpritesInstanceRequestIsolatesAgentNode|TestSpriteCreateInstanceRequestMapsEveryField)$' -count=1 -timeout=180s)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 ```

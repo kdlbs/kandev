@@ -128,9 +128,9 @@ The most likely failure is npm output on stdout, which breaks the agent protocol
 scenario makes the fake npm write to stdout. Write each test first and see it fail.
 
 ```bash
-(cd apps/backend && go test -trimpath ./cmd/agentctl -run '^TestAgentLaunch' -count=1 -timeout=120s)
-(cd apps/backend && go test -trimpath ./internal/agentctl/server/process -run 'BuildFinalCommand|IsolatesAgentNode|ManagedRuntime|PreparedRuntime|LaunchWrapper' -count=1 -timeout=180s)
-(cd apps/backend && go test -trimpath ./internal/agentctl/server/instance ./internal/agentctl/server/config ./internal/agent/managedruntime -count=1 -timeout=180s)
+(cd apps/backend && go test -trimpath -tags fts5 ./cmd/agentctl -run '^TestAgentLaunch' -count=1 -timeout=120s)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/process -run 'BuildFinalCommand|IsolatesAgentNode|ManagedRuntime|PreparedRuntime|LaunchWrapper' -count=1 -timeout=180s)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/instance ./internal/agentctl/server/config ./internal/agent/managedruntime -count=1 -timeout=180s)
 (cd apps/backend && GOOS=windows go build ./cmd/agentctl)
 ```
 

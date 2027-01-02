@@ -19,9 +19,10 @@ func Wrap(agentctlPath string, command []string) []string {
 }
 
 // Unwrap removes the launcher tokens, leaving the command as the user knows it.
+// Wrap only wraps npx, so arguments that merely look like the launcher stay.
 func Unwrap(args []string) []string {
-	for i := 1; i+1 < len(args); i++ {
-		if args[i] == Subcommand && args[i+1] == separator {
+	for i := 1; i+2 < len(args); i++ {
+		if args[i] == Subcommand && args[i+1] == separator && args[i+2] == "npx" {
 			return slices.Concat(args[:i-1], args[i+2:])
 		}
 	}

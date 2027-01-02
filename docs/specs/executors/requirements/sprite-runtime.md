@@ -65,7 +65,10 @@ Executors owns the provider connection, helper installation and environment inhe
 - **AC-EXECUTORS-SPRITE-RUNTIME-001.13:** In a Sprite, an npm-distributed agent
   shall start with the Node.js that the sandbox provides outside the workspace.
   An untrusted, invalid or incompatible toolchain configuration in the repository
-  shall not prevent the start. Kandev shall not trust that configuration.
+  shall not prevent the start. Kandev shall not trust that configuration. When
+  Kandev cannot find that Node.js or a Node.js executable in the package, the
+  agent starts with its unchanged command and startup diagnostics apply. A retained
+  sandbox gets this behavior only after its agent controller is upgraded.
 - **AC-EXECUTORS-SPRITE-RUNTIME-001.14:** Starting an agent this way shall not
   change which tools its commands find. Commands that the agent runs shall get the
   same `PATH` as the agent environment that Kandev composed, so a version that the
