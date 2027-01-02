@@ -311,6 +311,7 @@ func (b bootStateBuilder) addSettingsRouteState(ctx context.Context, state map[s
 	}
 }
 
+//nolint:cyclop // Route state assembly keeps workspace, workflow, and workbench flag gating in one pass.
 func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http.Request, state map[string]any, route webapp.RouteName) {
 	if b.p.taskSvc == nil {
 		return

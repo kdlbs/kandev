@@ -1,3 +1,4 @@
+//revive:disable:file-length-limit // Static checker tokenizer, parser, and safety rules share one coherent unit.
 package plugins
 
 import (
@@ -593,6 +594,7 @@ func (t *jsTokenizer) scan(inTemplate bool, braceDepth int) error {
 	return nil
 }
 
+//nolint:cyclop // Tokenizer dispatches each JS lexical delimiter in one flat switch.
 func (t *jsTokenizer) scanOne(c byte, r rune, width int, braceDepth *int, state *jsScanState) error {
 	switch {
 	case c == '{':
@@ -942,6 +944,7 @@ func isReservedHelperName(name string) bool {
 	return reservedViewNames[name] || name == "PluginView"
 }
 
+//nolint:gocognit // Single pass validates top-level exports, helpers, and pure bindings.
 func parseTopLevelView(tokens []jsToken) (exportIdx int, viewName string, reservedHelpers []string, ok bool) {
 	foundDefault := false
 	for i := 0; i < len(tokens); {
@@ -1005,6 +1008,7 @@ func isArrowTokenPair(tokens []jsToken, idx int) bool {
 	return idx+1 < len(tokens) && tokens[idx].isPunct("=") && tokens[idx+1].isPunct(">")
 }
 
+//nolint:cyclop // Matches balanced delimiters for arrow expression bodies without a full AST.
 func parseArrowBody(tokens []jsToken, start int) (int, bool) {
 	if start >= len(tokens) {
 		return -1, false
@@ -1057,6 +1061,7 @@ func parseArrowBody(tokens []jsToken, start int) (int, bool) {
 	return -1, false
 }
 
+//nolint:cyclop // Accepts function expressions, arrows, and pure data initializers in one pass.
 func parsePureConstInitializer(tokens []jsToken, start int) (int, bool) {
 	if start >= len(tokens) {
 		return -1, false
@@ -1100,6 +1105,7 @@ func parsePureConstInitializer(tokens []jsToken, start int) (int, bool) {
 	return next, true
 }
 
+//nolint:cyclop // Recognizes each allowed pure JSON-like literal token form.
 func parsePureDataExpr(tokens []jsToken, start int) (int, bool) {
 	if start >= len(tokens) {
 		return -1, false
@@ -1108,7 +1114,7 @@ func parsePureDataExpr(tokens []jsToken, start int) (int, bool) {
 	switch {
 	case tok.kind == jsNumber || tok.kind == jsString:
 		return start + 1, true
-	case tok.kind == jsIdentifier && (tok.text == "true" || tok.text == "false" || tok.text == "null" || tok.text == "undefined"):
+	case tok.kind == jsIdentifier && (tok.text == "true" || tok.text == "false" || tok.text == nullJSONValue || tok.text == "undefined"):
 		return start + 1, true
 	case (tok.isPunct("-") || tok.isPunct("+")) && start+1 < len(tokens) && tokens[start+1].kind == jsNumber:
 		return start + 2, true
@@ -1191,15 +1197,6 @@ func matchDelimiter(tokens []jsToken, start int, open, close string) int {
 		}
 	}
 	return -1
-}
-
-func identifierInRange(tokens []jsToken, start, end int, name string) bool {
-	for i := start; i < end && i < len(tokens); i++ {
-		if isName(tokens[i], name) {
-			return true
-		}
-	}
-	return false
 }
 
 func isLiteralColour(value string) bool {

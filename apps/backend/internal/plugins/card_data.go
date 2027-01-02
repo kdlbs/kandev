@@ -216,6 +216,8 @@ func changedCardDataKeys(req CardDataChangeRequest) []string {
 }
 
 // ReadData returns the live version's source and values for one card.
+//
+//nolint:cyclop // ReadData enforces author, session, live-entry, and source resolution checks together.
 func (s *CardStore) ReadData(viewer Author, id string) (CardDataResult, error) {
 	if err := validateDraftAuthor(viewer); err != nil {
 		return CardDataResult{}, err
@@ -250,7 +252,7 @@ func (s *CardStore) ReadData(viewer Author, id string) (CardDataResult, error) {
 		}
 	}
 	source := entry.Current.Source
-	if source == "" {
+	if source == "" { //nolint:nestif // Falls back from draft source to verified module bytes while preserving draft error.
 		var sourceErr error
 		if drafts, ok := s.drafts.(interface {
 			Source(Author, string, int64) (string, error)
@@ -275,6 +277,8 @@ func (s *CardStore) ReadData(viewer Author, id string) (CardDataResult, error) {
 }
 
 // ChangeData applies an atomic chat edit or its one-level inverse.
+//
+//nolint:cyclop // ChangeData validates scope, applies atomic edits or undo, and persists in one lock.
 func (s *CardStore) ChangeData(author Author, req CardDataChangeRequest) (CardDataResult, error) {
 	if err := validateDraftAuthor(author); err != nil {
 		return CardDataResult{}, err
@@ -370,6 +374,7 @@ func updateCardData(record *cardRecord, req CardDataChangeRequest, sessionID str
 	return applyCardDataChanges(record, req.Changes)
 }
 
+//nolint:cyclop // Undo verifies digest, scope, selection, and key conflicts before restoring values.
 func undoCardData(record *cardRecord, sessionID string, scopeProvided bool) ([]string, error) {
 	undo := record.DataUndo
 	if undo == nil || record.Current == nil || undo.Digest != record.Current.Digest {
@@ -507,6 +512,8 @@ func compactCardValue(value json.RawMessage) (json.RawMessage, bool, error) {
 }
 
 // SaveData writes one key on a live card without changing its journal revision.
+//
+//nolint:cyclop // SaveData validates payload, checks pending conflicts, and persists atomically.
 func (s *CardStore) SaveData(viewer Author, req CardDataRequest) (CardState, error) {
 	if err := validateDraftAuthor(viewer); err != nil {
 		return CardState{}, err

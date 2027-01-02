@@ -3,6 +3,7 @@ import { test, expect } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { installFixturePlugin } from "../../helpers/plugin-fixture";
+import { useWorkbenchMode } from "../../helpers/workbench-mode";
 import { openMobileChangesPanel } from "../git/changes-file-filter-helpers";
 import {
   cleanupReview,
@@ -13,6 +14,7 @@ import {
   DOC_FILE,
 } from "./changes-views-helpers";
 
+useWorkbenchMode(test);
 test.afterEach(cleanupReview);
 
 async function expectTarget(control: Locator) {

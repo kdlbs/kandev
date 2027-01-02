@@ -12,6 +12,7 @@ type CardApplyRequest struct {
 	AutoApply bool
 }
 
+//nolint:cyclop // Selection checks reuse, conflict, and live-limit invariants before mutating entries.
 func cardApplySelection(
 	record *cardRecord, req CardApplyRequest,
 ) (index int, reuseDifferentCard, appendEntry bool, err error) {
@@ -43,7 +44,7 @@ func cardApplySelection(
 		if countLiveOrWaiting(record.entries) >= cardMaxPages {
 			return -1, false, false, cardPageLimitError()
 		}
-		if !(entry.HomeHidden && entry.Page) && countHomeLiveOrWaiting(record.entries) >= cardMaxLive {
+		if (!entry.HomeHidden || !entry.Page) && countHomeLiveOrWaiting(record.entries) >= cardMaxLive {
 			return -1, false, false, cardLimitError()
 		}
 	}

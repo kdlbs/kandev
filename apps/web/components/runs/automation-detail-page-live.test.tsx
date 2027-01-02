@@ -20,6 +20,7 @@ vi.mock("@/hooks/use-responsive-breakpoint", () => ({
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>
     selector({ workspaces: { activeId: WORKSPACE_ID }, connection: { status: "connected" } }),
+  useOptionalAppStore: <T,>(_selector: (state: unknown) => T, fallback: T) => fallback,
 }));
 vi.mock("@/lib/api/domains/automation-api", () => ({
   getAutomation: mocks.getAutomation,

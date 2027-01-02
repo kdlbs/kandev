@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@kandev/ui/dropdown-menu";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast/sonner";
 import { refreshChatCard } from "@/lib/plugins/chat-card";
 import type { ChatCardRefresh } from "@/lib/plugins/chat-card-types";
 

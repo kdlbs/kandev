@@ -63,7 +63,7 @@ func TestCardDataSurvivesEditsRemoveUndoAndReload(t *testing.T) {
 	var dataConflict *CardDataConflictError
 	require.ErrorAs(t, err, &dataConflict, "saved data writes pause while new code is pending")
 	claim, _ := claimAndEnter(t, store, author, "browser", pending.Pending.Operation)
-	state, err = store.Confirm(context.Background(), author, "browser", claim.Operation, claim.Handle)
+	_, err = store.Confirm(context.Background(), author, "browser", claim.Operation, claim.Handle)
 	require.NoError(t, err)
 	state, err = saveCardDataForTest(t, store, author, CardDataRequest{ID: candidate.ID, Key: "notes.v1", BaseRevision: 1, Value: updatedValue})
 	require.NoError(t, err)

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast/sonner";
 import { Button } from "@kandev/ui/button";
 import { refreshChatCard } from "@/lib/plugins/chat-card";
 import { formatChatCardRefreshTime } from "@/lib/plugins/chat-card-refresh-time";

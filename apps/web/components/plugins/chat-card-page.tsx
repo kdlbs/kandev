@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@kandev/ui/dropdown-menu";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast/sonner";
 import { PageShell } from "@/components/page-shell";
 import Link from "@/components/routing/app-link";
 import { useAppStore } from "@/components/state-provider";

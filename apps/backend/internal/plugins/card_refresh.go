@@ -188,6 +188,7 @@ func validateCardRefreshAction(id, action string) error {
 	return nil
 }
 
+//nolint:cyclop // Each refresh action (pause, resume, stop) updates distinct schedule fields.
 func (s *CardStore) updateCardRefreshAction(file *cardRefreshFile, id, action string) (bool, error) {
 	schedule, exists := file.Cards[id]
 	switch action {

@@ -20,6 +20,8 @@ func validateCardPageEntry(entry cardEntry, req CardPageRequest) error {
 
 // Page gives one card its own page or removes its page at once. Undo reverses
 // the last page change before an earlier Undo.
+//
+//nolint:cyclop // Enforces page-limit, undo, and replay rules inside one store lock.
 func (s *CardStore) Page(author Author, req CardPageRequest) (CardState, error) {
 	if err := validateDraftAuthor(author); err != nil {
 		return CardState{}, err

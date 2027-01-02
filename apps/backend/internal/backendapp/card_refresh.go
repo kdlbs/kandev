@@ -39,6 +39,7 @@ func syntheticCardRefreshContext(ctx context.Context) context.Context {
 	return authn.WithIdentity(ctx, authn.Identity{Synthetic: true, Role: authn.RoleAdmin})
 }
 
+//nolint:cyclop // Each guard maps one access, task, or session state to a distinct refresh decision.
 func (d pluginCardRefreshDeps) Check(
 	ctx context.Context, taskID, sessionID string,
 ) (plugins.Author, bool, error) {

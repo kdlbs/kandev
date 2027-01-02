@@ -47,6 +47,7 @@ vi.mock("@/components/state-provider", () => ({
       workspaces: { activeId: mocks.activeWorkspaceId.current },
       connection: { status: "connected" },
     }),
+  useOptionalAppStore: <T,>(_selector: (state: unknown) => T, fallback: T) => fallback,
 }));
 
 vi.mock("@/lib/api/domains/automation-api", () => ({

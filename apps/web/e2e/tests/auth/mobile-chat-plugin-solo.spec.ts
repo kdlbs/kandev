@@ -192,7 +192,7 @@ test.describe.serial("private chat card solo phone", () => {
       await expect(panel.getByText("Crashing phone card", { exact: true })).toBeVisible();
       await expect(panel.getByText(FAILED_TEXT, { exact: true })).toBeVisible();
       await expect(panel.getByRole("button", { name: "Card actions" })).toBeVisible();
-      await expect(panel.getByText("Open chat", { exact: true })).toHaveCount(0);
+      await expect(panel.getByRole("link", { name: "Open chat" })).toBeVisible();
       const undoTarget = await getCardState(context, backend, workspace.workspaceId);
       await choosePhoneCardAction(page, panel, "Undo");
       const restored = await waitForCard(

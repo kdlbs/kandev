@@ -212,6 +212,7 @@ func (s *Server) changePluginCardDataHandler() server.ToolHandlerFunc {
 	}
 }
 
+//nolint:cyclop // Maps optional MCP tool arguments into one validated card data payload.
 func pluginCardDataArguments(req mcp.CallToolRequest) (map[string]interface{}, error) {
 	id, err := requiredPluginString(req, pluginDraftIDArg)
 	if err != nil {
