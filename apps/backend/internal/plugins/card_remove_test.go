@@ -494,3 +494,44 @@ func TestCardRemoveSequenceMovesOnlyForAgent(t *testing.T) {
 	require.Equal(t, uint64(1), record.changed)
 	require.Equal(t, "chat-session", record.session)
 }
+
+func TestCardRollbackRemoveFirstIsReversible(t *testing.T) {
+	drafts := newFakeCardDrafts()
+	store, _ := newCardStoreForTest(t, drafts, soloResult(true, false))
+	author := cardTestAuthor("user-a", "ws-1", false)
+	first, candidate, _ := publishCard(t, store, drafts, author, "chat-a", "Quick notes", []byte("module-a"), 0)
+
+	removed, err := store.Rollback(author, CardRollbackRequest{
+		RequestID: "undo-first", ID: candidate.ID, BaseSelection: first.Revision,
+		RemoveFirst: true,
+	})
+	require.NoError(t, err)
+	require.Nil(t, removed.Card)
+	require.True(t, removed.CanUndo)
+	require.NotNil(t, removed.Last)
+	require.Equal(t, CardKindRemove, removed.Last.Kind)
+	require.Equal(t, CardStatusRemoved, removed.Last.Status)
+
+	// Replaying the same request id is idempotent.
+	replayed, err := store.Rollback(author, CardRollbackRequest{
+		RequestID: "undo-first", ID: candidate.ID, BaseSelection: first.Revision,
+		RemoveFirst: true,
+	})
+	require.NoError(t, err)
+	require.Equal(t, removed, replayed)
+
+	// Undoing again restores the removed card.
+	restore, err := store.Rollback(author, CardRollbackRequest{
+		RequestID: "restore-first", ID: candidate.ID, BaseSelection: removed.Revision,
+		RemoveFirst: true,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, restore.Pending)
+	require.Equal(t, candidate.Digest, restore.Pending.Target.Digest)
+	claim, _ := claimAndEnter(t, store, author, "browser", restore.Pending.Operation)
+	restored, err := store.Confirm(context.Background(), author, "browser", claim.Operation, claim.Handle)
+	require.NoError(t, err)
+	require.NotNil(t, restored.Card)
+	require.Equal(t, candidate.Digest, restored.Card.Digest)
+	require.False(t, restored.CanUndo)
+}

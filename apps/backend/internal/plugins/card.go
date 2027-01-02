@@ -58,6 +58,7 @@ type CardRollbackRequest struct {
 	ID                         string
 	BaseSelection              uint64
 	RequireRemovalConfirmation bool
+	RemoveFirst                bool
 }
 
 // CardUndoWouldRemoveError reports that agent-initiated Undo would remove the
@@ -668,6 +669,8 @@ func (s *CardStore) Rollback(author Author, req CardRollbackRequest) (CardState,
 	hash := draftPayloadHash(CardKindRollback, req.ID, strconv.FormatUint(req.BaseSelection, 10))
 	if req.RequireRemovalConfirmation {
 		hash = draftPayloadHash(CardKindRollback, req.ID, strconv.FormatUint(req.BaseSelection, 10), "confirm-removal")
+	} else if req.RemoveFirst {
+		hash = draftPayloadHash(CardKindRollback, req.ID, strconv.FormatUint(req.BaseSelection, 10), "remove-first")
 	}
 	if done, err := record.replayed(req.RequestID, hash); done || err != nil {
 		return record.state(), err
@@ -719,16 +722,32 @@ func (s *CardStore) applyCardRollback(record *cardRecord, author Author, req Car
 		}
 	}
 	if record.Previous == nil {
-		record.Approvals = dropCardApprovals(record.Approvals, entryID(entry))
-		record.Current, record.CanUndo = nil, false
-		record.DataUndo = nil
-		record.Revision++
-		record.Last = &CardOutcome{
-			Operation: uuid.NewString(), Kind: CardKindRollback, Status: CardStatusRemoved,
-			ID: entryID(entry), Title: entryTitle(entry),
+		if req.RemoveFirst && record.Current != nil {
+			title := entryTitle(entry)
+			id := entryID(entry)
+			record.History = pushCardHistory(record.Previous, record.History, *record.Current)
+			syncCardPrevious(&record.Previous, record.History)
+			record.Current, record.Pending = nil, nil
+			record.CanUndo = true
+			record.DataUndo = nil
+			record.RuntimeErrors = nil
+			record.Revision++
+			record.Last = &CardOutcome{
+				Operation: uuid.NewString(), Kind: CardKindRemove, Status: CardStatusRemoved,
+				ID: id, Title: title,
+			}
+		} else {
+			record.Approvals = dropCardApprovals(record.Approvals, entryID(entry))
+			record.Current, record.CanUndo = nil, false
+			record.DataUndo = nil
+			record.Revision++
+			record.Last = &CardOutcome{
+				Operation: uuid.NewString(), Kind: CardKindRollback, Status: CardStatusRemoved,
+				ID: entryID(entry), Title: entryTitle(entry),
+			}
+			record.flushSelected()
+			dropEmptyIfMultiple(record)
 		}
-		record.flushSelected()
-		dropEmptyIfMultiple(record)
 	} else {
 		record.Pending = s.newPending(CardKindRollback, *record.Previous, record.Revision)
 		record.Last = &CardOutcome{Operation: record.Pending.Operation, Kind: CardKindRollback, Status: CardStatusPending}

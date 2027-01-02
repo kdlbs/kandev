@@ -290,3 +290,37 @@ describe("card removal controller", () => {
     expect(snapshot().canUndo).toBe(true);
   });
 });
+
+describe("first-version card undo", () => {
+  it("shows the removed row when undoing a first-version card returns a reversible removal", async () => {
+    const backend = makeBackend({ revision: 1, card: TARGET, canUndo: true });
+    installBackend(backend);
+    const baseImpl = vi.mocked(fetchJson).getMockImplementation()!;
+    vi.mocked(fetchJson).mockImplementation(async (url, options) => {
+      const path = String(url).replace("/api/plugins/chat-card/v1/", "").split("?")[0];
+      if (path === "undo" && backend.state.card) {
+        backend.calls.push({ path, body: postBody(options) });
+        backend.state = {
+          revision: 2,
+          canUndo: true,
+          cards: [
+            {
+              id: TARGET.id,
+              revision: 2,
+              canUndo: true,
+              removed: true,
+              last: { operation: "undo-remove-1", kind: "remove", status: "removed" },
+            },
+          ],
+        };
+        return { value: structuredClone(backend.state) };
+      }
+      return baseImpl(url, options);
+    });
+    start();
+    await waitFor(() => expect(snapshot().phase).toBe("live"));
+    await undoChatCard(TARGET.id);
+    await waitFor(() => expect(snapshot().phase).toBe("removed"));
+    expect(snapshot().canUndo).toBe(true);
+  });
+});

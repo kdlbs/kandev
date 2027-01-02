@@ -500,6 +500,10 @@ function applyUndoResult(session: Session, next: ChatCardState, id: string): boo
     return !hasPending(next);
   }
   if (!after.card && !after.pending && after.last?.status === "removed") {
+    if (after.canUndo) {
+      publishSession(session);
+      return true;
+    }
     delete session.removedOperations[id];
     publishSession(session);
     if (!entries.some((entry) => entry.card || entry.pending)) focusHomeComposer();
