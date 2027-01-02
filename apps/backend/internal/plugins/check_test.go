@@ -222,6 +222,26 @@ assert.ok(Row({ children: [] }).props.className.includes("justify-between"));
 	}
 }
 
+func TestRecipeCheckBindsMarkdown(t *testing.T) {
+	if !strings.Contains(string(cardRecipeDTS), "declare function Markdown(props: { content: string; emptyText?: string }): React.ReactElement;") {
+		t.Fatalf("card.d.ts missing Markdown declaration")
+	}
+	if !reservedViewNames["Markdown"] {
+		t.Fatalf("reservedViewNames missing Markdown")
+	}
+	source := []byte("export default function Notes() { return null; }")
+	result, err := NewRecipeChecker(&fakeRecipeCompiler{}).Check(context.Background(), "kandev-plugin-notes", "status", source)
+	if err != nil {
+		t.Fatalf("Check: %v", err)
+	}
+	if !result.OK {
+		t.Fatalf("Check = %+v, want OK", result)
+	}
+	if !strings.Contains(string(result.Module), "EmptyState, ListItem, Chart, Table, Tabs, Markdown } = host.ui;") {
+		t.Fatalf("module missing Markdown in host.ui destructuring:\n%s", string(result.Module))
+	}
+}
+
 func TestRecipeCheckRejectsInvalidPluginIDs(t *testing.T) {
 	for _, id := range []string{"", "Upper", "has space", "slash/id", "-leading", "plugin.config"} {
 		compiler := &fakeRecipeCompiler{}
@@ -712,7 +732,7 @@ func TestRecipeCheckRejectsReservedViewNames(t *testing.T) {
 		"host", "React", "registry", "openChat", "statusResource", "StatusFrame", "Card",
 		"CardHeader", "CardTitle", "CardContent", "Badge", "Action", "Button", "Row", "myAgent", "a",
 		"TasksFrame", "TaskList", "TaskRow", "Columns", "Column", "tasksResource", "openTask",
-		"Stack", "Form", "Input", "Textarea", "Checkbox", "Select", "Progress", "EmptyState", "ListItem", "Chart", "Table", "Tabs",
+		"Stack", "Form", "Input", "Textarea", "Checkbox", "Select", "Progress", "EmptyState", "ListItem", "Chart", "Table", "Tabs", "Markdown",
 		"useState", "useSaved", "useInterval", "useNow", "useDownload", "useWorkflows", "useCreateTask", "useMoveTask", "useSendToChat", "SaveState", "TaskAction",
 	}
 	for _, name := range names {

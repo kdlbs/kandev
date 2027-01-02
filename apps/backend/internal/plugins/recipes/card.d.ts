@@ -216,6 +216,8 @@ declare function Tabs(props: {
   defaultValue?: string;
   onValueChange?: (value: string) => void;
 }): React.ReactElement;
+/** Renders safe formatted Markdown. Raw HTML and images are disabled, and only http/https links are clickable. */
+declare function Markdown(props: { content: string; emptyText?: string }): React.ReactElement;
 declare function EmptyState(props: { title: string; description?: string }): React.ReactElement;
 declare function ListItem(props: { children?: React.ReactNode }): React.ReactElement;
 declare function Stack(props: { children?: React.ReactNode }): React.ReactElement;

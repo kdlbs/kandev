@@ -1,5 +1,6 @@
 import { Chart } from "./recipe-chart";
 import { Table, Tabs } from "./recipe-data-views";
+import { Markdown } from "./recipe-markdown";
 import { RecipeStatusFrame } from "./recipe-status-frame";
 import { TasksFrame } from "./recipe-tasks-frame";
 import { Column, Columns, TaskList, TaskRow } from "./recipe-tasks-layout";
@@ -35,6 +36,7 @@ export const RECIPE_CONTROLS_UI = {
   Form,
   Input,
   ListItem,
+  Markdown,
   Progress,
   Select,
   Stack,
