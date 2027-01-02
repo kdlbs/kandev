@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Tasks now start from bare source repositories using fetched refs; Kandev leaves their Git settings unchanged."}
