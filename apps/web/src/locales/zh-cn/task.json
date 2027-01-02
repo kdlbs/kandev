@@ -2876,6 +2876,8 @@
   "branchRecreatedBase": "基础分支",
   "branchRecreatedConversation": "对话历史会在新分支上继续。",
   "branchRecreatedCodeNotRecovered": "不可用分支中的代码更改未恢复。",
+  "sendNowFailedWarning": "您的排队消息未发送。",
+  "sendNowFailedReturned": "启动代理时出现问题。消息已返回队列，因此您可以重试。",
   "dynamicRouteRetry": "重试当前代理",
   "dynamicRouteTryNext": "尝试下一个代理",
   "dynamicRouteRetrying": "正在重试代理...",

@@ -1,12 +1,12 @@
 import { Badge } from "@kandev/ui/badge";
 import { useTranslation } from "react-i18next";
-import { formatNumber } from "@/lib/i18n/formats";
 import type {
   StorageTemporaryArtifactsSummary,
   StorageTemporaryEntryBreakdown,
   StorageTemporaryEntry,
   StorageTemporaryRootMeasurement,
 } from "@/lib/types/system";
+import { formatBytes } from "@/lib/utils/format-bytes";
 import { StorageActionButton } from "./storage-action-button";
 import type { Translate } from "./storage-overview-resources";
 
@@ -44,7 +44,7 @@ function entrySize(t: Translate, sizeBytes: number | undefined): string {
   if (sizeBytes === undefined || !Number.isFinite(sizeBytes) || sizeBytes < 0) {
     return t("system:storageTemporaryEntriesUnavailableValue");
   }
-  return t("system:storageTemporaryEntrySize", { size: formatNumber(sizeBytes) });
+  return formatBytes(sizeBytes);
 }
 
 function cleanupStatusText(
@@ -69,9 +69,11 @@ function cleanupStatusText(
 
 function TemporaryEntrySummary({
   breakdown,
+  issuesExplained,
   t,
 }: {
   breakdown: StorageTemporaryEntryBreakdown;
+  issuesExplained: boolean;
   t: Translate;
 }) {
   return (
@@ -87,8 +89,8 @@ function TemporaryEntrySummary({
           })}
         </p>
       )}
-      {breakdown.status === "partial" && (
-        <p className="break-words text-xs text-amber-700">
+      {breakdown.status === "partial" && !issuesExplained && (
+        <p className="break-words text-xs text-muted-foreground">
           {t("system:storageTemporaryEntriesPartial")}
         </p>
       )}
@@ -105,7 +107,13 @@ function TemporaryEntryList({
   breakdown: StorageTemporaryEntryBreakdown;
   t: Translate;
 }) {
-  const summary = <TemporaryEntrySummary breakdown={breakdown} t={t} />;
+  const summary = (
+    <TemporaryEntrySummary
+      breakdown={breakdown}
+      issuesExplained={Boolean(root.issues?.length)}
+      t={t}
+    />
+  );
   if (breakdown.entries.length === 0) {
     return (
       <>

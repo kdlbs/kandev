@@ -988,5 +988,11 @@
   "prepareScriptRowCustom": "Ćũśţōḿ śćŕĩƥţ. Ŕũńś ƀēƒōŕē ţĥē àĝēńţ śţàŕţś.",
   "cleanupScriptRowCustom": "Ćũśţōḿ śćŕĩƥţ. Ŕũńś àƒţēŕ ţĥē śēśśĩōń ēńďś.",
   "prepareScriptRowUnset": "Ńōţ śēţ. Ŕũńś ƀēƒōŕē ţĥē àĝēńţ śţàŕţś.",
-  "cleanupScriptRowUnset": "Ńōţ śēţ. Ŕũńś àƒţēŕ ţĥē śēśśĩōń ēńďś."
+  "cleanupScriptRowUnset": "Ńōţ śēţ. Ŕũńś àƒţēŕ ţĥē śēśśĩōń ēńďś.",
+  "spritesTestStepToken": "Ĝēţ ÀƤĨ ţōķēń",
+  "spritesTestStepList": "Ĺĩśţ śàńďƀōxēś",
+  "spritesTestStepCreate": "Ćŕēàţē à ţēḿƥōŕàŕŷ śàńďƀōx",
+  "spritesTestStepCommand": "Ŕũń à ćōḿḿàńď",
+  "spritesTestStepDelete": "Ďēĺēţē ţĥē ţēḿƥōŕàŕŷ śàńďƀōx",
+  "spritesTestStepUnknown": "Ũńķńōŵń ţēśţ śţēƥ"
 }

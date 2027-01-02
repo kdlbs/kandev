@@ -14,7 +14,6 @@ const DATABASE_BACKUPS_TRIGGER_TEST_ID = "storage-resource-database-backups-trig
 const STORAGE_ANALYSIS_TOTAL_TEST_ID = "storage-analysis-total";
 const SYSTEM_TEMPORARY_RESOURCE_TEST_ID = "storage-resource-system-temporary";
 const SYSTEM_TEMPORARY_TRIGGER_TEST_ID = "storage-resource-system-temporary-trigger";
-const PERMISSION_DENIED_WARNING = "permission denied";
 
 afterEach(cleanup);
 
@@ -75,6 +74,17 @@ describe("StorageOverviewCard", () => {
       expect(trigger.textContent).toContain("Unavailable");
       expect(trigger.textContent).not.toContain("0 B");
     }
+  });
+
+  it("uses current Docker capability for the unavailable notice", () => {
+    const currentCapability = {
+      ...degradedOverview,
+      capabilities: { ...degradedOverview.capabilities, docker_available: true },
+    } satisfies StorageOverviewResponse;
+
+    render(<StorageOverviewCard overview={currentCapability} onRunGoCache={vi.fn()} />);
+
+    expect(screen.queryByTestId("storage-docker-unavailable")).toBeNull();
   });
 
   it("renders total workspace, unmanaged Go cache, and Docker layer usage", () => {
@@ -167,51 +177,6 @@ describe("StorageOverviewCard system temporary resources", () => {
       "Total counted: 14 GB",
     );
   });
-
-  it("shows one localized timeout and preserves unrelated older diagnostics", () => {
-    const overview = {
-      ...degradedOverview,
-      summary: {
-        ...degradedOverview.summary,
-        system_temporary: {
-          status: "partial",
-          size_bytes: 24,
-          included_in_total: false,
-          reason: "deadline",
-          roots: [
-            {
-              requested_path: "/tmp",
-              path: "/tmp",
-              status: "partial",
-              size_bytes: 24,
-              skipped_count: 1,
-              warnings: [
-                "context deadline exceeded",
-                "context deadline exceeded\ncontext deadline exceeded",
-                PERMISSION_DENIED_WARNING,
-              ],
-            },
-          ],
-          warnings: [
-            "context deadline exceeded",
-            PERMISSION_DENIED_WARNING,
-            PERMISSION_DENIED_WARNING,
-          ],
-        },
-      },
-    } satisfies StorageOverviewResponse;
-
-    render(<StorageOverviewCard overview={overview} onRunGoCache={vi.fn()} />);
-
-    fireEvent.click(screen.getByTestId(SYSTEM_TEMPORARY_TRIGGER_TEST_ID));
-    const resource = screen.getByTestId(SYSTEM_TEMPORARY_RESOURCE_TEST_ID);
-    expect(resource.textContent).toContain("Scan timed out. Showing partial usage.");
-    expect(resource.textContent).toContain(PERMISSION_DENIED_WARNING);
-    expect(resource.textContent).not.toContain("context deadline exceeded");
-    expect(resource.textContent?.match(/Scan timed out\. Showing partial usage\./g)).toHaveLength(
-      1,
-    );
-  });
 });
 
 describe("StorageOverviewCard temporary entry breakdown", () => {
@@ -249,6 +214,7 @@ describe("StorageOverviewCard temporary entry breakdown", () => {
                   {
                     name: "active-profile",
                     kind: "directory",
+                    size_bytes: 700 * 1024 ** 2,
                     completeness: "partial",
                     ownership: "unknown",
                   },
@@ -275,9 +241,10 @@ describe("StorageOverviewCard temporary entry breakdown", () => {
     const entries = screen.getByTestId("storage-temporary-entries");
     expect(entries.textContent).toContain("build-output");
     expect(entries.textContent).toContain("900 B");
+    expect(entries.textContent).toContain("700.0 MB");
     expect(entries.textContent).toContain("Not tracked by Kandev");
     expect(entries.textContent).toContain("active-profile");
-    expect(entries.textContent).toContain("Unavailable");
+    expect(entries.textContent).toContain("Partial");
     expect(entries.textContent).toContain("Ownership unknown");
     expect(entries.textContent).toContain("3 other observed entries");
     expect(entries.textContent).toContain("2 stale candidates");

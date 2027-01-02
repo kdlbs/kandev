@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Send Now failure warning mocks</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; background: #0f0f10; color: #e4e4e7; font: 14px/1.5 Inter, system-ui, sans-serif; }
+section { display: none; }
+h1 { font-size: 18px; margin: 0 0 4px; }
+.cap { color: #a1a1aa; margin: 0 0 18px; }
+.cmp { display: flex; gap: 24px; align-items: flex-start; }
+.col { flex: 1; min-width: 0; }
+.phone .col { flex: 0 0 390px; }
+h2 { font-size: 13px; margin: 0 0 8px; color: #a1a1aa; }
+.chat { background: #1e1e1f; border: 1px solid #333336; border-radius: 10px; padding: 20px; height: 470px; display: flex; flex-direction: column; gap: 16px; }
+.phone .chat { padding: 14px; height: 560px; }
+.meta { color: #8b8b92; font-size: 13px; }
+.warn { display: flex; gap: 12px; border: 1px solid rgba(245,158,11,.3); background: rgba(245,158,11,.05); border-radius: 4px; padding: 8px 12px; font-size: 12px; color: #a1a1aa; }
+.warn svg { flex: 0 0 16px; margin-top: 2px; }
+.warn b { display: block; color: #fbbf24; font-weight: 500; margin-bottom: 6px; }
+.grow { flex: 1; }
+.qh { color: #a1a1aa; font-size: 12px; margin-bottom: 6px; }
+.q { border: 1px solid #333336; border-radius: 8px; padding: 10px 12px; display: flex; gap: 12px; align-items: center; }
+.q div { flex: 1; min-width: 0; }
+.q small { display: block; color: #71717a; }
+.ib { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; background: #2b2b2e; }
+.phone .ib { width: 44px; height: 44px; }
+.in { border: 1px solid #333336; border-radius: 8px; background: #18181a; padding: 12px; height: 72px; color: #71717a; }
+</style>
+</head>
+<body>
+<template id="t">
+  <div class="chat">
+    <div>I re-ran the failed job and I'm waiting for the result.</div>
+    <div class="meta">1 tool call · 8s &nbsp; Cancelled</div>
+    <div class="slot"></div>
+    <div class="grow"></div>
+    <div><div class="qh">QUEUED &nbsp; 1 of 10</div>
+      <div class="q"><div>Fix the review comments<small>4m ago</small></div>
+        <span class="ib"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#e4e4e7" stroke-width="2"><path d="M21 3 3 10l8 3 3 8z"/></svg></span>
+      </div></div>
+    <div class="in">Continue working on the task...</div>
+  </div>
+</template>
+<template id="w">
+  <div class="warn">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2"><path d="M12 3 2 20h20zM12 10v4M12 17v.5"/></svg>
+    <div><b>Your queued message was not sent.</b>Something went wrong while starting the agent. The message is back in the queue, so you can try again.</div>
+  </div>
+</template>
+<section id="ui-01"><h1>UI-01: Failed Send Now, desktop</h1><p class="cap">Task chat, 1484 px. State: Send Now was accepted, then the agent could not start.</p>
+  <div class="cmp"><div class="col"><h2>Before: no feedback</h2><div data-c="0"></div></div><div class="col"><h2>After: warning in the chat</h2><div data-c="1"></div></div></div></section>
+<section id="ui-02" class="phone"><h1>UI-02: Failed Send Now, phone</h1><p class="cap">Task chat, 390 px. Same state. Queue controls keep their touch size.</p>
+  <div class="cmp"><div class="col"><h2>Before: no feedback</h2><div data-c="0"></div></div><div class="col"><h2>After: warning in the chat</h2><div data-c="1"></div></div></div></section>
+<script>
+const v = new URLSearchParams(location.search).get("view") || "ui-01";
+document.getElementById(v).style.display = "block";
+document.querySelectorAll("[data-c]").forEach((e) => {
+  e.append(document.getElementById("t").content.cloneNode(true));
+  if (e.dataset.c === "1") e.querySelector(".slot").append(document.getElementById("w").content.cloneNode(true));
+  else e.querySelector(".slot").remove();
+});
+</script>
+</body>
+</html>

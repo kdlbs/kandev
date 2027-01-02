@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/webapp"
 )
 
@@ -18,7 +19,7 @@ func (b bootStateBuilder) addPRInboxState(ctx context.Context, req *http.Request
 	}
 	readCtx, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 	defer cancel()
-	page, err := b.p.services.GitHub.ListInboxAttentionForBoot(readCtx, workspace)
+	page, err := b.p.services.GitHub.ListInboxAttentionForBootUser(readCtx, workspace, github.InboxAttentionUserID(readCtx))
 	if err != nil {
 		b.logBootError("get PR attention boot summary", err)
 		return

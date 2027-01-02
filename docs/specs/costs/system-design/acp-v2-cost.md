@@ -31,3 +31,5 @@ For a Claude turn with counts and reported spend, attach counts and counter to o
 Use the [normalization and pricing rules](token-usage.md#normalize-draft-acp-v2-model-calls) when a turn carries token deltas.
 
 Claude may include internal Haiku work in cumulative cost and cumulativeUsage that never appears in token_usage. Keep the reported amount and the observed call counts. This difference alone is not a gap. Do not fabricate calls, require equality or add cumulativeUsage. Model-less Codex estimates use only the qualified terminal metadata described in the token design.
+
+A turn can report cost with no token deltas, such as a context compaction. Label it with the root conversation's last known model. A root token report names that model whether or not the agent qualifies for token counting, and the operator intake switch disables this source. `_meta.quota.model_usage` on a root idle state applies on arrival and never replaces a reported name. A changed model selection or a new session forgets the model. A resume of the same session with the same selection keeps it. A record without reported cost, such as a counter gap, stays unlabelled.

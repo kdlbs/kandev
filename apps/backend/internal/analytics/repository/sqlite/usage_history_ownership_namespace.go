@@ -116,9 +116,9 @@ func usageOwnershipPriorTargetValues(prior usageOwnershipPriorSource) ([]byte, *
 	}, nil
 }
 
-// A session end time changes the discovery binding, but does not change
-// ownership. Match only earlier versions of this same eligible subject with
-// identical attribution and coverage. Callers also match the source handle.
+// Session activity, attribution, and native coverage can create a new binding
+// without changing ownership. Match earlier versions of this eligible subject
+// with the same transcript and start. Callers also match the source handle.
 // bindingSQL is a SQL column or placeholder, never an external value.
 func ownershipBindingLineageSQL(bindingSQL string) string {
 	return `(WITH requested(id) AS (SELECT CAST(` + bindingSQL + ` AS TEXT))
@@ -129,8 +129,5 @@ func ownershipBindingLineageSQL(bindingSQL string) string {
 		JOIN usage_collection_bindings old ON old.scope_id=latest.scope_id AND old.subject_id=latest.subject_id
 		WHERE old.sequence < latest.sequence AND old.source_scope_status='eligible' AND latest.source_scope_status='eligible'
 			AND old.external_session_id=latest.external_session_id AND old.external_session_id<>''
-			AND old.actor_id=latest.actor_id AND old.actor_status=latest.actor_status AND old.actor_kind=latest.actor_kind
-			AND COALESCE(old.session_started_at,'')=COALESCE(latest.session_started_at,'')
-			AND COALESCE(old.coverage_start,'')=COALESCE(latest.coverage_start,'')
-			AND COALESCE(old.coverage_end,'')=COALESCE(latest.coverage_end,''))`
+			AND COALESCE(old.session_started_at,'')=COALESCE(latest.session_started_at,''))`
 }

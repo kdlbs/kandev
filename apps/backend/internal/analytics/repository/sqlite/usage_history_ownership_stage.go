@@ -282,15 +282,16 @@ func (r *Repository) ensureUsageOwnershipScopeStateTx(ctx context.Context, tx *s
 }
 
 func (r *Repository) usageOwnershipSnapshotCompleteTx(ctx context.Context, tx *sqlx.Tx, snapshotID, source, scope string, upper int64) (bool, error) {
-	var targetCount, grantCount int64
-	if err := tx.GetContext(ctx, &targetCount, r.db.Rebind(`SELECT COUNT(*) FROM usage_collection_bindings b WHERE b.scope_id = ? AND b.sequence <= ?
-		AND NOT EXISTS (SELECT 1 FROM usage_collection_bindings n WHERE n.subject_id = b.subject_id AND n.sequence > b.sequence AND n.sequence <= ?)`), scope, upper, upper); err != nil {
+	var missingGrant bool
+	if err := tx.GetContext(ctx, &missingGrant, r.db.Rebind(`SELECT EXISTS(
+		SELECT 1 FROM usage_collection_bindings b WHERE b.scope_id=? AND b.sequence<=?
+		AND `+usageTargetSnapshotCandidateSQL("b")+`
+		AND NOT EXISTS(SELECT 1 FROM usage_collection_snapshot_grants g
+			WHERE g.snapshot_id=? AND g.scope_id=? AND g.source=? AND g.binding_id=b.binding_id))`),
+		scope, upper, upper, upper, upper, source, snapshotID, scope, source); err != nil {
 		return false, err
 	}
-	if err := tx.GetContext(ctx, &grantCount, r.db.Rebind(`SELECT COUNT(*) FROM usage_collection_snapshot_grants WHERE snapshot_id = ? AND scope_id = ? AND source = ?`), snapshotID, scope, source); err != nil {
-		return false, err
-	}
-	return targetCount == grantCount, nil
+	return !missingGrant, nil
 }
 
 func (r *Repository) usageOwnershipGenerationExpiredTx(ctx context.Context, tx *sqlx.Tx, generationID string) (bool, error) {

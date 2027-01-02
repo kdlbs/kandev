@@ -1,6 +1,10 @@
 import { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import { test, expect } from "../../fixtures/test-base";
-import { seedInboxPRAttention, captureInboxThemes } from "../../helpers/inbox-pr-attention";
+import {
+  seedInboxPRAttention,
+  seedManySnoozedPRAttention,
+  captureInboxThemes,
+} from "../../helpers/inbox-pr-attention";
 // @covers AC-INTEGRATIONS-INBOX-PR-ATTENTION-001.1, .7, .8, .16
 test("opens grouped PR task on phone without horizontal overflow", async ({
   testPage,
@@ -72,14 +76,15 @@ test("wraps qualified earlier-head context on phone", async ({ testPage, apiClie
         }
     await route.fulfill({ response, json: body });
   });
+  await testPage.setViewportSize({ width: 320, height: 640 });
   await testPage.goto("/needs-you-inbox");
   const qualification = testPage.getByText("Commit 1234567; current status unknown").first();
   await expect(qualification).toBeVisible();
   expect(
     await qualification.evaluate((label) => {
-      const badge = label.closest('[data-slot="badge"]')!;
+      const text = label.closest('[data-testid="inbox-row-text"]')!;
       const content = label.getBoundingClientRect();
-      const bounds = badge.getBoundingClientRect();
+      const bounds = text.getBoundingClientRect();
       return (
         content.top >= bounds.top &&
         content.bottom <= bounds.bottom &&
@@ -97,4 +102,35 @@ test("wraps qualified earlier-head context on phone", async ({ testPage, apiClie
     captureKey: "previous-head",
   });
   await captureInboxThemes(testPage, capture, "mobile-pr-previous-head");
+});
+
+test("loads and restores a later Snoozed PR page on phone", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  test.setTimeout(180_000);
+  const fixture = await seedManySnoozedPRAttention(apiClient, seedData);
+  await testPage.goto("/needs-you-inbox?tab=snoozed");
+  const rows = testPage.getByTestId("pr-attention-row");
+  await expect(testPage.getByTestId("inbox-tab-snoozed-badge")).toHaveText("51");
+  await expect(rows).toHaveCount(50, { timeout: 30_000 });
+  const loadMore = testPage.getByTestId("pr-attention-hidden-load-more");
+  await expect(loadMore).toBeVisible();
+  expect((await loadMore.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+  await loadMore.tap();
+
+  const laterRow = rows.filter({
+    has: testPage.getByText(fixture.targetTitle, { exact: true }),
+  });
+  await expect(laterRow).toBeVisible({ timeout: 30_000 });
+  await expect(rows).toHaveCount(51);
+  await laterRow.getByTestId("inbox-restore").tap();
+  await expect(laterRow).toHaveCount(0, { timeout: 30_000 });
+  await expect(rows).toHaveCount(50);
+  expect(
+    await testPage.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
 });

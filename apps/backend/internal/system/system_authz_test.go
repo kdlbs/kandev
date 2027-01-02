@@ -331,6 +331,11 @@ type recordingStorageMutations struct {
 	calls []string
 }
 
+func (r *recordingStorageMutations) SaveDetectedGoCacheSettings(_ context.Context, settings storage.StorageMaintenanceSettings, _ string, _ storage.SaveConfirmations) (storage.StorageMaintenanceSettings, error) {
+	r.calls = append(r.calls, "save_detected_go_cache")
+	return settings, nil
+}
+
 func (r *recordingStorageMutations) AdoptGoCache(context.Context, string, string) (storage.StorageMaintenanceSettings, storage.Capabilities, error) {
 	r.calls = append(r.calls, "adopt")
 	return storage.DefaultSettings(), storage.Capabilities{}, nil

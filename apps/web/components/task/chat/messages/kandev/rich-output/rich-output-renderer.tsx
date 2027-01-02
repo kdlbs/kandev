@@ -6,6 +6,7 @@ import { createStateStore } from "@json-render/core";
 import { useOptionalAppStoreApi, useOptionalAppStore } from "@/components/state-provider";
 import { getRichOutputViewStore, withHostElementIds } from "@/lib/rich-output/view-state";
 import { RichOutputViewContext } from "./view-state";
+import { RichOutputImageGalleryProvider } from "./image-gallery";
 import { useTranslation } from "react-i18next";
 import { KandevRow } from "../shared";
 import type { KandevRenderer } from "../types";
@@ -81,7 +82,9 @@ export const RichOutputRenderer: KandevRenderer = ({
                 <StateProvider store={viewStore}>
                   <VisibilityProvider>
                     <ActionProvider>
-                      <Renderer spec={spec!} registry={registry} />
+                      <RichOutputImageGalleryProvider key={viewIdentity}>
+                        <Renderer spec={spec!} registry={registry} />
+                      </RichOutputImageGalleryProvider>
                     </ActionProvider>
                   </VisibilityProvider>
                 </StateProvider>

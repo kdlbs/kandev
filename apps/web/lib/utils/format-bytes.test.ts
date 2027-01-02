@@ -1,5 +1,14 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, beforeEach, describe, it, expect } from "vitest";
+import { i18n, initI18n } from "@/lib/i18n";
 import { formatBytes, formatDistinctByteSizes } from "./format-bytes";
+
+afterEach(async () => {
+  await i18n.changeLanguage("en");
+});
+
+beforeEach(() => {
+  initI18n("en");
+});
 
 describe("formatBytes", () => {
   it("returns '-' for nullish input", () => {
@@ -26,6 +35,11 @@ describe("formatBytes", () => {
     expect(formatBytes(1024 * 1024)).toBe("1.0 MB");
     expect(formatBytes(1024 * 1024 * 1024)).toBe("1.0 GB");
     expect(formatBytes(1024 ** 4)).toBe("1.0 TB");
+  });
+
+  it("uses the active locale for decimal separators", async () => {
+    await i18n.changeLanguage("fr");
+    expect(formatBytes(700 * 1024 ** 2)).toBe("700,0 MB");
   });
 
   it("clamps to TB above the largest unit", () => {

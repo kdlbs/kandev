@@ -29,7 +29,15 @@ func (c *Controller) httpListInboxAttention(ctx *gin.Context) {
 	}
 	readCtx, cancel := context.WithTimeout(ctx.Request.Context(), 10*time.Second)
 	defer cancel()
-	page, err := c.service.ListInboxAttention(readCtx, workspace, limit, ctx.Query("cursor"))
+	view := strings.TrimSpace(ctx.Query("view"))
+	if view == "" {
+		view = "needs-you"
+	}
+	if view != "needs-you" && view != "hidden" {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "view must be needs-you or hidden"})
+		return
+	}
+	page, err := c.service.ListInboxAttentionForUser(readCtx, workspace, InboxAttentionUserID(readCtx), view, limit, ctx.Query("cursor"))
 	if err != nil {
 		writeInboxAttentionError(ctx, err)
 		return

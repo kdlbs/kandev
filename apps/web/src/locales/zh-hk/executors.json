@@ -988,5 +988,11 @@
   "prepareScriptRowCustom": "自訂腳本。在代理啟動前執行。",
   "cleanupScriptRowCustom": "自訂腳本。在工作階段結束後執行。",
   "prepareScriptRowUnset": "未設定。在代理啟動前執行。",
-  "cleanupScriptRowUnset": "未設定。在工作階段結束後執行。"
+  "cleanupScriptRowUnset": "未設定。在工作階段結束後執行。",
+  "spritesTestStepToken": "擷取 API 權杖",
+  "spritesTestStepList": "列出沙箱",
+  "spritesTestStepCreate": "建立臨時沙箱",
+  "spritesTestStepCommand": "執行命令",
+  "spritesTestStepDelete": "刪除臨時沙箱",
+  "spritesTestStepUnknown": "未知測試步驟"
 }

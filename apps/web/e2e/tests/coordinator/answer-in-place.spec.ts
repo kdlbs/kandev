@@ -73,7 +73,7 @@ test.describe("Coordinator answer in place: question", () => {
     await waitForAgentMessage(apiClient, task.session_id, "You answered:", 30_000);
 
     await testPage.goto("/needs-you-inbox");
-    await expect(testPage.getByTestId("needs-you-inbox-empty")).toBeVisible({ timeout: 30_000 });
+    await expect(testPage.getByTestId("inbox-empty")).toBeVisible({ timeout: 30_000 });
   });
 });
 

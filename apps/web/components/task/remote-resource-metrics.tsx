@@ -1,6 +1,8 @@
 "use client";
 
 import { useTranslation } from "react-i18next";
+import Link from "@/components/routing/app-link";
+import { settingsActionClassName } from "@/components/settings/settings-control";
 import { useAppStore } from "@/components/state-provider";
 import { useSystemMetricsSubscription } from "@/hooks/use-system-metrics-subscription";
 import { useMetricsFreshnessClock } from "@/hooks/use-metrics-freshness-clock";
@@ -12,6 +14,8 @@ import type { SystemMetricSample } from "@/lib/types/system";
 import { formatMetric, metricLabel, unavailableReasonText } from "@/lib/system-metric-display";
 import { cn } from "@/lib/utils";
 
+const COLLECTION_SETTINGS_HREF = "/settings/preferences/appearance#setting-resource-metrics";
+
 export function RemoteResourceMetrics({
   taskId,
   sessionId,
@@ -22,9 +26,6 @@ export function RemoteResourceMetrics({
   remoteSnapshot?: RemoteExecutionMetricsSnapshot | null;
 }) {
   const { t, i18n } = useTranslation();
-  const displayEnabled = useAppStore(
-    (state) => state.userSettings.systemMetricsDisplay.showInTopbar,
-  );
   const snapshot = useAppStore((state) => state.system.metrics);
   const selectedTask = useAppStore((state) =>
     taskId ? findTaskInSnapshots(taskId, state.kanbanMulti.snapshots, state.kanban.tasks) : null,
@@ -45,9 +46,6 @@ export function RemoteResourceMetrics({
       intervalSeconds: remoteSnapshot?.interval_seconds,
     },
   ]);
-  useSystemMetricsSubscription(displayEnabled);
-
-  if (!displayEnabled || !taskId) return null;
   const selection = selectStatusMetrics({
     taskId,
     sessionId,
@@ -57,7 +55,10 @@ export function RemoteResourceMetrics({
     snapshot,
     now,
   });
+  useSystemMetricsSubscription(selection.kind === "remote");
+
   if (selection.kind !== "remote") return null;
+  const collectionOff = selection.unavailableReason === "collection-disabled";
   const machine = selectScopedMachineFacts(
     selection,
     remoteSnapshot,
@@ -74,19 +75,42 @@ export function RemoteResourceMetrics({
         <h3 className="text-xs font-medium text-muted-foreground">
           {t("system:remoteMetricsHeading")}
         </h3>
-        {selection.unavailableReason ? (
+        {selection.unavailableReason && !collectionOff ? (
           <p className="text-xs text-muted-foreground">
             {unavailableReasonText(t, selection.unavailableReason)}
           </p>
         ) : null}
       </div>
-      <div className="space-y-2" data-testid="remote-resource-usage">
-        {selection.metrics.map((metric) => (
-          <ResourceMetricRow key={metric.id} metric={metric} locale={i18n.language} t={t} />
-        ))}
-      </div>
+      {collectionOff ? (
+        <CollectionOffNotice t={t} />
+      ) : (
+        <div className="space-y-2" data-testid="remote-resource-usage">
+          {selection.metrics.map((metric) => (
+            <ResourceMetricRow key={metric.id} metric={metric} locale={i18n.language} t={t} />
+          ))}
+        </div>
+      )}
       {machine ? <MachineSpecifications machine={machine} t={t} /> : null}
     </section>
+  );
+}
+
+function CollectionOffNotice({ t }: { t: ReturnType<typeof useTranslation>["t"] }) {
+  return (
+    <div
+      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs"
+      data-testid="remote-resource-collection-off"
+    >
+      <span className="text-muted-foreground">{t("system:remoteMetricsCollectionOff")}</span>
+      <Link
+        href={COLLECTION_SETTINGS_HREF}
+        className={settingsActionClassName(
+          "inline-flex cursor-pointer items-center font-medium text-primary hover:underline",
+        )}
+      >
+        {t("system:remoteMetricsTurnOnCollection")}
+      </Link>
+    </div>
   );
 }
 

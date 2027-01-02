@@ -87,7 +87,27 @@ func (e *prepareScriptFailure) Unwrap() error {
 }
 
 func prepareScriptFailureError(err error) error {
+	var requiredStepsFailure *requiredEnvironmentStepsError
+	if errors.As(err, &requiredStepsFailure) {
+		return &prepareScriptFailure{
+			message: fmt.Sprintf("prepare script failed: %s", stripPrepareANSI(requiredStepsFailure.Error())),
+			cause:   err,
+		}
+	}
+	if errors.Is(err, errEnvironmentScriptNotStopped) {
+		return &prepareScriptFailure{
+			message: fmt.Sprintf("prepare script failed: %s", stripPrepareANSI(err.Error())),
+			cause:   err,
+		}
+	}
 	safeErr := safeSpriteCommandError(err)
+	var scriptNotStarted *scriptNeverStartedError
+	if errors.As(err, &scriptNotStarted) {
+		return &prepareScriptFailure{
+			message: fmt.Sprintf("prepare script failed: %s", stripPrepareANSI(safeErr.Error())),
+			cause:   safeErr,
+		}
+	}
 	if status, ok := spriteExitStatus(err, safeErr); ok {
 		message := fmt.Sprintf("exit status %d", status)
 		if status == 137 {

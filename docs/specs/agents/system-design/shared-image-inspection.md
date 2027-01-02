@@ -48,6 +48,18 @@ changing its upload, preview URL, delivery, and removal behavior. The chip
 exposes its main button for focus restoration without inserting a wrapper into
 the composer's context row.
 
+## Rich output gallery
+
+For AC-AGENTS-SHARED-IMAGE-INSPECTION-001.7, each rich output owns a gallery
+provider keyed by its view identity, so sessions and messages never share
+entries. A ready image card registers its already-loaded source while it is
+mounted and removes it on collapse or removal. Entries are ordered by document
+position because reads can finish in any order. `ImagePreviewDialog` supplies
+the existing handles, counter, keyboard and swipe behavior.
+
+The card header responds to its own width, not the viewport width (AC .8):
+below 26rem the action labels are visually hidden.
+
 ## Failure and verification
 
 Retain the existing loading and decoding behavior and always expose dismissal.

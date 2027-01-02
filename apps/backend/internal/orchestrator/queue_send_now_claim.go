@@ -551,3 +551,123 @@ func (s *Service) restorePendingSendNowClaimsForRecovery(ctx context.Context, se
 	}
 	return nil
 }
+
+const (
+	sendNowFailedNoticeKind    = "send_now_failed"
+	sendNowFailedNoticeContent = "Your queued message was not sent. Something went wrong while starting the agent. The message is back in the queue, so you can try again."
+)
+
+// recordSendNowFailedNotice persists one warning when a restored Send Now
+// attempt left its message in the queue and no FIFO dispatch took ownership.
+// The session dispatch guard keeps FIFO admission from starting between the
+// ownership check and the notice write.
+func (s *Service) recordSendNowFailedNotice(ctx context.Context, claim *messagequeue.SendNowClaim) {
+	if s == nil || claim == nil || s.messageCreator == nil || s.messageQueue == nil {
+		return
+	}
+	if ctx == nil || ctx.Err() != nil {
+		return
+	}
+	sessionID := claim.Dispatch.SessionID
+	taskID := claim.Dispatch.TaskID
+	if taskID == "" {
+		taskID = claim.Identity.TaskID
+	}
+	if sessionID == "" || taskID == "" {
+		return
+	}
+	lock, release := s.acquireCancelInFlightGuard(sessionID)
+	defer release()
+	if err := lock.LockContext(ctx); err != nil {
+		return
+	}
+	defer lock.Unlock()
+	if !s.sendNowClaimSessionIdentityCurrent(ctx, claim) {
+		return
+	}
+	if s.queuedDispatchInFlightForSendNowSources(sessionID, claim.Sources) {
+		return
+	}
+	if !queueStatusContainsAnySendNowSource(s.messageQueue.GetStatus(ctx, sessionID), claim.Sources) {
+		return
+	}
+	if err := s.messageCreator.CreateLifecycleSessionMessage(
+		ctx,
+		taskID,
+		sendNowFailedNoticeContent,
+		sessionID,
+		string(v1.MessageTypeStatus),
+		map[string]interface{}{
+			"variant": "warning",
+			"kind":    sendNowFailedNoticeKind,
+		},
+	); err != nil {
+		s.logger.Warn("failed to persist failed Send Now notice",
+			zap.String("task_id", taskID),
+			zap.String("session_id", sessionID),
+			zap.String("claim_id", claim.ClaimID),
+			zap.Error(err))
+	}
+}
+
+func (s *Service) sendNowClaimSessionIdentityCurrent(
+	ctx context.Context,
+	claim *messagequeue.SendNowClaim,
+) bool {
+	if claim.Identity.SessionIncarnationID == "" {
+		return true
+	}
+	current, err := s.messageQueue.ResolveSessionIdentity(
+		ctx, claim.Identity.TaskID, claim.Identity.SessionID,
+	)
+	return err == nil && current == claim.Identity
+}
+
+func (s *Service) queuedDispatchInFlightForSendNowSources(
+	sessionID string,
+	sources []messagequeue.QueuedMessage,
+) bool {
+	if len(sources) == 0 {
+		return false
+	}
+	sourceIDs := make(map[string]struct{}, len(sources))
+	for i := range sources {
+		sourceIDs[sources[i].ID] = struct{}{}
+	}
+	for _, reservation := range []*queuedDispatchReservation{
+		s.pendingQueuedDispatch(sessionID),
+		s.acceptedQueuedDispatchForSession(sessionID),
+	} {
+		if reservation == nil {
+			continue
+		}
+		if _, ok := sourceIDs[reservation.entryID]; ok {
+			return true
+		}
+		if reservation.source != nil {
+			if _, ok := sourceIDs[reservation.source.ID]; ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func queueStatusContainsAnySendNowSource(
+	status *messagequeue.QueueStatus,
+	sources []messagequeue.QueuedMessage,
+) bool {
+	if status == nil || len(sources) == 0 {
+		return false
+	}
+	queued := make(map[string]struct{}, len(status.Entries))
+	for i := range status.Entries {
+		queued[status.Entries[i].ID] = struct{}{}
+	}
+	for i := range sources {
+		if _, ok := queued[sources[i].ID]; ok {
+			return true
+		}
+	}
+	return false
+}

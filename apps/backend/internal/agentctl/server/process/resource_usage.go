@@ -65,7 +65,10 @@ func (m *Manager) ReadResourceTree(
 	labelResourceWorkloads(result.Processes, req.Candidates)
 	if req.Commands {
 		for i := range result.Processes {
-			result.Processes[i].Command = resourceCommand(result.Processes[i].Args)
+			args := result.Processes[i].Args
+			result.Processes[i].Command = resourceCommand(args)
+			result.Processes[i].Program = resourceProgram(args)
+			result.Processes[i].Arguments = resourceArguments(args)
 		}
 	}
 	return result, nil

@@ -180,3 +180,42 @@ func TestWorktreeObserverReplaysLatestInventoryToNewSubscriber(t *testing.T) {
 		t.Fatalf("replayed inventory = %+v, want entry %q", inventory, linked)
 	}
 }
+
+func TestWorktreeObserverWaitsForCheckoutIndex(t *testing.T) {
+	taskRoot := t.TempDir()
+	primary := filepath.Join(taskRoot, "primary")
+	initGitRepoAt(t, primary)
+	linked := filepath.Join(taskRoot, ".claude", "worktrees", "fix-b")
+	if err := os.MkdirAll(filepath.Dir(linked), 0o755); err != nil {
+		t.Fatalf("mkdir linked parent: %v", err)
+	}
+	// git worktree add registers the branch before checkout writes the index.
+	runObserverGit(t, primary, "worktree", "add", "--no-checkout", "-b", "fix-b", linked, "main")
+	if _, err := os.Stat(filepath.Join(primary, ".git", "worktrees", "fix-b", "index")); !os.IsNotExist(err) {
+		t.Fatalf("expected no index before checkout completes, err=%v", err)
+	}
+
+	wt := NewWorkspaceTrackerForRepo(primary, "primary", newTestLogger(t))
+	wt.SetWorkspaceRoot(taskRoot)
+	sub := wt.SubscribeWorkspaceStream()
+	t.Cleanup(func() {
+		wt.Stop()
+		wt.UnsubscribeWorkspaceStream(sub)
+	})
+
+	wt.observeWorktreeInventory(context.Background())
+	initial := nextWorktreeInventory(t, sub)
+	if len(initial.Entries) != 0 {
+		t.Fatalf("worktree without an index was published: %+v", initial.Entries)
+	}
+
+	runObserverGit(t, linked, "reset", "--hard", "HEAD")
+	wt.observeWorktreeInventory(context.Background())
+	inventory := nextWorktreeInventory(t, sub)
+	if len(inventory.Entries) != 1 || !sameTestPath(t, inventory.Entries[0].Path, linked) {
+		t.Fatalf("inventory after checkout = %+v, want %q", inventory.Entries, linked)
+	}
+	if inventory.Entries[0].Branch != "fix-b" {
+		t.Fatalf("branch after checkout = %q, want fix-b", inventory.Entries[0].Branch)
+	}
+}

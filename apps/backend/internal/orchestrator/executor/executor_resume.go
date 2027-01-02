@@ -1816,6 +1816,7 @@ func (e *Executor) admitResumeSelectionAfterRequest(
 	if err != nil {
 		return nil, err
 	}
+	syncLaunchRequestEnvironmentPaths(req, existingEnv)
 	if preflight.admission != nil {
 		if admission != nil && !sameResumeRecoveryClaim(preflight.admission.Claim(), admission.Claim()) {
 			releaseErr := admission.Release(preflight.ctx)

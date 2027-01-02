@@ -2,6 +2,9 @@ package process
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -163,35 +166,104 @@ func TestHandleUpstreamOnlyChange_RetriesWhenUpdateSkipped(t *testing.T) {
 	}
 }
 
-// TestReadGitPollSnapshot_UpstreamLookupErrorPropagates pins the fix for a
-// silent-failure mode in getUpstreamSHA: git can report `branch.upstream` in
-// --porcelain=v2 output (from branch.<name>.remote/merge config) while the
-// remote-tracking ref itself is gone, so `git rev-parse @{upstream}` fails.
-// Coercing that failure to "" would be indistinguishable from "no upstream
-// configured" and could mask a real transition; readGitPollSnapshot must
-// instead fail the whole snapshot so gitPollTick's existing retry path (via
-// handleGitPollFailure) picks it up on the next tick.
-func TestReadGitPollSnapshot_UpstreamLookupErrorPropagates(t *testing.T) {
+// TestGitPollTick_ContinuesWhenUpstreamRefIsGone pins the recovery behavior
+// for a branch whose configured upstream tracking ref was pruned or deleted.
+// Git status still reports branch.upstream while `rev-parse --verify --quiet
+// @{upstream}` exits 1. That must read as an empty upstream SHA instead of
+// failing the whole snapshot, which used to skip commit/branch/index detection
+// and linked-worktree observation on every tick.
+func TestGitPollTick_ContinuesWhenUpstreamRefIsGone(t *testing.T) {
 	repoDir, cleanup := setupTestRepo(t)
 	defer cleanup()
 
-	runGit(t, repoDir, "checkout", "-b", "feature/dangling-upstream")
-	runGit(t, repoDir, "push", "-u", "origin", "feature/dangling-upstream")
+	taskRoot := t.TempDir()
+	linked := filepath.Join(taskRoot, ".claude", "worktrees", "fix-b")
+	if err := os.MkdirAll(filepath.Dir(linked), 0o755); err != nil {
+		t.Fatalf("mkdir linked parent: %v", err)
+	}
+	runGit(t, repoDir, "worktree", "add", "-b", "fix-b", linked, "main")
 
 	log := newTestLogger(t)
-	wt := NewWorkspaceTracker(repoDir, log)
+	wt := NewWorkspaceTrackerForRepo(repoDir, "primary", log)
+	wt.SetWorkspaceRoot(taskRoot)
 	ctx := context.Background()
+	sub := wt.SubscribeWorkspaceStream()
+	t.Cleanup(func() {
+		wt.Stop()
+		wt.UnsubscribeWorkspaceStream(sub)
+	})
 
-	if _, err := wt.readGitPollSnapshot(ctx); err != nil {
-		t.Fatalf("readGitPollSnapshot failed before breaking the upstream ref: %v", err)
+	primeSnap, err := wt.readGitPollSnapshot(ctx)
+	if err != nil {
+		t.Fatalf("readGitPollSnapshot before pruning upstream: %v", err)
+	}
+	if primeSnap.upstreamSHA == "" {
+		t.Fatal("expected a non-empty upstream SHA before pruning the tracking ref")
+	}
+	wt.gitStateMu.Lock()
+	wt.cachedHeadSHA = primeSnap.headSHA
+	wt.cachedBranchName = primeSnap.branch
+	wt.cachedIndexHash = primeSnap.indexHash
+	wt.cachedUpstreamSHA = primeSnap.upstreamSHA
+	wt.gitStateMu.Unlock()
+
+	runGit(t, repoDir, "update-ref", "-d", "refs/remotes/origin/main")
+
+	lossSnap, err := wt.readGitPollSnapshot(ctx)
+	if err != nil {
+		t.Fatalf("readGitPollSnapshot after pruning upstream: %v", err)
+	}
+	if lossSnap.upstreamSHA != "" {
+		t.Fatalf("upstream SHA after pruning = %q, want empty", lossSnap.upstreamSHA)
+	}
+	if !wt.checkGitChanges(ctx, lossSnap) {
+		t.Fatal("expected the deleted upstream ref to be observed as an upstream change")
+	}
+	wt.gitStateMu.RLock()
+	cachedUpstream := wt.cachedUpstreamSHA
+	wt.gitStateMu.RUnlock()
+	if cachedUpstream != "" {
+		t.Fatalf("cached upstream SHA after observing the loss = %q, want empty", cachedUpstream)
 	}
 
-	// branch.<name>.remote/merge config stays intact; only the
-	// remote-tracking ref is deleted, so git status still reports
-	// branch.upstream while `@{upstream}` no longer resolves.
-	runGit(t, repoDir, "update-ref", "-d", "refs/remotes/origin/feature/dangling-upstream")
+	moved := filepath.Join(taskRoot, ".claude", "worktrees", "fix-b-moved")
+	runGit(t, repoDir, "worktree", "move", linked, moved)
+	writeFile(t, repoDir, "after-loss.txt", "commit after upstream loss")
+	runGit(t, repoDir, "add", ".")
+	runGit(t, repoDir, "commit", "-m", "commit after upstream loss")
+	wantHead := strings.TrimSpace(runGit(t, repoDir, "rev-parse", "HEAD"))
 
-	if _, err := wt.readGitPollSnapshot(ctx); err == nil {
-		t.Fatal("expected readGitPollSnapshot to fail when @{upstream} can't be resolved, got nil error")
+	var failures int
+	if stop := wt.gitPollTick(ctx, &failures); stop {
+		t.Fatal("gitPollTick stopped despite a healthy repository with only a deleted upstream ref")
+	}
+	if failures != 0 {
+		t.Fatalf("gitPollTick consecutive failures = %d, want 0", failures)
+	}
+	wt.gitStateMu.RLock()
+	gotHead := wt.cachedHeadSHA
+	wt.gitStateMu.RUnlock()
+	if gotHead != wantHead {
+		t.Fatalf("cached HEAD = %q, want %q", gotHead, wantHead)
+	}
+	inventory := nextWorktreeInventory(t, sub)
+	if len(inventory.Entries) != 1 || !sameTestPath(t, inventory.Entries[0].Path, moved) {
+		t.Fatalf("observed worktree inventory = %+v, want moved path %q", inventory.Entries, moved)
+	}
+	if inventory.Entries[0].Branch != "fix-b" {
+		t.Fatalf("observed branch = %q, want fix-b", inventory.Entries[0].Branch)
+	}
+}
+
+func TestGetUpstreamSHA_PropagatesNonMissingRefErrors(t *testing.T) {
+	repoDir, cleanup := setupTestRepo(t)
+	defer cleanup()
+
+	wt := NewWorkspaceTrackerForRepo(repoDir, "primary", newTestLogger(t))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if _, err := wt.getUpstreamSHA(ctx); err == nil {
+		t.Fatal("expected a cancelled upstream lookup to return an error")
 	}
 }

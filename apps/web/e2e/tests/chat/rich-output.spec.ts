@@ -123,6 +123,77 @@ test("image file previews expand automatically while text remains lazy", async (
   await expect(testPage.locator(`.dv-default-tab:has-text('${RICH_OUTPUT_IMAGE}')`)).toBeVisible();
 });
 
+// @covers AC-AGENTS-SHARED-IMAGE-INSPECTION-001.7, AC-AGENTS-SHARED-IMAGE-INSPECTION-001.8
+test("side-by-side image cards keep their actions clear and share one gallery", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  const names = ["gallery-first.png", "gallery-second.png", "gallery-third.png"];
+  seedRichOutputImage(seedData.repositoryPath);
+  for (const name of names) {
+    fs.copyFileSync(
+      path.join(seedData.repositoryPath, RICH_OUTPUT_IMAGE),
+      path.join(seedData.repositoryPath, name),
+    );
+  }
+  await testPage.setViewportSize({ width: 1280, height: 900 });
+  const session = await seedRichOutputTask({
+    page: testPage,
+    apiClient,
+    seedData,
+    title: "Side-by-side image previews",
+    payload: {
+      version: 2,
+      catalog_version: 1,
+      title: "Screenshots",
+      spec: {
+        root: "row",
+        elements: {
+          row: { type: "Stack", props: { direction: "horizontal" }, children: ["a", "b", "c"] },
+          a: { type: "FilePreview", props: { path: names[0], title: names[0] }, children: [] },
+          b: { type: "FilePreview", props: { path: names[1], title: names[1] }, children: [] },
+          c: { type: "FilePreview", props: { path: names[2], title: names[2] }, children: [] },
+        },
+      },
+    },
+  });
+  const cards = session.activeChat().getByTestId("rich-output-file");
+  await expect(cards.locator("img")).toHaveCount(3);
+
+  for (const card of await cards.all()) {
+    const title = (await card.locator("p").first().boundingBox())!;
+    const toggle = (await card.getByTestId("rich-output-file-preview-toggle").boundingBox())!;
+    const bounds = (await card.boundingBox())!;
+    expect(title.width).toBeGreaterThan(80);
+    const overlaps =
+      title.x < toggle.x + toggle.width &&
+      toggle.x < title.x + title.width &&
+      title.y < toggle.y + toggle.height &&
+      toggle.y < title.y + title.height;
+    expect(overlaps).toBe(false);
+    const open = (await card.getByTestId("rich-output-file-open").boundingBox())!;
+    expect(open.y).toBe(toggle.y);
+    expect(toggle.x).toBeGreaterThanOrEqual(bounds.x);
+    expect(open.x + open.width).toBeLessThanOrEqual(bounds.x + bounds.width);
+  }
+
+  await cards
+    .first()
+    .getByRole("button", { name: `Open ${names[0]}` })
+    .click();
+  const dialog = testPage.getByRole("dialog", { name: "Image preview" });
+  const shown = (name: string) => dialog.getByRole("img", { name: new RegExp(name) });
+  await expect(shown(names[0])).toBeVisible();
+  await dialog.getByRole("region").hover();
+  await dialog.getByTestId("question-image-next").click();
+  await expect(shown(names[1])).toBeVisible();
+  await testPage.keyboard.press("ArrowRight");
+  await expect(shown(names[2])).toBeVisible();
+  await dialog.getByTestId("question-image-previous").click();
+  await expect(shown(names[1])).toBeVisible();
+});
+
 async function revealChartPlot(chart: Locator): Promise<void> {
   await chart.getByTestId("rich-output-chart-plot").scrollIntoViewIfNeeded();
 }

@@ -261,6 +261,9 @@ func (r *Repository) usageOwnershipCurrentTargetTx(ctx context.Context, tx *sqlx
 	if err != nil {
 		return usageOwnershipSnapshotTarget{}, false, err
 	}
+	if target.ScopeStatus, err = r.currentUsageSourceStatusTx(ctx, tx, binding); err != nil {
+		return usageOwnershipSnapshotTarget{}, false, err
+	}
 	if target.ScopeID != generation.ScopeID || target.BindingID != binding || target.SourceHandle == "" || target.SourceHandle != ownershipHexDigest(handle) {
 		return target, false, nil
 	}

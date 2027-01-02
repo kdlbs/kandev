@@ -31,12 +31,13 @@ test.describe("Mobile task status summary", () => {
         .locator(`[data-task-row-id="${task.task_id}"]`);
       await expect(row).toBeVisible({ timeout: 15_000 });
       await expect(row.getByTestId("task-state-running")).toBeVisible();
+      await expect(row.getByTestId("task-state-running")).toHaveClass(/\btext-yellow-500\b/);
       const step = seedData.steps.find((candidate) => candidate.id === seedData.startStepId);
       expect(step).toBeDefined();
       await expect(row.getByTestId("mobile-task-workflow-step")).toHaveText(step?.name ?? "");
       await expect(row.getByTestId("mobile-task-activity")).toHaveCount(0);
       await prCapture.screenshot("mobile-list-running-task-row", {
-        caption: "Phone List running row keeps the workflow step and green leading spinner",
+        caption: "Phone List running row keeps the workflow step and yellow leading spinner",
         locator: row,
       });
       await apiClient.seedSessionMessage(runningSession.session_id, {

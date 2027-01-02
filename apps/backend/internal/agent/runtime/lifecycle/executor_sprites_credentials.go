@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -23,7 +24,7 @@ func (r *SpritesExecutor) uploadCredentials(
 	backend spriteBackend,
 	token string,
 	remoteHomeDir string,
-	onOutput func(string),
+	onProgress func(output, warning, warningDetail string),
 ) error {
 	catalog := r.buildRemoteAuthCatalog()
 	suppressCredentials := suppressDirectProviderCredentials(req)
@@ -36,7 +37,7 @@ func (r *SpritesExecutor) uploadCredentials(
 		}
 
 		// Run auth setup scripts for env-type methods (e.g., Claude Code credential files)
-		r.runAuthSetupScripts(ctx, sprite, backend, token, req, catalog, onOutput)
+		r.runAuthSetupScripts(ctx, sprite, backend, token, req, catalog, onProgress)
 
 		ids, err := selectedCredentialFiles(req)
 		if err != nil {
@@ -95,7 +96,7 @@ func (r *SpritesExecutor) uploadCredentials(
 
 // runAuthSetupScripts executes setup scripts for env-type auth methods whose env var
 // is present in req.Env. This handles both secret-store-resolved and directly-injected env vars.
-// The optional onOutput callback streams output to the caller (e.g., progress UI).
+// The optional callback reports safe progress and warning details to the caller.
 func (r *SpritesExecutor) runAuthSetupScripts(
 	ctx context.Context,
 	sprite *sprites.Sprite,
@@ -103,7 +104,7 @@ func (r *SpritesExecutor) runAuthSetupScripts(
 	token string,
 	req *ExecutorCreateRequest,
 	catalog remoteauth.Catalog,
-	onOutput func(string),
+	onProgress func(output, warning, warningDetail string),
 ) {
 	for _, spec := range catalog.Specs {
 		for _, method := range spec.Methods {
@@ -114,21 +115,21 @@ func (r *SpritesExecutor) runAuthSetupScripts(
 				continue
 			}
 
-			if onOutput != nil {
-				onOutput(fmt.Sprintf("Setting up %s credentials...", spec.DisplayName))
+			if onProgress != nil {
+				onProgress(fmt.Sprintf("Setting up %s credentials...", spec.DisplayName), "", "")
 			}
 
 			stepCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			out, err := r.runSpriteCommandCombinedEnv(stepCtx, token, sprite, backend, "sh", r.buildSpriteEnv(req.Env, req.AgentctlStartupConfig), "-c", method.SetupScript)
+			_, err := r.runSpriteLauncher(stepCtx, token, sprite, backend, req,
+				r.buildSpriteEnv(req.Env, req.AgentctlStartupConfig), []string{"sh", "-c", method.SetupScript}, nil)
 			cancel()
 
 			if err != nil {
 				r.logger.Warn("auth setup script failed",
 					zap.String("method_id", method.MethodID),
-					zap.String("output", strings.TrimSpace(string(out))),
-					zap.Error(err))
-				if onOutput != nil {
-					onOutput(fmt.Sprintf("Warning: %s credential setup failed", spec.DisplayName))
+					zap.String("reason", spriteAuthSetupFailureDetail(err)))
+				if onProgress != nil {
+					onProgress("", fmt.Sprintf("%s credential setup failed", spec.DisplayName), spriteAuthSetupFailureDetail(err))
 				}
 			} else {
 				r.logger.Debug("auth setup script completed",
@@ -136,6 +137,25 @@ func (r *SpritesExecutor) runAuthSetupScripts(
 			}
 		}
 	}
+}
+
+func spriteAuthSetupFailureDetail(err error) string {
+	safeErr := safeSpriteCommandError(err)
+	if errors.Is(safeErr, context.DeadlineExceeded) {
+		return "The setup script timed out."
+	}
+	if errors.Is(safeErr, context.Canceled) {
+		return "The setup script was canceled."
+	}
+	var exitErr *spriteCommandExitError
+	if errors.As(safeErr, &exitErr) {
+		return fmt.Sprintf("The setup script exited with status %d.", exitErr.status)
+	}
+	var statusErr *spriteCommandHTTPStatusError
+	if errors.As(safeErr, &statusErr) {
+		return fmt.Sprintf("Sprites rejected the setup command with HTTP %d.", statusErr.statusCode)
+	}
+	return "The setup script could not be completed."
 }
 
 // resolveGHToken filters the retired host-global gh token method from stale

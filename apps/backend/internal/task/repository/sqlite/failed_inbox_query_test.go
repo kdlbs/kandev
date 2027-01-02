@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -294,6 +295,29 @@ func TestListFailedInboxTasks_Pagination(t *testing.T) {
 	}
 	if full.HasMore {
 		t.Errorf("expected HasMore=false when the bound exactly covers every row")
+	}
+}
+
+func TestListFailedInboxTasksChunksTaskIDsAndPreservesGlobalOrder(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	ctx := context.Background()
+	seedFailedInboxTask(t, repo, "task-z", "ws1", v1.TaskStateFailed, "")
+	seedFailedInboxTask(t, repo, "task-a", "ws1", v1.TaskStateFailed, "")
+	seedFailedInboxTask(t, repo, "task-b", "ws1", v1.TaskStateFailed, "")
+	ids := make([]string, inboxFilterChunkSize-1)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("missing-task-%03d", i)
+	}
+	ids = append(ids, "task-z", "task-b", "task-a")
+
+	page, err := repo.ListFailedInboxTasks(ctx, models.ListFailedInboxOptions{
+		WorkspaceID: "ws1", TaskIDs: ids, Limit: 2,
+	})
+	if err != nil {
+		t.Fatalf("ListFailedInboxTasks with a large TaskIDs filter: %v", err)
+	}
+	if len(page.Rows) != 2 || page.Rows[0].TaskID != "task-a" || page.Rows[1].TaskID != "task-b" || !page.HasMore {
+		t.Fatalf("chunked page = %+v, want task-a, task-b, hasMore=true", page)
 	}
 }
 

@@ -34,7 +34,7 @@ This design reuses, and does not redefine:
 | --- | --- |
 | `REQ-TASKS-AGENT-WORKTREE-ADOPTION-001` | [Adoption service](#adoption-service), [MCP contract](#mcp-contract) |
 | `REQ-TASKS-AGENT-WORKTREE-ADOPTION-002` | [Worktree observer in agentctl](#worktree-observer-in-agentctl), [Detection flow](#detection-flow) |
-| `REQ-TASKS-AGENT-WORKTREE-ADOPTION-003` | [Adoption service](#adoption-service), [Removal from disk](#removal-from-disk) |
+| `REQ-TASKS-AGENT-WORKTREE-ADOPTION-003` | [Adoption service](#adoption-service), [Moved worktrees](#moved-worktrees), [Removal from disk](#removal-from-disk) |
 | `REQ-TASKS-AGENT-WORKTREE-ADOPTION-004` | [Frontend](#frontend) |
 | `REQ-TASKS-AGENT-WORKTREE-ADOPTION-005` | [Detach](#detach), [Persistence](#persistence), [Frontend](#frontend) |
 | `REQ-TASKS-AGENT-WORKTREE-ADOPTION-006` | [Agent guidance](#agent-guidance) |
@@ -167,6 +167,17 @@ The observer runs inside the existing git poll tick of each non-submodule tracke
 
 The observer never writes Git state and never changes the tracker graph itself.
 
+`git worktree add` registers the branch before it writes the index at the end of checkout. An entry
+whose index does not exist yet is not ready: the observer omits it and keeps the previous gate stamp,
+so the next tick lists again. This check reads only the filesystem, so a busy Git pool cannot omit a
+ready worktree. A tracker resolves its Git index once, at construction. Graph
+reconciliation therefore does not reuse a tracker without a Git index when the rebuilt tracker for
+the same scope has one; it replaces the old tracker like any other retired scope.
+
+The observer shares the git poll tick, so a poll snapshot failure also stops observation. A deleted
+upstream ref is not a snapshot failure; see
+[Git capture recovery](../../platform/system-design/workspace-git-capture-recovery.md#polling-without-an-upstream-ref).
+
 ## Detection flow
 
 ```text
@@ -182,6 +193,36 @@ The subscriber ignores events for sessions that are not the latest live session 
 It only enqueues into a task-service worker, coalescing to the latest snapshot per environment;
 Git inspection, database writes, and agentctl rescans run off the workspace-stream goroutine. The
 worker has explicit start and stop lifecycle and never starts, resumes, or prompts an agent.
+
+## Moved worktrees
+
+`git worktree move` keeps the branch and common directory and changes only the path. Git allows one
+worktree per branch, so these two values identify the moved checkout. An active row is relocated when
+all of these hold:
+
+- its `worktree_origin` is `adopted` and its recorded path no longer exists;
+- one linked worktree with the same common directory and branch exists at another path;
+- that path passes the [candidate identity](#candidate-identity) checks, has no active row, and has no
+  detachment row.
+
+Relocation takes the workspace-sources lock. In one transaction it updates `worktree_path` and
+`workspace_relative_path` on the `task_environment_repos` row and `workspace_relative_path` on the
+matching `task_repositories` row. All other identity stays unchanged, including the worktree ID,
+branch slug, and base branch. After commit it moves the nested workspace exclusion, publishes
+`task.updated`, and rescans live sessions. It never writes Git state.
+
+Two callers share this operation:
+
+- **Observation:** the subscriber processes a snapshot in the order relocate, retire, adopt. A move
+  then never collides with the old row's branch in the duplicate check. While a recovery claim owns
+  the environment, a snapshot with a missing adopted root changes nothing. The worker retries it
+  until the claim is released or a newer snapshot replaces it.
+- **Recovery admission:** For Worktree-executor environments, `admitSelectedWorktreeRecovery` runs
+  before every launch and resume, when no runtime may exist to observe the workspace. If an adopted
+  row's path is missing, it asks the task service to reconcile moves using a host-side
+  `git worktree list`, then reloads the environment rows before it captures the selection snapshot
+  and resynchronizes the prepared launch request's workspace-relative paths. It does not retire rows.
+  If nothing qualifies, the existing missing-checkout recovery decides.
 
 ## Removal from disk
 
@@ -275,6 +316,8 @@ rendered empty otherwise. The section text:
 | Concurrent detect and report of the same path | Serialized by the workspace-sources lock; the second caller finds the row (step 4). |
 | Rescan fails after commit | Attachment stays; the next snapshot retries the rescan. |
 | Backend restart | Rows persist; launch-time inventory recreates trackers. Observer's first snapshot after start finds existing rows, so nothing is re-adopted. |
+| Worktree moved while unobserved | Recovery admission relocates the row before it inspects checkouts. |
+| Move is ambiguous, outside the task root, or detached by the user | Row is not relocated; missing-checkout recovery keeps its fail-closed result. |
 | agentctl down | No detection; a reported path still validates and attaches on the host, while tracker creation waits for agentctl to return. |
 
 ## Security

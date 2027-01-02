@@ -139,7 +139,7 @@ func TestPreparationAttemptKeepsEnvironmentOutcome(t *testing.T) {
 
 func TestLaunchPrepareCompletionProjectsSpriteControllerFailure(t *testing.T) {
 	mgr, eventBus := newPrepareEventsTestManager(t, "profile-sprite-failure")
-	startedAt := time.Now().UTC()
+	startedAt := time.Now().UTC().Add(-8 * time.Second)
 	req := &LaunchRequest{TaskID: "task-sprite", SessionID: "session-sprite", ExecutorType: "sprites"}
 	failure := spriteControllerBootstrapFailure(&ExecutorCreateRequest{}, errors.Join(
 		&spriteCommandExitError{status: 36}, errors.New("provider diagnostic sentinel"),
@@ -151,7 +151,7 @@ func TestLaunchPrepareCompletionProjectsSpriteControllerFailure(t *testing.T) {
 		Name: "Uploading agent controller", Status: PrepareStepFailed,
 		Error: "provider diagnostic sentinel", Output: "provider diagnostic sentinel",
 	})
-	result := &EnvPrepareResult{Success: true}
+	result := &EnvPrepareResult{Success: true, Duration: 2 * time.Millisecond}
 	mgr.publishLaunchPrepareCompleted(req, result, recorder, "/workspace", false, failure)
 
 	completed := prepareCompletedPayloads(eventBus)
@@ -164,6 +164,8 @@ func TestLaunchPrepareCompletionProjectsSpriteControllerFailure(t *testing.T) {
 	require.Empty(t, completed[0].Steps[0].Output)
 	require.Equal(t, failure.SafeDetail(), result.ErrorMessage)
 	require.Equal(t, failure.SafeDetail(), result.Steps[0].Error)
+	require.GreaterOrEqual(t, result.Duration, 8*time.Second)
+	require.GreaterOrEqual(t, completed[0].DurationMs, int64(8_000))
 	encoded, marshalErr := json.Marshal(completed[0])
 	require.NoError(t, marshalErr)
 	require.NotContains(t, string(encoded), "provider diagnostic sentinel")

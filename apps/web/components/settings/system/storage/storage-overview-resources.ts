@@ -8,6 +8,19 @@ import type {
   StorageTemporaryArtifactsSummary,
 } from "@/lib/types/system";
 import { formatGigabytes } from "./storage-units";
+import {
+  normalizeTemporaryWarnings,
+  temporaryExcludedCount,
+  temporaryIssueDetail,
+  temporaryIssueSentence,
+  temporaryIssues,
+} from "./storage-overview-temporary-diagnostics";
+import {
+  temporaryRootLine,
+  temporarySummaryBytes,
+  temporarySummaryDetail,
+  temporarySummaryValue,
+} from "./storage-overview-temporary-format";
 
 /**
  * Resource-row copy is built in plain functions so each caller can provide its
@@ -25,6 +38,7 @@ export interface StorageResource {
   value: string;
   detail: string;
   detailLines?: string[];
+  technicalDetails?: string[];
   warning?: string;
   source?: string;
   sizeBytes?: number;
@@ -35,10 +49,6 @@ export interface StorageResource {
 }
 
 const STORAGE_UNAVAILABLE_VALUE_KEY = "system:storageUnavailableValue";
-// i18n-exempt: stable backend error marker from older storage snapshots.
-const LEGACY_DEADLINE_WARNING = "context deadline exceeded";
-const TEMPORARY_WARNING_LIMIT = 10;
-
 function measuredBytes(value: number | undefined): number | undefined {
   if (value === undefined || !Number.isFinite(value) || value < 0) return undefined;
   return value;
@@ -105,7 +115,7 @@ function dockerMeasurement(
   if (!available) {
     return {
       value: t(STORAGE_UNAVAILABLE_VALUE_KEY),
-      detail: t("system:storageDockerUnmeasured"),
+      detail: "",
     };
   }
   const sizeBytes = measuredBytes(value);
@@ -278,7 +288,7 @@ interface DockerResourceOptions {
   label: string;
   value: number | undefined;
   detail: string;
-  warning?: string;
+  technicalDetails?: string[];
 }
 
 function dockerResource(
@@ -293,7 +303,7 @@ function dockerResource(
     id: options.id,
     label: options.label,
     ...dockerMeasurement(t, docker.available === true, options.value, options.detail),
-    warning: options.warning,
+    technicalDetails: options.technicalDetails,
     source: "docker",
   };
 }
@@ -356,110 +366,6 @@ function temporaryArtifactsResourceOrPending(
   return { ...temporaryArtifactsResource(t, temporaryArtifacts), source: "temporary_artifacts" };
 }
 
-function temporaryRootStatus(
-  t: Translate,
-  status: StorageSystemTemporarySummary["status"],
-): string {
-  switch (status) {
-    case "measured":
-      return t("system:storageSystemTemporaryComplete");
-    case "partial":
-      return t("system:storageSystemTemporaryPartial");
-    case "unavailable":
-      return t("system:storageSystemTemporaryUnavailable");
-    case "not_applicable":
-      return t("system:storageSystemTemporaryNotApplicable");
-  }
-}
-
-function temporaryRootLine(
-  t: Translate,
-  root: NonNullable<StorageSystemTemporarySummary["roots"]>[number],
-): string {
-  const path =
-    root.requested_path === root.path
-      ? root.path
-      : t("system:storageSystemTemporaryResolvedRoot", {
-          requested: root.requested_path,
-          resolved: root.path,
-        });
-  let value: string;
-  if (root.status === "unavailable" || root.status === "not_applicable") {
-    value = temporaryRootStatus(t, root.status);
-  } else if (root.size_bytes === undefined) {
-    value = t(STORAGE_UNAVAILABLE_VALUE_KEY);
-  } else {
-    value = formatGigabytes(root.size_bytes);
-  }
-  const line = t("system:storageSystemTemporaryRoot", {
-    path,
-    size: value,
-    status: temporaryRootStatus(t, root.status),
-  });
-  if (!root.skipped_count) return line;
-  return [line, t("system:storageSystemTemporarySkippedCount", { count: root.skipped_count })].join(
-    " · ",
-  );
-}
-
-function temporarySummaryBytes(summary: StorageSystemTemporarySummary): number | undefined {
-  if (summary.status === "unavailable" || summary.status === "not_applicable") {
-    return undefined;
-  }
-  return measuredBytes(summary.size_bytes);
-}
-
-function temporarySummaryValue(t: Translate, summary: StorageSystemTemporarySummary): string {
-  if (summary.status === "unavailable") {
-    return t(STORAGE_UNAVAILABLE_VALUE_KEY);
-  }
-  if (summary.status === "not_applicable") {
-    return t("system:storageNotApplicableValue");
-  }
-  const sizeBytes = temporarySummaryBytes(summary);
-  if (sizeBytes === undefined) {
-    return t(STORAGE_UNAVAILABLE_VALUE_KEY);
-  }
-  return formatGigabytes(sizeBytes);
-}
-
-function temporarySummaryDetail(
-  t: Translate,
-  status: StorageSystemTemporarySummary["status"],
-): string {
-  switch (status) {
-    case "partial":
-      return t("system:storageSystemTemporaryPartialDetail");
-    case "unavailable":
-      return t("system:storageSystemTemporaryUnavailableDetail");
-    case "not_applicable":
-      return t("system:storageSystemTemporaryNotApplicableDetail");
-    case "measured":
-      return t("system:storageSystemTemporaryCompleteDetail");
-  }
-}
-
-function normalizeTemporaryWarnings(warnings: string[]): {
-  values: string[];
-  includesDeadline: boolean;
-} {
-  const values: string[] = [];
-  let includesDeadline = false;
-  for (const warning of warnings) {
-    for (const line of warning.split(/\r?\n/)) {
-      const value = line.trim();
-      if (!value) continue;
-      if (value === LEGACY_DEADLINE_WARNING) {
-        includesDeadline = true;
-        continue;
-      }
-      if (values.includes(value) || values.length >= TEMPORARY_WARNING_LIMIT) continue;
-      values.push(value);
-    }
-  }
-  return { values, includesDeadline };
-}
-
 function systemTemporaryResource(
   t: Translate,
   summary: StorageSystemTemporarySummary,
@@ -475,17 +381,40 @@ function systemTemporaryResource(
     normalizedWarnings.includesDeadline;
   const value = temporarySummaryValue(t, summary);
   const statusDetail = temporarySummaryDetail(t, summary.status);
-  const detailLines = summary.roots.map((root) => temporaryRootLine(t, root));
+  const issues = temporaryIssues(summary);
+  const issueSentences = issues
+    .map((issue) => temporaryIssueSentence(t, issue))
+    .filter((line): line is string => Boolean(line));
+  const detailLines = [...issueSentences];
+  const needsGeneralSentence =
+    issueSentences.length === 0 && (issues.length > 0 || normalizedWarnings.values.length > 0);
+  if (needsGeneralSentence) {
+    detailLines.push(t("system:storageTemporaryLegacyWarning"));
+  }
   if (includesDeadline) {
     detailLines.push(t("system:storageSystemTemporaryDeadlineDetail"));
   }
+  const excludedCount = temporaryExcludedCount(summary);
+  const technicalDetails = [
+    ...issues.flatMap((issue) => [temporaryIssueDetail(t, issue), ...(issue.sample_paths ?? [])]),
+    excludedCount > 0
+      ? t("system:storageTemporaryExcludedEntries", { count: excludedCount })
+      : undefined,
+    ...summary.roots.map((root) => temporaryRootLine(t, root)),
+    ...normalizedWarnings.values,
+  ].filter((line): line is string => Boolean(line));
   return {
     id: SYSTEM_TEMPORARY_RESOURCE_ID,
     label: t("system:storageSystemTemporaryFolders"),
     value,
-    detail: [t("system:storageSystemTemporaryInformational"), statusDetail].join(" "),
+    detail: [
+      t("system:storageSystemTemporaryInformational"),
+      issues.length === 0 && !needsGeneralSentence ? statusDetail : undefined,
+    ]
+      .filter(Boolean)
+      .join(" "),
     detailLines,
-    warning: normalizedWarnings.values.join(" · ") || undefined,
+    technicalDetails,
     source: "system_temporary",
     sizeBytes: temporarySummaryBytes(summary),
     partial: summary.status === "partial",
@@ -518,7 +447,7 @@ function dockerResources(
   progress: StorageSourceProgress | undefined,
   host: string,
 ): StorageResource[] {
-  const dockerWarning = docker?.warnings?.join(" · ");
+  const dockerDetails = docker?.warnings ?? [];
   const dockerHost = host || t("system:storageDefaultDockerHost");
   return [
     dockerResource(t, docker, {
@@ -529,7 +458,7 @@ function dockerResources(
       detail: t("system:storageManagedContainerCount", {
         count: docker?.managed_container_count ?? 0,
       }),
-      warning: dockerWarning,
+      technicalDetails: dockerDetails,
     }),
     dockerResource(t, docker, {
       progress,
@@ -537,7 +466,6 @@ function dockerResources(
       label: t("system:storageDockerImageLayers"),
       value: docker?.image_layer_bytes,
       detail: dockerHost,
-      warning: dockerWarning,
     }),
     dockerResource(t, docker, {
       progress,
@@ -545,7 +473,6 @@ function dockerResources(
       label: t("system:storageDockerBuildCache"),
       value: docker?.build_cache_bytes,
       detail: dockerHost,
-      warning: dockerWarning,
     }),
     dockerResource(t, docker, {
       progress,
@@ -553,7 +480,6 @@ function dockerResources(
       label: t("system:storageUnusedDockerImages"),
       value: docker?.unused_image_bytes,
       detail: t("system:storageUnusedImagesDetail"),
-      warning: dockerWarning,
     }),
   ];
 }

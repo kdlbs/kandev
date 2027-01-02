@@ -26,7 +26,6 @@ import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
 import {
   formatAttentionCountLabel,
   selectAttentionCount,
-  selectAttentionIncomplete,
   selectAttentionTruncated,
 } from "@/lib/needs-you-inbox/attention-count";
 import { selectOfficeInboxCount } from "@/lib/state/slices/office/selectors";
@@ -199,7 +198,6 @@ function MobileInboxRow({
   const mode = useOfficeModeState();
   const enabled = useFeature("needsYouInbox");
   const count = useAppStore(selectAttentionCount);
-  const attentionIncomplete = useAppStore(selectAttentionIncomplete);
   const attentionTruncated = useAppStore(selectAttentionTruncated);
   const officeCount = useAppStore(selectOfficeInboxCount);
   const office = kind === "office";
@@ -207,20 +205,15 @@ function MobileInboxRow({
   if (!office && (!enabled || !workspaceId)) return null;
   const label = !office && mode === "office" ? t("sidebar:needsYouInbox") : t("sidebar:inbox");
   const badge = office ? officeCount : count;
-  const incomplete = !office && attentionIncomplete;
   const truncated = !office && attentionTruncated;
-  const badgeLabel = formatAttentionCountLabel(badge, incomplete, truncated);
+  const badgeLabel = formatAttentionCountLabel(badge, truncated);
   return (
     <Button
       asChild
       variant="outline"
       className="h-11 w-full cursor-pointer justify-start gap-3 px-3"
     >
-      <Link
-        href={office ? "/office/inbox" : NEEDS_YOU_INBOX_HREF}
-        onClick={onNavigate}
-        aria-description={incomplete ? t("needsYouInbox:pr.statusUnavailable") : undefined}
-      >
+      <Link href={office ? "/office/inbox" : NEEDS_YOU_INBOX_HREF} onClick={onNavigate}>
         <IconInbox className="h-4 w-4 shrink-0" />
         <span className="flex-1 text-left">{label}</span>
         {badgeLabel && <Badge>{badgeLabel}</Badge>}

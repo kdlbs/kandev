@@ -96,8 +96,11 @@ descriptions, configuration and failure feedback. Add a phone-only slot
 for the existing ModeSelector content when available. Show the effective
 mode and any discrepancy. Expand mode choices inline under the current mode and
 preserve the current model sheet's selection behavior. Avoid simultaneous
-modal focus traps. When model selection is unavailable keep an eligible
-mode selector directly in the row. Preserve provider-specific meanings,
+modal focus traps. Use the same model eligibility decision to place the
+mode control in More when the model selector is unavailable. Reuse the inline
+choices and feedback in either sheet. Use the composer's startup state to omit
+mode from both sheets during session startup.
+Preserve provider-specific meanings,
 including permission mode versus thinking. Changing models must never
 silently change permissions.
 

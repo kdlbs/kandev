@@ -1,4 +1,9 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import type {
+  StorageMaintenanceSettings,
+  StorageOverviewResponse,
+  StoragePolicyResponse,
+} from "@/lib/types/system";
 
 export type StorageSection = "policy" | "overview" | "disk" | "runs" | "quarantine";
 export type StorageSectionLoading = Record<StorageSection, boolean>;
@@ -50,4 +55,53 @@ export function useStorageSections() {
     [],
   );
   return { loading, setLoading, sectionErrors, setSectionErrors, sectionGenerations, loadSection };
+}
+
+export function useStoragePolicyCommit({
+  policy,
+  overview,
+  setPolicy,
+  setLoading,
+  setSectionErrors,
+  sectionGenerations,
+}: {
+  policy: StoragePolicyResponse | null;
+  overview: StorageOverviewResponse | null;
+  setPolicy: (policy: StoragePolicyResponse) => void;
+  setLoading: Dispatch<SetStateAction<StorageSectionLoading>>;
+  setSectionErrors: Dispatch<SetStateAction<StorageSectionErrors>>;
+  sectionGenerations: ReturnType<typeof useStorageSections>["sectionGenerations"];
+}) {
+  const policyRef = useRef(policy);
+  const overviewRef = useRef(overview);
+  policyRef.current = policy;
+  overviewRef.current = overview;
+
+  const commitPolicy = useCallback(
+    (nextPolicy: StoragePolicyResponse) => {
+      policyRef.current = nextPolicy;
+      sectionGenerations.current.policy += 1;
+      setPolicy(nextPolicy);
+      setSectionErrors((current) => ({ ...current, policy: null }));
+      setLoading((current) => ({ ...current, policy: false }));
+    },
+    [sectionGenerations, setLoading, setPolicy, setSectionErrors],
+  );
+
+  const commitSettings = useCallback(
+    (settings: StorageMaintenanceSettings) => {
+      const currentPolicy =
+        policyRef.current ??
+        (overviewRef.current
+          ? {
+              settings: overviewRef.current.settings,
+              capabilities: overviewRef.current.capabilities,
+            }
+          : null);
+      if (currentPolicy) commitPolicy({ ...currentPolicy, settings });
+    },
+    [commitPolicy],
+  );
+
+  return { commitPolicy, commitSettings };
 }

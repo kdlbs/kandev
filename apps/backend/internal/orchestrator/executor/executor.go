@@ -1259,6 +1259,10 @@ type WorktreeRecoveryAdmissionFunc func(ctx context.Context, taskID string) erro
 // external workspace-start boundary and is released by the executor.
 type SelectedWorktreeRecoveryAdmissionFunc func(context.Context, worktree.RecoveryAdmissionRequest) (*worktree.RecoveryAdmission, error)
 
+// MovedWorktreeReconcilerFunc relocates adopted worktree rows whose checkout
+// moved while no runtime observed the workspace.
+type MovedWorktreeReconcilerFunc func(context.Context, string) error
+
 // PrimarySessionSetFunc is called when the first session for a task is marked
 // primary. This lets the orchestrator publish a task.updated event so the
 // frontend receives the primary_session_id.
@@ -1423,6 +1427,8 @@ type Executor struct {
 	worktreeRecoveryAdmission WorktreeRecoveryAdmissionFunc
 	// Selected environment gate used by production worktree recovery.
 	selectedWorktreeRecoveryAdmission SelectedWorktreeRecoveryAdmissionFunc
+	// Optional reconciler for adopted worktrees moved while unobserved.
+	movedWorktreeReconciler MovedWorktreeReconcilerFunc
 
 	// Callback when the first session for a task is marked primary.
 	onPrimarySessionSet PrimarySessionSetFunc
@@ -1716,6 +1722,12 @@ func (e *Executor) SetWorktreeRecoveryAdmission(fn WorktreeRecoveryAdmissionFunc
 // recovery gate used after executor and workspace selection.
 func (e *Executor) SetSelectedWorktreeRecoveryAdmission(fn SelectedWorktreeRecoveryAdmissionFunc) {
 	e.selectedWorktreeRecoveryAdmission = fn
+}
+
+// SetMovedWorktreeReconciler installs the hook that relocates adopted roots
+// whose checkout moved while no runtime observed the workspace.
+func (e *Executor) SetMovedWorktreeReconciler(fn MovedWorktreeReconcilerFunc) {
+	e.movedWorktreeReconciler = fn
 }
 
 // SetOnSessionStateChange sets a callback for session state changes.

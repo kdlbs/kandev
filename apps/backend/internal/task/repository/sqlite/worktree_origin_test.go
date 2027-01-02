@@ -208,3 +208,75 @@ func TestDetachTaskRepositoryAttachmentRollsBackOnFailure(t *testing.T) {
 		t.Fatalf("inventory after rollback = %+v", rows)
 	}
 }
+
+func TestRelocateTaskRepositoryAttachmentIsAtomic(t *testing.T) {
+	repo := openWorktreeOriginTestRepository(t)
+	ctx := context.Background()
+	if _, err := repo.db.Exec(repo.db.Rebind(`INSERT INTO task_repositories(id,task_id,repository_id,base_branch,checkout_branch,workspace_relative_path,position,created_at,updated_at)
+		VALUES('tr-relocate','task-origin','repo-origin','release','fix-b','.claude/worktrees/fix-b',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`)); err != nil {
+		t.Fatalf("seed task repository: %v", err)
+	}
+	row := &models.TaskEnvironmentRepo{
+		ID: "env-repo-relocate", TaskEnvironmentID: "env-origin", RepositoryID: "repo-origin",
+		WorktreeID: "wt-relocate", WorktreePath: "/tmp/task-origin/.claude/worktrees/fix-b",
+		WorktreeBranch: "fix-b", BranchSlug: "fix-b", WorkspaceRelativePath: ".claude/worktrees/fix-b",
+		WorktreeOrigin: models.WorktreeOriginAdopted, Status: models.TaskEnvironmentRepoStatusActive,
+	}
+	if err := repo.CreateTaskEnvironmentRepo(ctx, row); err != nil {
+		t.Fatalf("CreateTaskEnvironmentRepo: %v", err)
+	}
+	newPath := "/tmp/task-origin/.claude/worktrees/fix-b-moved"
+	newRelative := ".claude/worktrees/fix-b-moved"
+	if err := repo.RelocateTaskRepositoryAttachment(ctx, "task-origin", "tr-relocate", row.ID, newPath, newRelative); err != nil {
+		t.Fatalf("RelocateTaskRepositoryAttachment: %v", err)
+	}
+	rows, err := repo.ListTaskEnvironmentRepos(ctx, "env-origin")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("ListTaskEnvironmentRepos: rows=%d err=%v", len(rows), err)
+	}
+	got := rows[0]
+	if got.WorktreePath != newPath || got.WorkspaceRelativePath != newRelative ||
+		got.ID != row.ID || got.WorktreeID != row.WorktreeID || got.BranchSlug != row.BranchSlug ||
+		got.WorktreeOrigin != models.WorktreeOriginAdopted {
+		t.Fatalf("relocated environment row = %+v", got)
+	}
+	var baseBranch, checkoutBranch, relative string
+	if err := repo.db.QueryRow(repo.db.Rebind(`SELECT base_branch, checkout_branch, workspace_relative_path FROM task_repositories WHERE id='tr-relocate'`)).Scan(&baseBranch, &checkoutBranch, &relative); err != nil {
+		t.Fatalf("read task repository: %v", err)
+	}
+	if baseBranch != "release" || checkoutBranch != "fix-b" || relative != newRelative {
+		t.Fatalf("relocated task repository = base %q checkout %q relative %q", baseBranch, checkoutBranch, relative)
+	}
+}
+
+func TestRelocateTaskRepositoryAttachmentRollsBackOnFailure(t *testing.T) {
+	repo := openWorktreeOriginTestRepository(t)
+	ctx := context.Background()
+	if _, err := repo.db.Exec(repo.db.Rebind(`INSERT INTO task_repositories(id,task_id,repository_id,base_branch,checkout_branch,workspace_relative_path,position,created_at,updated_at)
+		VALUES('tr-move-rollback','task-origin','repo-origin','release','fix-b','.claude/worktrees/fix-b',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`)); err != nil {
+		t.Fatalf("seed task repository: %v", err)
+	}
+	row := &models.TaskEnvironmentRepo{
+		ID: "env-repo-move-rollback", TaskEnvironmentID: "env-origin", RepositoryID: "repo-origin",
+		WorktreeID: "wt-move-rollback", WorktreePath: "/tmp/task-origin/.claude/worktrees/fix-b",
+		WorktreeBranch: "fix-b", BranchSlug: "fix-b", WorkspaceRelativePath: ".claude/worktrees/fix-b",
+		WorktreeOrigin: models.WorktreeOriginAdopted, Status: models.TaskEnvironmentRepoStatusActive,
+	}
+	if err := repo.CreateTaskEnvironmentRepo(ctx, row); err != nil {
+		t.Fatalf("CreateTaskEnvironmentRepo: %v", err)
+	}
+	if err := repo.RelocateTaskRepositoryAttachment(ctx, "task-origin", "missing", row.ID, "/tmp/task-origin/.claude/worktrees/fix-b-moved", ".claude/worktrees/fix-b-moved"); err == nil {
+		t.Fatal("expected a missing task repository failure")
+	}
+	rows, _ := repo.ListTaskEnvironmentRepos(ctx, "env-origin")
+	if len(rows) != 1 || rows[0].WorktreePath != row.WorktreePath || rows[0].WorkspaceRelativePath != row.WorkspaceRelativePath {
+		t.Fatalf("environment row changed after rollback: %+v", rows)
+	}
+	var relative string
+	if err := repo.db.QueryRow(repo.db.Rebind(`SELECT workspace_relative_path FROM task_repositories WHERE id='tr-move-rollback'`)).Scan(&relative); err != nil {
+		t.Fatal(err)
+	}
+	if relative != ".claude/worktrees/fix-b" {
+		t.Fatalf("task repository changed after rollback: relative = %q", relative)
+	}
+}

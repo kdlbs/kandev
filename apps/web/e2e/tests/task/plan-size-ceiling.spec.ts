@@ -2,7 +2,7 @@ import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import { watchWs, dwell } from "../../helpers/causal-waits";
 import { attachGatewayTrafficCapture } from "../../helpers/ws-traffic";
-import { formatBytes } from "../../../lib/utils/format-bytes";
+import { planSizeLabel } from "./plan-size-ceiling-helpers";
 
 // ---------------------------------------------------------------------------
 // Overview
@@ -127,8 +127,8 @@ test.describe("Plan panel — content size ceiling", () => {
     // re-derived from the editor (AC-003.1).
     const banner = session.planPanel.getByTestId("plan-save-error-banner");
     await expect(banner).toBeVisible({ timeout: 10_000 });
-    await expect(banner).toContainText(formatBytes(rejection.limit));
-    await expect(banner).toContainText(formatBytes(rejection.submitted));
+    await expect(banner).toContainText(planSizeLabel(rejection.limit));
+    await expect(banner).toContainText(planSizeLabel(rejection.submitted));
 
     // AC-003.2: the draft is not cleared or reverted.
     await expect(session.planEditor()).toContainText(MARKER);
@@ -265,8 +265,8 @@ test.describe("Plan panel — content size ceiling", () => {
     expect(rejection.submitted).toBeGreaterThan(CEILING_BYTES);
 
     await expect(banner).toBeVisible({ timeout: 10_000 });
-    await expect(banner).toContainText(formatBytes(rejection.limit));
-    await expect(banner).toContainText(formatBytes(rejection.submitted));
+    await expect(banner).toContainText(planSizeLabel(rejection.limit));
+    await expect(banner).toContainText(planSizeLabel(rejection.submitted));
 
     // The stored plan is untouched by the rejected update.
     await expect

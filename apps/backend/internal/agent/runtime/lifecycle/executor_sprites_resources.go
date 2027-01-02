@@ -114,8 +114,9 @@ func (r *SpritesExecutor) createSpriteWithResources(
 	if err != nil {
 		var apiErr *spritesv2.Error
 		if errors.As(err, &apiErr) && (apiErr.StatusCode == 400 || apiErr.StatusCode == 422) {
-			return nil, fmt.Errorf("the provider rejected the Sprite resources in this profile (HTTP %d); "+
-				"change them or set them to the Sprites default", apiErr.StatusCode)
+			return nil, &definiteSpriteCreateRefusalError{cause: fmt.Errorf(
+				"the provider rejected the Sprite resources in this profile (HTTP %d); change them or set them to the Sprites default",
+				apiErr.StatusCode)}
 		}
 		return nil, err
 	}

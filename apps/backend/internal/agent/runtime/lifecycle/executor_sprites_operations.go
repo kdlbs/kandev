@@ -21,6 +21,7 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle/skill"
 	"github.com/kandev/kandev/internal/common/constants"
+	"github.com/kandev/kandev/internal/common/instructionrefs"
 	"github.com/kandev/kandev/internal/scriptengine"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -74,7 +75,11 @@ func (r *SpritesExecutor) createSprite(
 		sprite, err = client.CreateSprite(stepCtx, name, nil)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("failed to create sprite: %w", safeSpriteProviderError(err))
+		createErr := fmt.Errorf("failed to create sprite: %w", safeSpriteProviderError(err))
+		if isDefiniteSpriteCreateRefusal(err) {
+			return nil, &definiteSpriteCreateRefusalError{cause: createErr}
+		}
+		return nil, createErr
 	}
 	return sprite, nil
 }
@@ -95,7 +100,7 @@ func (r *SpritesExecutor) uploadAgentctl(ctx, helperCtx context.Context, sprite 
 
 	r.logger.Debug("uploading agentctl binary", zap.Int("size_bytes", len(data)))
 
-	if err := r.writeFileWithRetry(stepCtx, token, sprite, backend, "/usr/local/bin", "/usr/local/bin/agentctl", data, 0o755); err != nil {
+	if err := r.writeGzipFileWithRetry(stepCtx, token, sprite, backend, "/usr/local/bin", "/usr/local/bin/agentctl", data, 0o755); err != nil {
 		return fmt.Errorf("failed to upload agentctl: %w", err)
 	}
 
@@ -112,6 +117,39 @@ func (e *spriteControllerProbeError) Error() string { return "agent controller v
 
 func (e *spriteControllerProbeError) Unwrap() error { return e.cause }
 
+type spriteSkillManifest struct {
+	Skills []struct {
+		Slug    string `json:"Slug"`
+		Content string `json:"Content"`
+		Files   []struct {
+			Path    string `json:"Path"`
+			Content string `json:"Content"`
+		} `json:"Files"`
+	} `json:"Skills"`
+	Instructions []struct {
+		Filename string `json:"Filename"`
+		Content  string `json:"Content"`
+	} `json:"Instructions"`
+	WorkspaceSlug   string `json:"WorkspaceSlug"`
+	AgentID         string `json:"AgentID"`
+	AgentTypeID     string `json:"AgentTypeID"`
+	ProjectSkillDir string `json:"ProjectSkillDir"`
+}
+
+// parseSpriteSkillManifest returns nil when the launch has no manifest, as for
+// normal kanban tasks.
+func parseSpriteSkillManifest(req *ExecutorCreateRequest) (*spriteSkillManifest, error) {
+	raw := getMetadataString(req.Metadata, MetadataKeySkillManifestJSON)
+	if raw == "" {
+		return nil, nil
+	}
+	var manifest spriteSkillManifest
+	if err := json.Unmarshal([]byte(raw), &manifest); err != nil {
+		return nil, fmt.Errorf("unmarshal skill manifest: %w", err)
+	}
+	return &manifest, nil
+}
+
 // uploadSkillFiles uploads office skill and instruction files to a sprite.
 // This is a no-op when the request metadata does not contain a skill manifest
 // (i.e., for normal kanban tasks). Only office sessions set the manifest.
@@ -119,8 +157,8 @@ func (e *spriteControllerProbeError) Unwrap() error { return e.cause }
 // Skills are written into the sprite's worktree at
 // /workspace/<ProjectSkillDir>/kandev-<slug>/SKILL.md so the agent CLI's
 // project-skill discovery picks them up natively. Instruction files
-// (e.g. AGENTS.md) stay in the runtime tree at
-// /root/.kandev/runtime/<ws>/instructions/<agentID>/, mirroring the host.
+// (e.g. AGENTS.md) stay in the readable runtime tree at
+// /usr/local/libexec/kandev/runtime/<ws>/instructions/<agentID>/.
 func (r *SpritesExecutor) uploadSkillFiles(
 	ctx context.Context,
 	sprite *sprites.Sprite,
@@ -128,31 +166,9 @@ func (r *SpritesExecutor) uploadSkillFiles(
 	backend spriteBackend,
 	token string,
 ) error {
-	manifestJSON := getMetadataString(req.Metadata, MetadataKeySkillManifestJSON)
-	if manifestJSON == "" {
-		return nil // No-op for normal kanban tasks.
-	}
-
-	var manifest struct {
-		Skills []struct {
-			Slug    string `json:"Slug"`
-			Content string `json:"Content"`
-			Files   []struct {
-				Path    string `json:"Path"`
-				Content string `json:"Content"`
-			} `json:"Files"`
-		} `json:"Skills"`
-		Instructions []struct {
-			Filename string `json:"Filename"`
-			Content  string `json:"Content"`
-		} `json:"Instructions"`
-		WorkspaceSlug   string `json:"WorkspaceSlug"`
-		AgentID         string `json:"AgentID"`
-		AgentTypeID     string `json:"AgentTypeID"`
-		ProjectSkillDir string `json:"ProjectSkillDir"`
-	}
-	if err := json.Unmarshal([]byte(manifestJSON), &manifest); err != nil {
-		return fmt.Errorf("unmarshal skill manifest: %w", err)
+	manifest, err := parseSpriteSkillManifest(req)
+	if err != nil || manifest == nil {
+		return err
 	}
 
 	stepCtx, cancel := context.WithTimeout(ctx, spriteUploadTimeout)
@@ -206,19 +222,50 @@ func (r *SpritesExecutor) uploadSkillFiles(
 
 	r.ensureSpriteGitExclude(stepCtx, token, sprite, backend, projectSkillDir)
 
-	// Upload instruction files into the runtime tree (unchanged layout).
-	for _, instr := range manifest.Instructions {
-		path := fmt.Sprintf("/root/.kandev/runtime/%s/instructions/%s/%s",
-			manifest.WorkspaceSlug, manifest.AgentID, instr.Filename)
-		if err := r.writeFileWithRetry(stepCtx, token, sprite, backend, "/root/.kandev/runtime", path, []byte(instr.Content), 0o644); err != nil {
-			return fmt.Errorf("upload instruction file %q: %w", path, err)
-		}
+	if err := r.uploadManifestInstructions(stepCtx, sprite, manifest, backend, token); err != nil {
+		return err
 	}
 
 	r.logger.Debug("uploaded skill files to sprite",
 		zap.Int("skills", len(manifest.Skills)),
 		zap.Int("instructions", len(manifest.Instructions)),
 		zap.String("project_skill_dir", projectSkillDir))
+	return nil
+}
+
+// uploadInstructionFiles delivers the launch manifest's instruction files and
+// nothing else. A retained sandbox can predate the path that prompts reference,
+// so a reconnect refreshes the files without touching the workspace.
+func (r *SpritesExecutor) uploadInstructionFiles(
+	ctx context.Context,
+	sprite *sprites.Sprite,
+	req *ExecutorCreateRequest,
+	backend spriteBackend,
+	token string,
+) error {
+	manifest, err := parseSpriteSkillManifest(req)
+	if err != nil || manifest == nil {
+		return err
+	}
+	stepCtx, cancel := context.WithTimeout(ctx, spriteUploadTimeout)
+	defer cancel()
+	return r.uploadManifestInstructions(stepCtx, sprite, manifest, backend, token)
+}
+
+func (r *SpritesExecutor) uploadManifestInstructions(
+	ctx context.Context,
+	sprite *sprites.Sprite,
+	manifest *spriteSkillManifest,
+	backend spriteBackend,
+	token string,
+) error {
+	for _, instr := range manifest.Instructions {
+		path := fmt.Sprintf("%s/%s/instructions/%s/%s",
+			instructionrefs.SpritesRuntimeBase, manifest.WorkspaceSlug, manifest.AgentID, instr.Filename)
+		if err := r.writeFileWithRetry(ctx, token, sprite, backend, "/usr/local/libexec", path, []byte(instr.Content), 0o644); err != nil {
+			return fmt.Errorf("upload instruction file %q: %w", path, err)
+		}
+	}
 	return nil
 }
 
@@ -318,11 +365,12 @@ func (r *SpritesExecutor) runPrepareScriptWithResult(
 	}
 	progress := &spritePrepareProgressCollector{onOutput: onOutput}
 	run := func(runCtx context.Context, command string) (string, error) {
-		output, runErr := r.runSpriteCommandCombinedEnvStreaming(
-			runCtx, token, sprite, backend, req,
-			progress.callbackFor(command, prepareInvocation.confirmCommand, requiredInvocation.confirmCommand),
-			"bash", env, "-c", command,
-		)
+		callback := progress.callbackFor(command, prepareInvocation.confirmCommand, requiredInvocation.confirmCommand)
+		if command == prepareInvocation.confirmCommand || command == requiredInvocation.confirmCommand {
+			output, runErr := r.runSpriteCommandCombinedStreaming(runCtx, token, sprite, backend, req, callback, "bash", "-c", command)
+			return string(output), runErr
+		}
+		output, runErr := r.runSpriteLauncher(runCtx, token, sprite, backend, req, env, []string{"bash", "-c", command}, callback)
 		return string(output), runErr
 	}
 	result, runErr := runScriptWithRequiredInvocations(
@@ -622,6 +670,8 @@ func (r *SpritesExecutor) createAgentInstance(
 }
 
 func agentctlInstanceRequest(req *ExecutorCreateRequest, workspacePath string) agentctl.CreateInstanceRequest {
+	agentEnv := selectedCheckoutAgentEnv(req.Env, req.Metadata)
+	delete(agentEnv, spriteAccountTokenEnv)
 	request := agentctl.CreateInstanceRequest{
 		ID:                    req.InstanceID,
 		ScopedMCPRoutes:       true,
@@ -646,7 +696,7 @@ func agentctlInstanceRequest(req *ExecutorCreateRequest, workspacePath string) a
 		NamespacesMCPToolsByServer: namespacesMCPToolsByServerFromReq(req),
 		RequiresProcessKill:        requiresProcessKillFromReq(req),
 		OfflineBudgetMinutes:       offlineBudgetFromMetadata(req.Metadata),
-		StripEnv:                   stripEnvFromReq(req),
+		StripEnv:                   spriteStripEnvFromReq(req),
 		ProviderGatewayAuth:        req.ProviderGatewayAuth,
 		BaseBranches:               getMetadataStringMap(req.Metadata, MetadataKeyBaseBranches),
 		RemoteContributions:        req.RemoteContributions,
@@ -656,11 +706,21 @@ func agentctlInstanceRequest(req *ExecutorCreateRequest, workspacePath string) a
 		DeliveryJournalSetAsideID:  req.DeliveryJournalSetAsideID,
 		DeliveryIncarnationID:      req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:  req.DeliveryHarnessGeneration,
-		Env:                        selectedCheckoutAgentEnv(req.Env, req.Metadata),
+		Env:                        agentEnv,
 		OpenCodePluginRuntime:      req.OpenCodePluginRuntime,
 	}
 	applyAgentAuthPolicyToCreateRequest(&request, req)
 	return request
+}
+
+func spriteStripEnvFromReq(req *ExecutorCreateRequest) []string {
+	stripEnv := append([]string(nil), stripEnvFromReq(req)...)
+	for _, key := range stripEnv {
+		if key == spriteAccountTokenEnv {
+			return stripEnv
+		}
+	}
+	return append(stripEnv, spriteAccountTokenEnv)
 }
 
 type spriteReconnectInstanceControl interface {
@@ -704,7 +764,7 @@ func (r *SpritesExecutor) deleteAgentInstance(
 ) error {
 	stepCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if out, err := r.runSpriteCommandCombinedEnv(stepCtx, token, sprite, backend, "sh", nil, "-c",
+	if out, err := r.runSpriteCommandCombined(stepCtx, token, sprite, backend, "sh", "-c",
 		fmt.Sprintf("curl -sf -X DELETE http://localhost:%d/api/v1/instances/%s", r.agentctlPort, url.PathEscape(instanceID))); err != nil {
 		return fmt.Errorf("delete agent instance for GitHub credential refresh: %w (output: %s)", err, string(out))
 	}

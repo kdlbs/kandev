@@ -13,6 +13,7 @@ type FailedInboxTaskRow struct {
 	Title          string
 	WorkspaceID    string
 	Origin         string
+	SessionID      string
 	FailureInstant *time.Time
 	Reason         string
 }
@@ -21,6 +22,7 @@ type FailedInboxTaskRow struct {
 // (AC-UI-INBOX-FAILED-001.5, .12, .13). Limit must be >= 1.
 type ListFailedInboxOptions struct {
 	WorkspaceID string
+	TaskIDs     []string
 	Limit       int
 }
 

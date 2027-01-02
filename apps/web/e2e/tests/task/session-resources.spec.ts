@@ -502,7 +502,7 @@ test.describe("Session resources and Task Manager", () => {
           parent_pid: 0,
           birth: "1",
           name: "claude-agent-acp",
-          command: "/usr/bin/claude-agent-acp --serve",
+          command: "/opt/agents/acp/bin/claude-agent-acp --config /etc/kandev/agents/acp.json",
           overhead: true,
           cpu_cores: 0.12,
           memory_bytes: 512 * 1024 ** 2,
@@ -575,9 +575,13 @@ test.describe("Session resources and Task Manager", () => {
     await expect(rootProcess).toBeVisible();
     await expect(dialog.getByRole("columnheader", { name: "Output" })).toHaveCount(0);
     const rootCommand = dialog.getByTestId("task-manager-process-command-101");
-    await expect(rootCommand).toHaveAttribute("title", "/usr/bin/claude-agent-acp --serve");
+    await expect(rootCommand).toHaveAttribute(
+      "title",
+      "/opt/agents/acp/bin/claude-agent-acp --config /etc/kandev/agents/acp.json",
+    );
     await expect(rootCommand).toContainText("claude-agent-acp");
-    await expect(rootCommand).toContainText("--serve");
+    await expect(rootCommand).toContainText("--config …/agents/acp.json");
+    await expect(rootCommand).not.toContainText("/opt/");
     await expect(rootProcess).toContainText("agent");
     const processesFooter = dialog.getByTestId("task-manager-session-footer");
     await expect(processesFooter).toContainText("4 processes");
