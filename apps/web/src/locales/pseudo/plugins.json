@@ -511,5 +511,7 @@
   "chatCardDownloadInvalidContent": "Ćōũĺď ńōţ ďōŵńĺōàď ţĥĩś ƒĩĺē. Ćōńţēńţ ḿũśţ ƀē ţēxţ.",
   "chatCardImportTypeNotAllowed": "[Õñļý ÇŠV, JŠÖÑ, ŢXŢ, öŕ MÐ fîļéš çàñ bé îɱþöŕţéð.]",
   "chatCardImportTooLarge": "[Ţĥîš fîļé îš ţöö ļàŕĝé ţö îɱþöŕţ (ɱàx 256 KB).]",
-  "chatCardImportReadError": "[Çöûļð ñöţ ŕéàð ţĥîš fîļé. Ţŕý àñöţĥéŕ ţéxţ fîļé.]"
+  "chatCardImportReadError": "[Çöûļð ñöţ ŕéàð ţĥîš fîļé. Ţŕý àñöţĥéŕ ţéxţ fîļé.]",
+  "chatCardMoveUp": "Ḿōvē ũƥ",
+  "chatCardMoveDown": "Ḿōvē ďōŵń"
 }

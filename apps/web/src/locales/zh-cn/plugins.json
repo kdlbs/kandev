@@ -511,5 +511,7 @@
   "chatCardDownloadInvalidContent": "无法下载此文件。内容必须是文本。",
   "chatCardImportTypeNotAllowed": "仅支持导入 CSV、JSON、TXT 或 MD 文件。",
   "chatCardImportTooLarge": "此文件太大，无法导入（最大 256 KB）。",
-  "chatCardImportReadError": "无法读取此文件，请尝试其他文本文件。"
+  "chatCardImportReadError": "无法读取此文件，请尝试其他文本文件。",
+  "chatCardMoveUp": "上移",
+  "chatCardMoveDown": "下移"
 }

@@ -519,5 +519,7 @@
   "chatCardDownloadInvalidContent": "Impossible de télécharger ce fichier. Le contenu doit être du texte.",
   "chatCardImportTypeNotAllowed": "Seuls les fichiers CSV, JSON, TXT ou MD peuvent être importés.",
   "chatCardImportTooLarge": "Ce fichier est trop volumineux pour être importé (max 256 Ko).",
-  "chatCardImportReadError": "Impossible de lire ce fichier. Essayez un autre fichier texte."
+  "chatCardImportReadError": "Impossible de lire ce fichier. Essayez un autre fichier texte.",
+  "chatCardMoveUp": "Monter",
+  "chatCardMoveDown": "Descendre"
 }

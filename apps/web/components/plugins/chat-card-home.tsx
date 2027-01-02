@@ -17,6 +17,7 @@ import {
   declineChatCard,
   dismissRemovedCard,
   removeChatCard,
+  reorderChatCard,
   retryChatCard,
   setChatCardPage,
   undoChatCard,
@@ -118,18 +119,32 @@ function CardPanel({
   variant,
   onBack,
   setPage,
+  index,
+  count,
 }: {
   card: ChatCardSnapshot;
   variant: "desktop" | "phone" | "phone-full";
   onBack?: () => void;
   setPage: SetPage;
+  index: number;
+  count: number;
 }) {
+  const id = cardIdentity(card);
+  const canReorder = count > 1 && Boolean(id && (card.card || card.pending));
   return (
     <ChatCardPanel
       snapshot={card}
       variant={variant}
       onBack={onBack}
-      {...actionsFor(cardIdentity(card), setPage)}
+      {...actionsFor(id, setPage)}
+      {...(canReorder && id
+        ? {
+            canMoveUp: index > 0,
+            canMoveDown: index < count - 1,
+            onMoveUp: () => void reorderChatCard(id, "up"),
+            onMoveDown: () => void reorderChatCard(id, "down"),
+          }
+        : {})}
     />
   );
 }
@@ -153,7 +168,10 @@ function CompactContent({
   recent: ReactNode;
   setPage: SetPage;
 }) {
-  const openCard = cards.find((card) => card.phase === "live" && cardIdentity(card) === openCardId);
+  const openCardIndex = cards.findIndex(
+    (card) => card.phase === "live" && cardIdentity(card) === openCardId,
+  );
+  const openCard = openCardIndex >= 0 ? cards[openCardIndex] : undefined;
   return (
     <div className="relative mx-auto w-full max-w-2xl">
       {body}
@@ -172,6 +190,8 @@ function CompactContent({
               card={card}
               variant={isMobile ? "phone" : "desktop"}
               setPage={setPage}
+              index={index}
+              count={cards.length}
             />
           );
         })}
@@ -186,6 +206,8 @@ function CompactContent({
             variant="phone-full"
             onBack={() => setOpenCardId(null)}
             setPage={setPage}
+            index={openCardIndex}
+            count={cards.length}
           />
         </div>
       ) : null}
@@ -215,7 +237,14 @@ function WideContent({
       </div>
       <div className="absolute top-0 right-0 flex w-80 flex-col gap-3" data-testid="chat-card-side">
         {cards.map((card, index) => (
-          <CardPanel key={cardKey(card, index)} card={card} variant="desktop" setPage={setPage} />
+          <CardPanel
+            key={cardKey(card, index)}
+            card={card}
+            variant="desktop"
+            setPage={setPage}
+            index={index}
+            count={cards.length}
+          />
         ))}
       </div>
     </div>

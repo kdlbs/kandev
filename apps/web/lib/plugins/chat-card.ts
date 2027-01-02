@@ -620,6 +620,32 @@ export async function setChatCardPage(id: string, page: boolean): Promise<boolea
   return changeChatCardPage(current, id, page, moduleHost);
 }
 
+export async function reorderChatCard(id: string, direction: "up" | "down"): Promise<boolean> {
+  const session = current;
+  if (!session || !session.connected || !id) return false;
+  const token = session.token;
+  try {
+    const next = await postCardValue<ChatCardState>("reorder", {
+      workspaceId: session.workspaceId,
+      id,
+      direction,
+      requestId: generateUUID(),
+    });
+    if (!isCurrentToken(session, token)) return false;
+    applyMutationReply(session, next);
+    publishSession(session);
+    return true;
+  } catch (error) {
+    if (!isCurrentToken(session, token)) return false;
+    if (isForbidden(error)) {
+      loseAccess(session);
+      return false;
+    }
+    void reloadChatCardState();
+    return false;
+  }
+}
+
 export const allowChatCard = (id?: string): Promise<void> =>
   answerChatCard(current, "allow", id, moduleHost);
 export const declineChatCard = (id?: string): Promise<void> =>

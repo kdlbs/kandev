@@ -23,6 +23,10 @@ export type ChatCardPanelProps = {
   onUndo: () => void;
   onRemove: () => void;
   onSetPage: (page: boolean) => void;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   onRetry: () => void;
   onAllow: () => void;
   onDecline: () => void;
@@ -224,6 +228,10 @@ function PanelHeaderActions({
   onUndo,
   onRemove,
   onSetPage,
+  canMoveUp,
+  canMoveDown,
+  onMoveUp,
+  onMoveDown,
   onRetry,
 }: {
   snapshot: ChatCardSnapshot;
@@ -231,6 +239,10 @@ function PanelHeaderActions({
   onUndo: () => void;
   onRemove: () => void;
   onSetPage: (page: boolean) => void;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
   onRetry: () => void;
 }) {
   return (
@@ -242,6 +254,10 @@ function PanelHeaderActions({
         onUndo={onUndo}
         onRemove={onRemove}
         onSetPage={onSetPage}
+        canMoveUp={canMoveUp}
+        canMoveDown={canMoveDown}
+        onMoveUp={onMoveUp}
+        onMoveDown={onMoveDown}
       />
     </div>
   );
@@ -305,6 +321,10 @@ function PhoneFullPanel({
   onUndo,
   onRemove,
   onSetPage,
+  canMoveUp,
+  canMoveDown,
+  onMoveUp,
+  onMoveDown,
   onRetry,
   onAllow,
   onDecline,
@@ -343,6 +363,10 @@ function PhoneFullPanel({
           onUndo={onUndo}
           onRemove={onRemove}
           onSetPage={onSetPage}
+          canMoveUp={canMoveUp}
+          canMoveDown={canMoveDown}
+          onMoveUp={onMoveUp}
+          onMoveDown={onMoveDown}
         />
       </div>
       <div className="flex min-w-0 flex-col gap-3">
@@ -391,6 +415,10 @@ export function ChatCardPanel({
   onUndo,
   onRemove,
   onSetPage,
+  canMoveUp,
+  canMoveDown,
+  onMoveUp,
+  onMoveDown,
   onRetry,
   onAllow,
   onDecline,
@@ -421,6 +449,10 @@ export function ChatCardPanel({
         onUndo={onUndo}
         onRemove={onRemove}
         onSetPage={onSetPage}
+        canMoveUp={canMoveUp}
+        canMoveDown={canMoveDown}
+        onMoveUp={onMoveUp}
+        onMoveDown={onMoveDown}
         onRetry={onRetry}
         onAllow={onAllow}
         onDecline={onDecline}
@@ -453,6 +485,10 @@ export function ChatCardPanel({
             onUndo={onUndo}
             onRemove={onRemove}
             onSetPage={onSetPage}
+            canMoveUp={canMoveUp}
+            canMoveDown={canMoveDown}
+            onMoveUp={onMoveUp}
+            onMoveDown={onMoveDown}
             onRetry={onRetry}
           />
         </CardHeader>

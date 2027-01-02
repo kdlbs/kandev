@@ -88,16 +88,25 @@ function CardMenuItems({
   onUndo,
   onRemove,
   onSetPage,
+  canMoveUp,
+  canMoveDown,
+  onMoveUp,
+  onMoveDown,
 }: {
   snapshot: ChatCardSnapshot;
   touch: boolean;
   onUndo: () => void;
   onRemove: () => void;
   onSetPage: (page: boolean) => void;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
 }) {
   const { t } = useTranslation("plugins");
   const itemClass = touch ? "min-h-11" : "min-h-8";
   const disabled = cardActionsDisabled(snapshot);
+  const showMove = Boolean(onMoveUp || onMoveDown);
   return (
     <>
       {snapshot.canUndo ? (
@@ -107,6 +116,24 @@ function CardMenuItems({
           onSelect={() => onUndo()}
         >
           {t("chatCardUndo")}
+        </DropdownMenuItem>
+      ) : null}
+      {showMove && onMoveUp ? (
+        <DropdownMenuItem
+          className={itemClass}
+          disabled={disabled || !canMoveUp}
+          onSelect={() => onMoveUp()}
+        >
+          {t("chatCardMoveUp")}
+        </DropdownMenuItem>
+      ) : null}
+      {showMove && onMoveDown ? (
+        <DropdownMenuItem
+          className={itemClass}
+          disabled={disabled || !canMoveDown}
+          onSelect={() => onMoveDown()}
+        >
+          {t("chatCardMoveDown")}
         </DropdownMenuItem>
       ) : null}
       <CardPageMenuItems snapshot={snapshot} touch={touch} onSetPage={onSetPage} />
@@ -134,12 +161,20 @@ export function CardActionsMenu({
   onUndo,
   onRemove,
   onSetPage,
+  canMoveUp,
+  canMoveDown,
+  onMoveUp,
+  onMoveDown,
 }: {
   snapshot: ChatCardSnapshot;
   touch: boolean;
   onUndo: () => void;
   onRemove: () => void;
   onSetPage: (page: boolean) => void;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
 }) {
   const { t } = useTranslation("plugins");
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -203,6 +238,10 @@ export function CardActionsMenu({
           onUndo={onUndo}
           onRemove={onRemove}
           onSetPage={onSetPage}
+          canMoveUp={canMoveUp}
+          canMoveDown={canMoveDown}
+          onMoveUp={onMoveUp}
+          onMoveDown={onMoveDown}
         />
       </DropdownMenuContent>
     </DropdownMenu>
