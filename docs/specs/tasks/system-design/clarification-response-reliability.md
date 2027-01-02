@@ -308,14 +308,16 @@ passes that bundle to `ClarificationPanelSection` ahead of a newer active bundle
 Composer state, queue admission, and workflow state continue to use only the
 active question.
 
-The panel keeps its bundle key, so the mounted form keeps its state, size, and
-attachments. The form changes to its existing late actions, **Close** and
+The panel keeps its bundle key, so the mounted form keeps its cursor, state, size,
+and attachments. The session can report that no question is active before the new
+turn arrives. The started bundle stays in the panel through that gap. It also
+stays while the user clears the text to write another answer. The form changes to its existing late actions, **Close** and
 **Send as new message**, and shows `theAgentHasMovedOn` above the question. When
 an active bundle is waiting, a second line says so. Sending calls the existing
 late-answer admission. An active question keeps its queue barrier, so a late
 answer sent in that state is queued and reported as queued.
 
-Successful admission retires the draft. Close marks the draft as dismissed from
+Successful admission retires the draft and clears its attachments. Close marks the draft as dismissed from
 the panel but keeps its content. The transcript form for the same bundle reads
 that content as its initial answers. While the panel holds a bundle, its
 transcript entry does not offer a second form.

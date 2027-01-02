@@ -253,6 +253,13 @@ describe("InboxRow clarification answers", () => {
     fireEvent.click(screen.getByTestId("needs-you-inbox-row-toggle"));
     expect(screen.queryByRole("alert")).toBeNull();
   });
+
+  it("keeps the Inbox message for a failure without restore guidance", () => {
+    mocks.clarificationState = { submitState: "error", lastResult: { state: "error" } };
+    render(<InboxRow item={questionItem([message("message-1", 0)])} onChanged={vi.fn()} />);
+
+    expect(screen.getByRole("alert").textContent).toContain("Could not send this answer.");
+  });
 });
 
 describe("InboxRow recovery items", () => {

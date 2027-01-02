@@ -540,6 +540,7 @@ type CarouselBodyProps = {
   allAnswered: boolean;
   isSubmitting: boolean;
   agentDisconnected: boolean;
+  lateMode: boolean;
   waitingQuestion: boolean;
   shortcutScopeRef: RefObject<HTMLElement | null>;
   armedEventRef: RefObject<KeyboardEvent | null>;
@@ -756,6 +757,7 @@ function ClarificationCarouselBody({
   allAnswered,
   isSubmitting,
   agentDisconnected,
+  lateMode,
   waitingQuestion,
   shortcutScopeRef,
   armedEventRef,
@@ -809,7 +811,7 @@ function ClarificationCarouselBody({
         customDraft={draft}
         customActive={customActive}
         isSubmitting={isSubmitting}
-        showAgentDisconnected={activeIndex === 0 && showAgentDisconnectedAtTop}
+        showAgentDisconnected={lateMode || (activeIndex === 0 && showAgentDisconnectedAtTop)}
         showWaitingQuestion={waitingQuestion}
         onSelectOption={onSelectOption}
         onCustomDraftChange={onCustomDraftChange}
@@ -964,11 +966,15 @@ export function ClarificationInputOverlay({
     onDismiss();
   }, [dismissPanel, onDismiss, retainLateDraft]);
   const attachmentsReady = attachments.allReady && regionCommentsReady(annotations);
-  const restoredAnswers = lateMode
-    ? (lateAnswerState?.snapshot?.answers ??
-      initialAnswers ??
-      (retainLateDraft ? savedAnswers : undefined))
-    : (initialAnswers ?? savedAnswers);
+  const sentAnswers = lateMode
+    ? (lateAnswerState?.snapshot?.answers ?? initialAnswers)
+    : initialAnswers;
+  // A retained draft is at least as recent as the last submitted snapshot.
+  const restoredAnswers =
+    (lateMode && retainLateDraft ? savedAnswers : undefined) ??
+    sentAnswers ??
+    (lateMode ? undefined : savedAnswers);
+  const overwriteDrafts = lateMode && restoredAnswers !== savedAnswers;
   const initialAnswersKey = JSON.stringify(restoredAnswers ?? []);
   useEffect(() => {
     if (!restoredAnswers || restoredAnswers.length === 0) return;
@@ -984,7 +990,7 @@ export function ClarificationInputOverlay({
         // answer payload is trimmed before recording, so it only fills a
         // question that has no raw draft of its own (including an explicitly
         // empty one). Late-answer snapshots keep their existing overwrite.
-        if (!lateMode && Object.hasOwn(current, answer.question_id)) continue;
+        if (!overwriteDrafts && Object.hasOwn(current, answer.question_id)) continue;
         if (next[answer.question_id] === answer.custom_text) continue;
         next[answer.question_id] = answer.custom_text;
         changed = true;
@@ -996,13 +1002,13 @@ export function ClarificationInputOverlay({
       let changed = false;
       for (const answer of restoredAnswers) {
         if (!answer.annotations?.length) continue;
-        if (!lateMode && Object.hasOwn(current, answer.question_id)) continue;
+        if (!overwriteDrafts && Object.hasOwn(current, answer.question_id)) continue;
         next[answer.question_id] = answer.annotations;
         changed = true;
       }
       return changed ? next : current;
     });
-  }, [group.recordAnswer, initialAnswersKey, lateMode, restoredAnswers, setAnnotations]);
+  }, [group.recordAnswer, initialAnswersKey, overwriteDrafts, restoredAnswers, setAnnotations]);
   // Clamp the active index to the current bundle size so late-arriving
   // messages or shrunk bundles never put us out of range.
   const total = sortedMessages.length;
@@ -1050,11 +1056,19 @@ export function ClarificationInputOverlay({
     if (
       group.submitState === "ok" ||
       group.lateAnswerState === "sent" ||
-      group.lateAnswerState === "queued"
+      group.lateAnswerState === "queued" ||
+      effectiveLateStatus === "sent" ||
+      effectiveLateStatus === "queued"
     ) {
       attachments.clearAll();
     }
-  }, [attachments.clearAll, attachments.totalCount, group.lateAnswerState, group.submitState]);
+  }, [
+    attachments.clearAll,
+    attachments.totalCount,
+    effectiveLateStatus,
+    group.lateAnswerState,
+    group.submitState,
+  ]);
 
   useResolveCallback(lateMode ? "idle" : group.submitState, onResolved);
 
@@ -1197,7 +1211,8 @@ export function ClarificationInputOverlay({
         setCustomDrafts={setCustomDrafts}
         allAnswered={allAnswered}
         isSubmitting={isSubmitting}
-        agentDisconnected={agentDisconnected || lateMode}
+        agentDisconnected={agentDisconnected}
+        lateMode={lateMode}
         waitingQuestion={waitingQuestion}
         shortcutScopeRef={review.open ? review.scopeRef : shortcutScopeRef}
         armedEventRef={armedEventRef}

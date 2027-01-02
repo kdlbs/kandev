@@ -131,14 +131,13 @@ function QuestionSubmissionError({
 }) {
   const { t } = useTranslation();
   return (
-    <p
-      className="mt-0.5 flex flex-wrap items-baseline gap-x-1 text-xs text-destructive"
-      role="alert"
-    >
-      <span>{t(clarificationResponseErrorTranslationKey(errorCode))}</span>
+    <p className="mt-0.5 mb-2.5 text-xs text-destructive [@media(pointer:fine)]:mb-0" role="alert">
+      {t(clarificationResponseErrorTranslationKey(errorCode, "needsYouInbox:answerFailed"))}{" "}
+      {/* Negative margins keep the touch target from moving the text around it. The
+          bottom margin keeps the target clear of the answer buttons. */}
       <button
         type="button"
-        className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center underline [@media(pointer:fine)]:min-h-0 [@media(pointer:fine)]:min-w-0"
+        className="-mx-2 -my-3.5 inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center px-2 underline [@media(pointer:fine)]:m-0 [@media(pointer:fine)]:min-h-0 [@media(pointer:fine)]:min-w-0 [@media(pointer:fine)]:p-0"
         onClick={onRetry}
       >
         {t("needsYouInbox:retry")}

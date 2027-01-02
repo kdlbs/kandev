@@ -54,7 +54,7 @@ import { useChatPanelState } from "./chat/use-chat-panel-state";
 import { ChatInputArea, useSubmitHandler, useChatPanelHandlers } from "./chat/chat-input-area";
 import { useDockviewStore, type TranscriptScrollTarget } from "@/lib/state/dockview-store";
 import { ClarificationPanelSection } from "./chat/clarification-panel-section";
-import { useStartedSupersededClarificationGroup } from "./chat/clarification-draft-context";
+import { useStartedClarificationGroup } from "./chat/clarification-draft-context";
 import { useComposerAgentStartHint } from "./chat/use-composer-agent-start-hint";
 import { PanelSearchBar } from "@/components/search/panel-search-bar";
 import { SessionSearchHits } from "@/components/task/chat/session-search-hits";
@@ -1380,7 +1380,7 @@ type PanelClarificationSectionProps = {
   currentTurnId: string | null | undefined;
   allMessages: readonly Message[];
   pendingClarification: Message | null | undefined;
-  pendingClarificationGroup: readonly Message[];
+  pendingClarificationGroup: readonly Message[] | null | undefined;
   agentDisconnected: boolean;
   onResolved: () => void;
   panelRef: RefObject<HTMLDivElement | null>;
@@ -1402,21 +1402,21 @@ function PanelClarificationSection({
   reservedSiblingRefs,
   reservedHeightPx,
 }: PanelClarificationSectionProps) {
-  const retainedGroup = useStartedSupersededClarificationGroup(
+  const { group: startedGroup, superseded: showingRetained } = useStartedClarificationGroup(
     allMessages,
     taskId,
     sessionId,
     currentTurnId,
+    Boolean(pendingClarification),
   );
-  const showingRetained = retainedGroup.length > 0;
-  const messages = showingRetained ? retainedGroup : pendingClarificationGroup;
-  const lateAnswer = useLateClarificationMessage(messages[0]);
+  const messages = startedGroup.length > 0 ? startedGroup : pendingClarificationGroup;
+  const lateAnswer = useLateClarificationMessage(messages?.[0]);
 
   if (isArchived) return null;
 
   return (
     <ClarificationPanelSection
-      pending={Boolean(pendingClarification) || showingRetained}
+      pending={Boolean(pendingClarification) || startedGroup.length > 0}
       messages={messages}
       agentDisconnected={showingRetained || agentDisconnected}
       onResolved={onResolved}

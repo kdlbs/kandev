@@ -19,6 +19,8 @@ export type RetainedAnswerDraft = {
   annotations?: Record<string, readonly ClarificationAnswerAnnotation[]>;
   /** A closed late-answer form stays in the transcript instead of the panel. */
   panelDismissed?: boolean;
+  /** The question panel holds this bundle until the user sends or closes it. */
+  heldInPanel?: boolean;
 };
 
 type DraftCache = {
@@ -54,7 +56,11 @@ function sameAnswers(
 }
 
 function sameDraft(left: RetainedAnswerDraft, right: RetainedAnswerDraft): boolean {
-  if (left.activeIndex !== right.activeIndex || left.panelDismissed !== right.panelDismissed) {
+  if (
+    left.activeIndex !== right.activeIndex ||
+    left.panelDismissed !== right.panelDismissed ||
+    left.heldInPanel !== right.heldInPanel
+  ) {
     return false;
   }
   const leftKeys = Object.keys(left.customDrafts);

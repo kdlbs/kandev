@@ -70,7 +70,7 @@ export async function openCollectionSettingFromTaskCloud(
     await expect(target).toHaveAttribute("data-settings-target-highlight", "true");
     const collectionSwitch = target.locator("#collect-execution-metrics");
     await expect(collectionSwitch).toBeEnabled();
-    await expect(collectionSwitch).toBeInViewport();
+    await expect(collectionSwitch).toBeInViewport({ ratio: 1 });
     await capture.screenshot(`resource-collection-on-setting-${phone ? "phone" : "desktop"}`, {
       caption: "The collection setting switch is visible after opening it from the task cloud",
     });

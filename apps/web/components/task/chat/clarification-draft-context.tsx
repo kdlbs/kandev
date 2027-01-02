@@ -403,6 +403,7 @@ export function useClarificationDraft(
     answers,
     questions,
     questionTotal,
+    heldInPanel: options?.retainedInPanel ?? false,
   });
 
   const dismissPanel = useCallback(() => {
@@ -478,6 +479,7 @@ function useDraftPersistence({
   answers,
   questions,
   questionTotal,
+  heldInPanel,
 }: {
   state: DraftState;
   setState: Dispatch<SetStateAction<DraftState>>;
@@ -488,6 +490,7 @@ function useDraftPersistence({
   answers: Record<string, ClarificationAnswer>;
   questions: readonly ClarificationDraftQuestion[] | undefined;
   questionTotal: number | undefined;
+  heldInPanel: boolean;
 }) {
   const consumedAnswers = liveAnswersConsumed(state, answers);
   const answersToPersist = persistedAnswers(
@@ -504,6 +507,9 @@ function useDraftPersistence({
     hasAnnotations(annotations) ||
     answersToPersist.length > 0 ||
     activeIndex > 0;
+  // An emptied form keeps its place: the panel stays open for a rewrite, and a
+  // closed panel does not reopen.
+  const keepsPlace = heldInPanel || state.panelDismissed;
 
   useEffect(() => {
     if (!consumedAnswers || state.consumedAnswers) return;
@@ -511,7 +517,7 @@ function useDraftPersistence({
   }, [consumedAnswers, setState, state.consumedAnswers]);
   useLayoutEffect(() => {
     if (!identity || !owner) return;
-    if (settled || !hasContent) {
+    if (settled || (!hasContent && !keepsPlace)) {
       retireAnswerDraft(owner, identity, generation);
       return;
     }
@@ -521,6 +527,7 @@ function useDraftPersistence({
       activeIndex,
       answers: answersToPersist,
       panelDismissed: state.panelDismissed,
+      heldInPanel,
     });
   }, [
     answersToPersist,
@@ -529,7 +536,9 @@ function useDraftPersistence({
     customDrafts,
     generation,
     hasContent,
+    heldInPanel,
     identity,
+    keepsPlace,
     owner,
     settled,
     state.panelDismissed,
@@ -543,13 +552,41 @@ export function clarificationDraftBundleKey(sessionId: string | null, pendingId:
   return JSON.stringify([sessionId, pendingId]);
 }
 
-/** Selects the newest older pending bundle with an answer held in memory. */
-export function useStartedSupersededClarificationGroup(
+function belongsInPanel(draft: RetainedAnswerDraft | undefined): boolean {
+  return Boolean(draft && (draft.heldInPanel || hasStartedAnswerDraft(draft)));
+}
+
+type StartedClarificationGroup = {
+  group: readonly Message[];
+  /** False while the bundle still belongs to the current turn. */
+  superseded: boolean;
+};
+
+function startedGroupCandidates(
+  messages: readonly Message[],
+  currentTurnId: string | null | undefined,
+  hasActiveQuestion: boolean,
+): Message[][] {
+  // Without an active question, a bundle from the current turn qualifies too.
+  const activeTurnId = hasActiveQuestion || currentTurnId === undefined ? currentTurnId : null;
+  return findSupersededPendingClarificationGroups(messages, activeTurnId);
+}
+
+const NO_STARTED_GROUP: StartedClarificationGroup = { group: [], superseded: false };
+
+/**
+ * Selects the newest pending bundle with an answer held in memory that the
+ * active question no longer covers. The session can report no active question
+ * before its new turn arrives; the bundle stays selected through that gap so
+ * its form keeps its cursor.
+ */
+export function useStartedClarificationGroup(
   messages: readonly Message[],
   taskId: string | null,
   sessionId: string | null,
   currentTurnId: string | null | undefined,
-): readonly Message[] {
+  hasActiveQuestion: boolean,
+): StartedClarificationGroup {
   const context = useContext(DraftContext);
   const owner = context?.owner;
   const subscribe = useCallback(
@@ -560,8 +597,8 @@ export function useStartedSupersededClarificationGroup(
   const revision = useSyncExternalStore(subscribe, getRevision, () => 0);
 
   return useMemo(() => {
-    if (!owner || !context?.retain || !taskId || !sessionId) return [];
-    const candidates = findSupersededPendingClarificationGroups(messages, currentTurnId);
+    if (!owner || !context?.retain || !taskId || !sessionId) return NO_STARTED_GROUP;
+    const candidates = startedGroupCandidates(messages, currentTurnId, hasActiveQuestion);
     for (const group of candidates) {
       const first = group[0];
       if (first.session_id !== sessionId) continue;
@@ -574,14 +611,23 @@ export function useStartedSupersededClarificationGroup(
       const draft = readAnswerDraft(owner, identity);
       if (draft?.panelDismissed) continue;
       if (
-        (draft && hasStartedAnswerDraft(draft)) ||
+        belongsInPanel(draft) ||
         hasAnswerAttachmentDraft(taskId, sessionId, metadata.pending_id)
       ) {
-        return group;
+        return { group, superseded: first.turn_id !== currentTurnId };
       }
     }
-    return [];
-  }, [context?.retain, currentTurnId, messages, owner, revision, sessionId, taskId]);
+    return NO_STARTED_GROUP;
+  }, [
+    context?.retain,
+    currentTurnId,
+    hasActiveQuestion,
+    messages,
+    owner,
+    revision,
+    sessionId,
+    taskId,
+  ]);
 }
 
 /** Registers the retained form so its transcript entry cannot open a duplicate. */

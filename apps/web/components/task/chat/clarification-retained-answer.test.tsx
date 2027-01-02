@@ -1,9 +1,10 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
-import type { ReactNode } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useRef, type ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   answerDraftGeneration,
   answerDraftIdentity,
+  clearAnswerDrafts,
   dismissAnswerDraftPanel,
   registerVisibleAnswerDraftPanel,
   writeAnswerDraft,
@@ -13,15 +14,65 @@ import {
   clarificationDraftBundleKey,
   ClarificationDraftProvider,
   useIsRetainedClarificationPanelVisible,
-  useStartedSupersededClarificationGroup,
+  useStartedClarificationGroup,
 } from "./clarification-draft-context";
+import { ClarificationPanelSection } from "./clarification-panel-section";
+import type { FileAttachment } from "./file-attachment";
 
 const draftOwner = vi.hoisted(() => ({}));
 
 vi.mock("@/components/state-provider", () => ({
   useOptionalAppStoreApi: () => draftOwner,
   useOptionalAppStore: (_selector: unknown, fallback: unknown) => fallback,
+  useAppStore: (selector: (state: unknown) => unknown) =>
+    selector({
+      auth: { mode: "none", authenticated: true, user: null },
+      userSettings: { chatSubmitKey: "enter" },
+    }),
+  useAppStoreApi: () => ({ getState: () => ({ updateMessage: vi.fn() }) }),
 }));
+
+vi.mock("@/lib/config", () => ({
+  getBackendConfig: () => ({ apiBaseUrl: "https://api.test" }),
+}));
+
+vi.mock("@kandev/ui/tooltip", () => ({
+  Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
+  TooltipTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
+  TooltipContent: ({ children }: { children: ReactNode }) => <>{children}</>,
+  TooltipProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
+}));
+
+vi.mock("@/lib/api/domains/kanban-api", () => ({
+  fetchTask: vi.fn().mockResolvedValue({ workspace_id: "workspace-1" }),
+}));
+
+vi.mock("@/lib/api/domains/attachment-api", () => ({
+  uploadAttachment: vi.fn().mockResolvedValue({
+    attachment_id: "att-1",
+    name: "plan.png",
+    mime_type: "image/png",
+    kind: "image",
+    delivery_mode: "path",
+    size_bytes: 1,
+  }),
+  deleteAttachment: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("./file-attachment", async () => {
+  const actual = await vi.importActual<typeof import("./file-attachment")>("./file-attachment");
+  const processFile = async (file: File): Promise<FileAttachment> => ({
+    id: file.name,
+    file,
+    mimeType: "image/png",
+    fileName: file.name,
+    size: 1,
+    isImage: true,
+    deliveryMode: "path",
+    uploadStatus: "pending",
+  });
+  return { ...actual, processFile };
+});
 
 const taskId = "task-retained";
 const sessionId = "session-retained";
@@ -56,11 +107,12 @@ function message(overrides: Partial<Message>): Message {
 }
 
 function Selection({ messages }: { messages: readonly Message[] }) {
-  const retained = useStartedSupersededClarificationGroup(
+  const { group: retained } = useStartedClarificationGroup(
     messages,
     taskId,
     sessionId,
     "turn-current",
+    false,
   );
   const visible = useIsRetainedClarificationPanelVisible(draftKey);
   return (
@@ -115,4 +167,177 @@ it("selects a started superseded bundle and keeps it out of the transcript while
   expect(screen.getByTestId("retained-bundle").textContent).toBe("");
   act(() => releasePanel());
   expect(screen.getByTestId("retained-visible").textContent).toBe("false");
+});
+
+const FIRST_TEXT = "Keep the old header";
+const LATER_TEXT = "Keep the old header until March";
+
+function question(pending: string, turn: string, index: number, total: number): Message {
+  const questionId = `${pending}-${index}`;
+  return message({
+    id: `message-${questionId}`,
+    turn_id: turn,
+    metadata: {
+      pending_id: pending,
+      question_id: questionId,
+      question_total: total,
+      question_index: index,
+      status: "pending",
+      question: {
+        id: questionId,
+        title: "",
+        prompt: `${pending} question ${index + 1}?`,
+        options: [{ option_id: "yes", label: "Yes", description: "" }],
+      },
+    },
+  });
+}
+
+/** Wires the panel to the selector the same way the task chat does. */
+function PanelHost({
+  messages,
+  active,
+  turn,
+  onLateAnswer,
+}: {
+  messages: readonly Message[];
+  active: readonly Message[];
+  turn: string;
+  onLateAnswer: () => Promise<"sent" | "queued">;
+}) {
+  const { group, superseded: showing } = useStartedClarificationGroup(
+    messages,
+    taskId,
+    sessionId,
+    turn,
+    active.length > 0,
+  );
+  const scopeRef = useRef<HTMLDivElement>(null);
+  return (
+    <ClarificationPanelSection
+      pending={group.length > 0 || active.length > 0}
+      messages={group.length > 0 ? group : active}
+      onResolved={vi.fn()}
+      onLateAnswer={onLateAnswer}
+      mode={showing ? "late" : "active"}
+      retainLateDraft={showing}
+      retainedInPanel={showing}
+      waitingQuestion={showing && active.length > 0}
+      shortcutScopeRef={scopeRef}
+      initialMaxHeightVh={50}
+    />
+  );
+}
+
+describe("retained answer panel", () => {
+  let pending = "";
+  let run = 0;
+  const onLateAnswer = vi.fn<() => Promise<"sent" | "queued">>();
+  const input = () => screen.getByTestId<HTMLInputElement>("clarification-input");
+  const host = (total: number, moved: boolean) => {
+    const old = Array.from({ length: total }, (_, index) =>
+      question(pending, "turn-old", index, total),
+    );
+    const next = [question(`${pending}-next`, "turn-new", 0, 1)];
+    return (
+      <Root>
+        <PanelHost
+          messages={moved ? [...old, ...next] : old}
+          active={moved ? next : old}
+          turn={moved ? "turn-new" : "turn-old"}
+          onLateAnswer={onLateAnswer}
+        />
+      </Root>
+    );
+  };
+
+  beforeEach(() => {
+    clearAnswerDrafts(draftOwner);
+    run += 1;
+    pending = `pending-panel-${run}`;
+    onLateAnswer.mockReset().mockResolvedValue("queued");
+  });
+
+  it("keeps text typed after the draft was restored when the agent moves on", () => {
+    const first = render(host(1, false));
+    fireEvent.change(input(), { target: { value: FIRST_TEXT } });
+    first.unmount();
+
+    const second = render(host(1, false));
+    expect(input().value).toBe(FIRST_TEXT);
+    fireEvent.change(input(), { target: { value: LATER_TEXT } });
+    second.rerender(host(1, true));
+
+    expect(input().value).toBe(LATER_TEXT);
+  });
+
+  it("stays open while the user clears and rewrites the answer", () => {
+    const view = render(host(1, false));
+    fireEvent.change(input(), { target: { value: FIRST_TEXT } });
+    view.rerender(host(1, true));
+
+    fireEvent.change(input(), { target: { value: "" } });
+    expect(screen.getByTestId("clarification-overlay").textContent).toContain(
+      `${pending} question 1?`,
+    );
+    fireEvent.change(input(), { target: { value: LATER_TEXT } });
+    expect(input().value).toBe(LATER_TEXT);
+
+    fireEvent.click(screen.getByTestId("clarification-late-close"));
+    expect(screen.getByTestId("clarification-overlay").textContent).toContain(
+      `${pending}-next question 1?`,
+    );
+  });
+
+  it("keeps the cursor when the question closes before the new turn arrives", () => {
+    const old = [question(pending, "turn-old", 0, 1)];
+    const panel = (active: readonly Message[], turn: string) => (
+      <Root>
+        <PanelHost messages={old} active={active} turn={turn} onLateAnswer={onLateAnswer} />
+      </Root>
+    );
+    const view = render(panel(old, "turn-old"));
+    const field = input();
+    field.focus();
+    fireEvent.change(field, { target: { value: FIRST_TEXT } });
+
+    view.rerender(panel([], "turn-old"));
+    expect(input()).toBe(field);
+    expect(screen.queryByTestId("clarification-late-close")).toBeNull();
+
+    view.rerender(panel([], "turn-new"));
+    expect(input()).toBe(field);
+    expect(document.activeElement).toBe(field);
+    expect(screen.getByTestId("clarification-late-close")).toBeTruthy();
+  });
+
+  it("says that the agent has moved on whichever question is open", () => {
+    const view = render(host(2, false));
+    fireEvent.click(screen.getByTestId("clarification-option"));
+    fireEvent.change(input(), { target: { value: FIRST_TEXT } });
+    view.rerender(host(2, true));
+
+    expect(screen.getByText(`${pending} question 2?`)).toBeTruthy();
+    expect(screen.getByTestId("clarification-deferred-notice")).toBeTruthy();
+  });
+
+  it("opens the waiting question after an answer with a file is sent", async () => {
+    const view = render(host(1, false));
+    fireEvent.click(screen.getByTestId("clarification-option"));
+    fireEvent.change(screen.getByTestId("clarification-attachment-input"), {
+      target: { files: [new File([new Uint8Array([1])], "plan.png", { type: "image/png" })] },
+    });
+    view.rerender(host(1, true));
+    const submit = screen.getByTestId<HTMLButtonElement>("clarification-late-submit");
+    await waitFor(() => expect(submit.disabled).toBe(false));
+
+    fireEvent.click(submit);
+
+    await waitFor(() =>
+      expect(screen.getByTestId("clarification-overlay").textContent).toContain(
+        `${pending}-next question 1?`,
+      ),
+    );
+    expect(onLateAnswer).toHaveBeenCalledTimes(1);
+  });
 });

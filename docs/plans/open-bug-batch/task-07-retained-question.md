@@ -494,6 +494,120 @@ The existing late-answer flow, the draft cache, and the clarification browser te
       }
     },
     "resolution": "Refresh the passing receipt after the changed implementation inputs and focused regression checks."
+  },
+  {
+    "id": "S1",
+    "attempt": 4,
+    "revision": "Working tree on 904d9d4e0d7d2253d1c981232f56b757ce22f778 with the QA corrections present.",
+    "digest": "97f1bc8ac33d59e5de2ec84f0a15fa4dc49b96ad61a6112b36b885ba8c4c209b",
+    "observed": "Desktop and phone kept both started answers and the cursor through a turn without a question, showed the moved-on notice on question 2, and submitted one answer message.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa-web-unit.log",
+      "docs/plans/open-bug-batch/evidence/qa-web-static.log",
+      "docs/plans/open-bug-batch/evidence/qa/browser-desktop.log",
+      "docs/plans/open-bug-batch/evidence/qa/browser-phone.log",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-moved-on-desktop.png",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-moved-on-phone.png"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa-web-unit.log": "5aa94e2fc70dae93ff730034b98d1fe95466cc598cf2ddb5057fd85ba9c3b362",
+      "docs/plans/open-bug-batch/evidence/qa-web-static.log": "db20aa067650fede5ec4e59fbe97c07c5d9a5ab772732a85891a7cfebf90c7e4",
+      "docs/plans/open-bug-batch/evidence/qa/browser-desktop.log": "ae3d9b6a5f4f699867761e170c33bc2caaaf11a1ab018757dd251b82d0e727ef",
+      "docs/plans/open-bug-batch/evidence/qa/browser-phone.log": "b43417785cb49b1e8533e358b5826040f99686316db59f23460db5fd29de0f45",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-moved-on-desktop.png": "4fa045e06b1db3c02bc88ca350c940ced8861abe42ae72d1e7cf9322ccec2866",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-moved-on-phone.png": "3626e20593da9afbd0a18c94171a31932c55a006dff07bbefab9c8471b3a4bea"
+    },
+    "verdict": "pass",
+    "resolution": "QA fixed the lost cursor, the emptied form closing, older text replacing newer typing, files left after a late send, and a crash without a pending question. New tests and both journeys pass.",
+    "review": {
+      "desktop task chat": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-moved-on-desktop.png",
+        "simplicity": "One panel holds the notice, the question and the kept answer, with one primary action.",
+        "simplicity_verdict": "pass",
+        "visual": "The notice is visible on question 2 of 2, as in the approved mock, without clipping.",
+        "visual_verdict": "pass"
+      },
+      "phone task chat": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-moved-on-phone.png",
+        "simplicity": "The same order is kept on the phone and the composer stays available below.",
+        "simplicity_verdict": "pass",
+        "visual": "The notice wraps to two lines and every control fits the viewport.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "S2",
+    "attempt": 4,
+    "revision": "Working tree on 904d9d4e0d7d2253d1c981232f56b757ce22f778 with the QA corrections present.",
+    "digest": "97f1bc8ac33d59e5de2ec84f0a15fa4dc49b96ad61a6112b36b885ba8c4c209b",
+    "observed": "Reopening from the transcript restored the prior answer, an emptied form stayed open for a rewrite, and the composer stayed usable.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa-web-unit.log",
+      "docs/plans/open-bug-batch/evidence/qa-web-static.log",
+      "docs/plans/open-bug-batch/evidence/qa/browser-desktop.log",
+      "docs/plans/open-bug-batch/evidence/qa/browser-phone.log",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-desktop.png",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-phone.png"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa-web-unit.log": "5aa94e2fc70dae93ff730034b98d1fe95466cc598cf2ddb5057fd85ba9c3b362",
+      "docs/plans/open-bug-batch/evidence/qa-web-static.log": "db20aa067650fede5ec4e59fbe97c07c5d9a5ab772732a85891a7cfebf90c7e4",
+      "docs/plans/open-bug-batch/evidence/qa/browser-desktop.log": "ae3d9b6a5f4f699867761e170c33bc2caaaf11a1ab018757dd251b82d0e727ef",
+      "docs/plans/open-bug-batch/evidence/qa/browser-phone.log": "b43417785cb49b1e8533e358b5826040f99686316db59f23460db5fd29de0f45",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-desktop.png": "20b5859d0de99a7ae503f5b03227747be88e1384e30103ad8ddb4030bba6ca18",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-phone.png": "7828bf8bc3412b8be31534e7a597bbbcb4e6fa4caa5ff87c4105e3646f4f8e07"
+    },
+    "verdict": "pass",
+    "resolution": "QA fixed the lost cursor, the emptied form closing, older text replacing newer typing, files left after a late send, and a crash without a pending question. New tests and both journeys pass.",
+    "review": {
+      "question panel": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-desktop.png",
+        "simplicity": "The restored answer is grouped with its question.",
+        "simplicity_verdict": "pass",
+        "visual": "The reopened question shows the kept answer.",
+        "visual_verdict": "pass"
+      },
+      "transcript": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-transcript-restored-phone.png",
+        "simplicity": "The transcript entry and its reopened form are easy to tell apart.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone transcript shows the restored answer without horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "S3",
+    "attempt": 4,
+    "revision": "Working tree on 904d9d4e0d7d2253d1c981232f56b757ce22f778 with the QA corrections present.",
+    "digest": "97f1bc8ac33d59e5de2ec84f0a15fa4dc49b96ad61a6112b36b885ba8c4c209b",
+    "observed": "The waiting line appeared before submission, the first answer was queued, and the next question opened empty, also after an answer with a file.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa-web-unit.log",
+      "docs/plans/open-bug-batch/evidence/qa-web-static.log",
+      "docs/plans/open-bug-batch/evidence/qa/browser-desktop.log",
+      "docs/plans/open-bug-batch/evidence/qa/browser-phone.log",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-desktop.png"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa-web-unit.log": "5aa94e2fc70dae93ff730034b98d1fe95466cc598cf2ddb5057fd85ba9c3b362",
+      "docs/plans/open-bug-batch/evidence/qa-web-static.log": "db20aa067650fede5ec4e59fbe97c07c5d9a5ab772732a85891a7cfebf90c7e4",
+      "docs/plans/open-bug-batch/evidence/qa/browser-desktop.log": "ae3d9b6a5f4f699867761e170c33bc2caaaf11a1ab018757dd251b82d0e727ef",
+      "docs/plans/open-bug-batch/evidence/qa/browser-phone.log": "b43417785cb49b1e8533e358b5826040f99686316db59f23460db5fd29de0f45",
+      "docs/plans/open-bug-batch/evidence/qa/retained-answer-desktop.png": "965dc98c6c7180579b0055233c6c44761767f866c0db862478d220429d3edcb2"
+    },
+    "verdict": "pass",
+    "resolution": "QA fixed the lost cursor, the emptied form closing, older text replacing newer typing, files left after a late send, and a crash without a pending question. New tests and both journeys pass.",
+    "review": {
+      "question panel": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/retained-answer-desktop.png",
+        "simplicity": "The waiting line sits beside the answer without competing with its controls.",
+        "simplicity_verdict": "pass",
+        "visual": "The waiting line and the kept answer are both visible.",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```

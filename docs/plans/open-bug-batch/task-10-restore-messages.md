@@ -587,6 +587,101 @@ Runs after order 09. Do not run it beside order 07, which edits the same questio
         "visual_verdict": "pass"
       }
     }
+  },
+  {
+    "id": "client-codes",
+    "attempt": 5,
+    "revision": "Working tree on 904d9d4e0d7d2253d1c981232f56b757ce22f778 with the QA corrections present.",
+    "digest": "4b6cda2ebdf682cdb73fe89c75bd4690043157634115b35a99087ada4e128f28",
+    "observed": "The clarification hook, panel and Inbox unit tests passed. Uncoded failures keep the Inbox wording in the collapsed row.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa-web-unit.log",
+      "docs/plans/open-bug-batch/evidence/qa-web-static.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa-web-unit.log": "5aa94e2fc70dae93ff730034b98d1fe95466cc598cf2ddb5057fd85ba9c3b362",
+      "docs/plans/open-bug-batch/evidence/qa-web-static.log": "db20aa067650fede5ec4e59fbe97c07c5d9a5ab772732a85891a7cfebf90c7e4"
+    },
+    "verdict": "pass",
+    "resolution": "QA restored the Inbox wording for uncoded failures and the inline phone Retry, then reran the unit and restart journeys."
+  },
+  {
+    "id": "restart-answer",
+    "attempt": 5,
+    "revision": "Working tree on 904d9d4e0d7d2253d1c981232f56b757ce22f778 with the QA corrections present.",
+    "digest": "4b6cda2ebdf682cdb73fe89c75bd4690043157634115b35a99087ada4e128f28",
+    "observed": "Desktop and phone restart journeys passed: the answer sent during the delayed restore reached the agent once.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa/browser-desktop.log",
+      "docs/plans/open-bug-batch/evidence/qa/browser-phone.log",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-resume-desktop.png",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-resume-phone.png"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa/browser-desktop.log": "ae3d9b6a5f4f699867761e170c33bc2caaaf11a1ab018757dd251b82d0e727ef",
+      "docs/plans/open-bug-batch/evidence/qa/browser-phone.log": "b43417785cb49b1e8533e358b5826040f99686316db59f23460db5fd29de0f45",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-resume-desktop.png": "c9674310a79a57bc791bd23188201bd26c0b7e08a195ad1da93f8b0a7ea36e87",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-resume-phone.png": "91fd7fc6e69cfe2ad4df5ff27abd0eff3d8e96f5833f81581d7576ff5fdb0f15"
+    },
+    "verdict": "pass",
+    "resolution": "QA restored the Inbox wording for uncoded failures and the inline phone Retry, then reran the unit and restart journeys.",
+    "review": {
+      "desktop/answered": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/clarification-resume-desktop.png",
+        "simplicity": "The one-tap answer stays prominent in the row.",
+        "simplicity_verdict": "pass",
+        "visual": "The answer completes during session recovery.",
+        "visual_verdict": "pass"
+      },
+      "phone/answered": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/clarification-resume-phone.png",
+        "simplicity": "The one-tap answer stays prominent on the phone.",
+        "simplicity_verdict": "pass",
+        "visual": "No control is clipped.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "recovery-required",
+    "attempt": 5,
+    "revision": "Working tree on 904d9d4e0d7d2253d1c981232f56b757ce22f778 with the QA corrections present.",
+    "digest": "4b6cda2ebdf682cdb73fe89c75bd4690043157634115b35a99087ada4e128f28",
+    "observed": "Desktop and phone kept the answer pending with one recovery message and Retry. The collapsed phone alert stayed inline with its 44 px Retry target.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa/browser-desktop.log",
+      "docs/plans/open-bug-batch/evidence/qa/browser-phone.log",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-collapsed-phone.png",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-collapsed-desktop.png",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-expanded-desktop.png",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-expanded-phone.png"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa/browser-desktop.log": "ae3d9b6a5f4f699867761e170c33bc2caaaf11a1ab018757dd251b82d0e727ef",
+      "docs/plans/open-bug-batch/evidence/qa/browser-phone.log": "b43417785cb49b1e8533e358b5826040f99686316db59f23460db5fd29de0f45",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-collapsed-phone.png": "b1e395f7372a7c4addf66ec1ce378a98001be3f34a8ee783a4a27037568bafbb",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-collapsed-desktop.png": "0cc80d14982e53219b64dd160d2c11f2543053a4350ab085fbb74786fb41d6a2",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-expanded-desktop.png": "967d4d6e07c1b908ae611d0826be7f952d57defd2a469fda0e30524a970eb712",
+      "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-expanded-phone.png": "e99c90795fd0f58abad74bed58b9a6634005ee19ca9bdd62c77a84dcb3739771"
+    },
+    "verdict": "pass",
+    "resolution": "QA restored the Inbox wording for uncoded failures and the inline phone Retry, then reran the unit and restart journeys.",
+    "review": {
+      "desktop/recovery-required": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-expanded-desktop.png",
+        "simplicity": "The explanation and Retry are grouped in one alert.",
+        "simplicity_verdict": "pass",
+        "visual": "Retry is visible without horizontal overflow.",
+        "visual_verdict": "pass"
+      },
+      "phone/recovery-required": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/clarification-recovery-expanded-phone.png",
+        "simplicity": "The explanation and Retry stay grouped and readable.",
+        "simplicity_verdict": "pass",
+        "visual": "Retry keeps its touch size and the page has no horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```

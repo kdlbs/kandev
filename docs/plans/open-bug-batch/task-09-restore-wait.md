@@ -570,6 +570,96 @@ Independent of orders 01 to 08. Order 10 needs its codes. Run Go test builds one
     },
     "verdict": "pass",
     "resolution": "The previous receipt was stale after the wait readiness path changed. The new tests failed against the prior source via overlay, then the clarification, orchestrator and MCP focused checks passed on the corrected source."
+  },
+  {
+    "id": "wait-before-claim",
+    "attempt": 5,
+    "revision": "Working tree on 904d9d4e0d7d2253d1c981232f56b757ce22f778 with the QA corrections present.",
+    "digest": "b423bec011aad1249c0299ffa73de5ecac065293c95b9c1360074ddf0a750192",
+    "observed": "The answer stayed unclaimed until readiness, then resumed once, under the race detector.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa-task-09.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa-task-09.log": "d0824ffab4822811afbd3841cf704018a5ee0ed78f29a0589dd1b33acf3fa2b1"
+    },
+    "verdict": "pass",
+    "resolution": "The linked design gained text about the retained form only. The race-enabled checks were rerun on unchanged Go code."
+  },
+  {
+    "id": "join-restore",
+    "attempt": 5,
+    "revision": "Working tree on 904d9d4e0d7d2253d1c981232f56b757ce22f778 with the QA corrections present.",
+    "digest": "b423bec011aad1249c0299ffa73de5ecac065293c95b9c1360074ddf0a750192",
+    "observed": "The restore-wait and silent-restore regressions passed under the race detector, including joining a restore in progress.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa-task-09.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa-task-09.log": "d0824ffab4822811afbd3841cf704018a5ee0ed78f29a0589dd1b33acf3fa2b1"
+    },
+    "verdict": "pass",
+    "resolution": "The linked design gained text about the retained form only. The race-enabled checks were rerun on unchanged Go code."
+  },
+  {
+    "id": "not-ready",
+    "attempt": 5,
+    "revision": "Working tree on 904d9d4e0d7d2253d1c981232f56b757ce22f778 with the QA corrections present.",
+    "digest": "b423bec011aad1249c0299ffa73de5ecac065293c95b9c1360074ddf0a750192",
+    "observed": "Failed restore stayed recovery-required and the caller deadline stayed session-resuming without canceling the owner job.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa-task-09.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa-task-09.log": "d0824ffab4822811afbd3841cf704018a5ee0ed78f29a0589dd1b33acf3fa2b1"
+    },
+    "verdict": "pass",
+    "resolution": "The linked design gained text about the retained form only. The race-enabled checks were rerun on unchanged Go code."
+  },
+  {
+    "id": "no-wait",
+    "attempt": 5,
+    "revision": "Working tree on 904d9d4e0d7d2253d1c981232f56b757ce22f778 with the QA corrections present.",
+    "digest": "b423bec011aad1249c0299ffa73de5ecac065293c95b9c1360074ddf0a750192",
+    "observed": "Rejections, live waiters and unblocked sessions kept their no-wait behavior.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa-task-09.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa-task-09.log": "d0824ffab4822811afbd3841cf704018a5ee0ed78f29a0589dd1b33acf3fa2b1"
+    },
+    "verdict": "pass",
+    "resolution": "The linked design gained text about the retained form only. The race-enabled checks were rerun on unchanged Go code."
+  },
+  {
+    "id": "same-readiness",
+    "attempt": 5,
+    "revision": "Working tree on 904d9d4e0d7d2253d1c981232f56b757ce22f778 with the QA corrections present.",
+    "digest": "b423bec011aad1249c0299ffa73de5ecac065293c95b9c1360074ddf0a750192",
+    "observed": "The wait and prompt admission agreed on readiness, and a canceled lookup preserved context.Canceled.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa-task-09.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa-task-09.log": "d0824ffab4822811afbd3841cf704018a5ee0ed78f29a0589dd1b33acf3fa2b1"
+    },
+    "verdict": "pass",
+    "resolution": "The linked design gained text about the retained form only. The race-enabled checks were rerun on unchanged Go code."
+  },
+  {
+    "id": "write-deadline",
+    "attempt": 5,
+    "revision": "Working tree on 904d9d4e0d7d2253d1c981232f56b757ce22f778 with the QA corrections present.",
+    "digest": "b423bec011aad1249c0299ffa73de5ecac065293c95b9c1360074ddf0a750192",
+    "observed": "The response survived the server write deadline.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa-task-09.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa-task-09.log": "d0824ffab4822811afbd3841cf704018a5ee0ed78f29a0589dd1b33acf3fa2b1"
+    },
+    "verdict": "pass",
+    "resolution": "The linked design gained text about the retained form only. The race-enabled checks were rerun on unchanged Go code."
   }
 ]
 ```

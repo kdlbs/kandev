@@ -241,6 +241,8 @@ export async function exerciseRestartedClarificationAnswers(options: {
       const box = await retry.boundingBox();
       expect(box, "phone retry should have a visible touch target").not.toBeNull();
       expect(box!.height).toBeGreaterThanOrEqual(44);
+      const alert = await recoveryRow.getByRole("alert").boundingBox();
+      expect(alert!.height, "the touch target should not separate the lines").toBeLessThan(60);
       await assertNoDocumentHorizontalOverflow(page);
     }
     await capture.screenshot(`clarification-recovery-collapsed-${surface}`, {

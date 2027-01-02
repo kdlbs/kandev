@@ -232,6 +232,60 @@ Independent of the other orders.
       }
     },
     "resolution": "Refresh the passing receipt after the changed implementation inputs and focused regression checks."
+  },
+  {
+    "id": "S1",
+    "attempt": 3,
+    "revision": "Working tree on 904d9d4e0d7d2253d1c981232f56b757ce22f778 with the QA corrections present.",
+    "digest": "6332dca8343f581db1bd752d5ab7798a13a65a78f06051cfa86722872611ced8",
+    "observed": "Target discovery centered the marked control only when it fit and centered the target otherwise.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa-web-unit.log",
+      "docs/plans/open-bug-batch/evidence/qa-web-static.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa-web-unit.log": "5aa94e2fc70dae93ff730034b98d1fe95466cc598cf2ddb5057fd85ba9c3b362",
+      "docs/plans/open-bug-batch/evidence/qa-web-static.log": "db20aa067650fede5ec4e59fbe97c07c5d9a5ab772732a85891a7cfebf90c7e4"
+    },
+    "verdict": "pass",
+    "resolution": "QA made the browser check require the whole switch in view, then reran both journeys."
+  },
+  {
+    "id": "S2",
+    "attempt": 3,
+    "revision": "Working tree on 904d9d4e0d7d2253d1c981232f56b757ce22f778 with the QA corrections present.",
+    "digest": "6332dca8343f581db1bd752d5ab7798a13a65a78f06051cfa86722872611ced8",
+    "observed": "The whole collection switch was in view after Turn on, with a full-visibility check on desktop and phone.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/qa/browser-desktop.log",
+      "docs/plans/open-bug-batch/evidence/qa/browser-phone.log",
+      "docs/plans/open-bug-batch/evidence/qa/resource-collection-on-setting-desktop.png",
+      "docs/plans/open-bug-batch/evidence/qa/resource-collection-on-setting-phone.png"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/qa/browser-desktop.log": "ae3d9b6a5f4f699867761e170c33bc2caaaf11a1ab018757dd251b82d0e727ef",
+      "docs/plans/open-bug-batch/evidence/qa/browser-phone.log": "b43417785cb49b1e8533e358b5826040f99686316db59f23460db5fd29de0f45",
+      "docs/plans/open-bug-batch/evidence/qa/resource-collection-on-setting-desktop.png": "e89490a25c448384e7927a5ddf04a3d3592df20e2c9355818b146a7cf0adc74f",
+      "docs/plans/open-bug-batch/evidence/qa/resource-collection-on-setting-phone.png": "573430c45deaff9fe2fa6aa6c5b98acb4602350f81c53b0e599e04aeb0191ed8"
+    },
+    "verdict": "pass",
+    "resolution": "QA made the browser check require the whole switch in view, then reran both journeys.",
+    "review": {
+      "desktop settings": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/resource-collection-on-setting-desktop.png",
+        "simplicity": "The collection setting is the clear destination after Turn on.",
+        "simplicity_verdict": "pass",
+        "visual": "The full switch and label are in view.",
+        "visual_verdict": "pass"
+      },
+      "phone settings": {
+        "capture": "docs/plans/open-bug-batch/evidence/qa/resource-collection-on-setting-phone.png",
+        "simplicity": "The collection setting is the main visible control.",
+        "simplicity_verdict": "pass",
+        "visual": "The full switch and label are in view.",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```

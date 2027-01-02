@@ -118,10 +118,35 @@ export async function exerciseRetainedAnswer(
   await expect(overlay).toContainText(SECOND_QUESTION);
   await overlay.getByTestId("clarification-input").fill(SECOND_ANSWER);
 
+  const answerInput = overlay.getByTestId("clarification-input");
+  await expect(answerInput).toBeFocused();
+  await api.seedSessionMessage(fixture.sessionId, {
+    type: "message",
+    newTurn: true,
+    turnStartedAt: new Date(Date.now() - 1_000).toISOString(),
+    content: "Thanks. I will check the header handling first.",
+  });
+  await expect(overlay.getByTestId("clarification-deferred-notice")).toBeVisible();
+  await expect(overlay.getByTestId("clarification-waiting-notice")).toBeHidden();
+  await expect(answerInput).toBeFocused();
+  await expect(answerInput).toHaveValue(SECOND_ANSWER);
+  await capture.screenshot(`retained-answer-moved-on-${phone ? "phone" : "desktop"}`, {
+    caption: phone
+      ? "Phone task chat keeps a started answer after the agent moves on"
+      : "Task chat keeps a started answer after the agent moves on",
+  });
+
   await addNewQuestionTurn(api, fixture.sessionId);
   const retainedOverlay = session.clarificationOverlay().filter({ hasText: SECOND_QUESTION });
   await expect(retainedOverlay).toContainText("Another question is waiting.");
   await expect(retainedOverlay).toContainText(SECOND_QUESTION);
+  await expect(retainedOverlay.getByTestId("clarification-deferred-notice")).toBeVisible();
+  const retainedInput = retainedOverlay.getByTestId("clarification-input");
+  await expect(retainedInput).toHaveValue(SECOND_ANSWER);
+  await expect(retainedInput).toBeFocused();
+  await retainedInput.fill("");
+  await expect(retainedOverlay).toBeVisible();
+  await retainedInput.fill(SECOND_ANSWER);
   if (phone) await assertNoDocumentHorizontalOverflow(page);
   await capture.screenshot(`retained-answer-${phone ? "phone" : "desktop"}`, {
     caption: phone
@@ -150,6 +175,7 @@ export async function exerciseRetainedAnswer(
     restored.getByTestId("clarification-option").filter({ hasText: "PostgreSQL" }),
   ).toHaveAttribute("data-selected", "true");
   await restored.getByTestId("clarification-next").click();
+  await restored.scrollIntoViewIfNeeded();
   await capture.screenshot(`retained-answer-transcript-restored-${phone ? "phone" : "desktop"}`, {
     caption: phone
       ? "Phone transcript restores the started clarification answer"

@@ -29,7 +29,9 @@ export function ClarificationStatusBanner({
       >
         <span className="flex items-center gap-1.5">
           <IconAlertTriangle className="h-3.5 w-3.5 flex-shrink-0" />
-          {t(clarificationResponseErrorTranslationKey(errorCode))}
+          {t(
+            clarificationResponseErrorTranslationKey(errorCode, "task:clarificationResponseFailed"),
+          )}
         </span>
         <Button
           type="button"
