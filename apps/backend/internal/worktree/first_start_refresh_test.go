@@ -62,6 +62,24 @@ func TestRefreshWorktreeForFirstStartLeavesIneligibleCheckoutUntouched(t *testin
 			},
 		},
 		{
+			name: "rewritten base",
+			setup: func(t *testing.T, fixture firstStartRefreshFixture) {
+				remoteClone := filepath.Join(fixture.root, "rewritten-base")
+				runGit(t, fixture.root, "clone", fixture.originPath, remoteClone)
+				runGit(t, remoteClone, "config", "user.email", "remote@example.com")
+				runGit(t, remoteClone, "config", "user.name", "Remote User")
+				runGit(t, remoteClone, "config", "commit.gpgsign", "false")
+				runGit(t, remoteClone, "checkout", "--orphan", "rewritten-main")
+				runGit(t, remoteClone, "rm", "-rf", ".")
+				writeRepoFile(t, remoteClone, "README.md", "rewritten base\n")
+				runGit(t, remoteClone, "add", "README.md")
+				runGit(t, remoteClone, "commit", "-m", "rewrite base history")
+				runGit(t, remoteClone, "push", "--force", "origin", "rewritten-main:main")
+				runGit(t, fixture.repositoryPath, "fetch", "origin", "main")
+				runGit(t, fixture.repositoryPath, "reset", "--hard", "origin/main")
+			},
+		},
+		{
 			name: "git operation in progress",
 			setup: func(t *testing.T, fixture firstStartRefreshFixture) {
 				marker := strings.TrimSpace(runGit(t, fixture.worktreePath, "rev-parse", "--path-format=absolute", "--git-path", "MERGE_HEAD"))
@@ -78,6 +96,11 @@ func TestRefreshWorktreeForFirstStartLeavesIneligibleCheckoutUntouched(t *testin
 			fixture := newFirstStartRefreshFixture(t)
 			test.setup(t, fixture)
 			before := strings.TrimSpace(runGit(t, fixture.worktreePath, "rev-parse", "HEAD"))
+			readmePath := filepath.Join(fixture.worktreePath, "README.md")
+			readmeBefore, err := os.ReadFile(readmePath)
+			if err != nil {
+				t.Fatalf("read README before refresh: %v", err)
+			}
 			result, err := fixture.manager.RefreshWorktreeForFirstStart(context.Background(), fixture.request)
 			if err != nil {
 				t.Fatalf("RefreshWorktreeForFirstStart() error = %v", err)
@@ -87,6 +110,10 @@ func TestRefreshWorktreeForFirstStartLeavesIneligibleCheckoutUntouched(t *testin
 			}
 			if got := strings.TrimSpace(runGit(t, fixture.worktreePath, "rev-parse", "HEAD")); got != before {
 				t.Fatalf("HEAD changed from %s to %s for ineligible checkout", before, got)
+			}
+			readmeAfter, err := os.ReadFile(readmePath)
+			if err != nil || string(readmeAfter) != string(readmeBefore) {
+				t.Fatalf("README changed from %q to %q for ineligible checkout; read error: %v", readmeBefore, readmeAfter, err)
 			}
 		})
 	}

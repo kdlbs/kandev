@@ -264,8 +264,15 @@ func (m *Manager) fastForwardFirstStartWorktree(
 		return result, ctx.Err()
 	}
 	if ancestorErr != nil {
-		// A non-ancestor means this worktree contains its own commits. Preserve
-		// them and treat the checkout as ineligible for automatic advancement.
+		// Preserve HEAD when the refreshed base cannot be proven to be a
+		// descendant. A rewritten base and local worktree commits have the same
+		// observable Git result, so record the failed condition without warning.
+		m.logger.Info("skipping first-start worktree refresh after ancestry check",
+			zap.String("worktree_id", current.ID),
+			zap.String("base_ref", ref),
+			zap.String("reason", "current HEAD is not an ancestor of the refreshed base or ancestry could not be proven"),
+			zap.Error(ancestorErr),
+		)
 		return result, nil
 	}
 

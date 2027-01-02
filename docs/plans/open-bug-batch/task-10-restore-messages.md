@@ -502,6 +502,91 @@ Runs after order 09. Do not run it beside order 07, which edits the same questio
       }
     },
     "resolution": "Refresh the passing receipt after the changed implementation inputs and focused regression checks."
+  },
+  {
+    "id": "client-codes",
+    "attempt": 4,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "8ed182e634c896079dbfc215f11c98037fc4b11ab9c5d4ce8bde47d77407878e",
+    "observed": "The focused clarification hook and Inbox tests passed (64 tests); i18n checks, locale parity and typecheck passed.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-10-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-10-final-2027-01-02.log": "eb669adc2b765efb8eecfca5e1467aae0ed4fe0e28b5f98a1011a5154896c16f"
+    },
+    "verdict": "pass",
+    "resolution": "The previous receipt was stale after Task 09 changed. Re-ran focused client checks and both managed restart journeys on the current backend."
+  },
+  {
+    "id": "restart-answer",
+    "attempt": 4,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "8ed182e634c896079dbfc215f11c98037fc4b11ab9c5d4ce8bde47d77407878e",
+    "observed": "Desktop and phone restart-answer journeys passed against the corrected backend. Each POST began during the delayed restore and delivered one answer prompt.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-10-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-10-final-2027-01-02.log": "eb669adc2b765efb8eecfca5e1467aae0ed4fe0e28b5f98a1011a5154896c16f",
+      "apps/web/.pr-assets-history/run.WQF0zSCG/assets/clarification-restart-answer-answers-an-inbox-question-during-session-recovery--clarification-resume-desktop.png": "c9674310a79a57bc791bd23188201bd26c0b7e08a195ad1da93f8b0a7ea36e87",
+      "apps/web/.pr-assets-history/run.WQF0zSCG/assets/clarification-restart-answer-answers-an-inbox-question-during-session-recovery--clarification-recovery-expanded-desktop.png": "967d4d6e07c1b908ae611d0826be7f952d57defd2a469fda0e30524a970eb712",
+      "apps/web/.pr-assets/mobile-clarification-restart-answer-answers-an-inbox-question-during-session-recovery-on-phone--clarification-resume-phone.png": "91fd7fc6e69cfe2ad4df5ff27abd0eff3d8e96f5833f81581d7576ff5fdb0f15",
+      "apps/web/.pr-assets/mobile-clarification-restart-answer-answers-an-inbox-question-during-session-recovery-on-phone--clarification-recovery-expanded-phone.png": "e99c90795fd0f58abad74bed58b9a6634005ee19ca9bdd62c77a84dcb3739771"
+    },
+    "verdict": "pass",
+    "resolution": "The previous receipt was stale after Task 09 changed. Re-ran focused client checks and both managed restart journeys on the current backend.",
+    "review": {
+      "desktop/answered": {
+        "capture": "apps/web/.pr-assets-history/run.WQF0zSCG/assets/clarification-restart-answer-answers-an-inbox-question-during-session-recovery--clarification-resume-desktop.png",
+        "simplicity": "The one-tap answer remains prominent in the desktop Inbox row.",
+        "simplicity_verdict": "pass",
+        "visual": "The desktop capture shows the answer completing during session recovery.",
+        "visual_verdict": "pass"
+      },
+      "phone/answered": {
+        "capture": "apps/web/.pr-assets/mobile-clarification-restart-answer-answers-an-inbox-question-during-session-recovery-on-phone--clarification-resume-phone.png",
+        "simplicity": "The one-tap answer remains prominent on the phone row.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone capture shows the answer completing during session recovery without clipped controls.",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "recovery-required",
+    "attempt": 4,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "8ed182e634c896079dbfc215f11c98037fc4b11ab9c5d4ce8bde47d77407878e",
+    "observed": "Desktop and phone recovery-required journeys passed. Both kept the answer pending, showed one recovery message and retained the Retry action.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-10-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-10-final-2027-01-02.log": "eb669adc2b765efb8eecfca5e1467aae0ed4fe0e28b5f98a1011a5154896c16f",
+      "apps/web/.pr-assets-history/run.WQF0zSCG/assets/clarification-restart-answer-answers-an-inbox-question-during-session-recovery--clarification-resume-desktop.png": "c9674310a79a57bc791bd23188201bd26c0b7e08a195ad1da93f8b0a7ea36e87",
+      "apps/web/.pr-assets-history/run.WQF0zSCG/assets/clarification-restart-answer-answers-an-inbox-question-during-session-recovery--clarification-recovery-expanded-desktop.png": "967d4d6e07c1b908ae611d0826be7f952d57defd2a469fda0e30524a970eb712",
+      "apps/web/.pr-assets/mobile-clarification-restart-answer-answers-an-inbox-question-during-session-recovery-on-phone--clarification-resume-phone.png": "91fd7fc6e69cfe2ad4df5ff27abd0eff3d8e96f5833f81581d7576ff5fdb0f15",
+      "apps/web/.pr-assets/mobile-clarification-restart-answer-answers-an-inbox-question-during-session-recovery-on-phone--clarification-recovery-expanded-phone.png": "e99c90795fd0f58abad74bed58b9a6634005ee19ca9bdd62c77a84dcb3739771"
+    },
+    "verdict": "pass",
+    "resolution": "The previous receipt was stale after Task 09 changed. Re-ran focused client checks and both managed restart journeys on the current backend.",
+    "review": {
+      "desktop/recovery-required": {
+        "capture": "apps/web/.pr-assets-history/run.WQF0zSCG/assets/clarification-restart-answer-answers-an-inbox-question-during-session-recovery--clarification-recovery-expanded-desktop.png",
+        "simplicity": "The recovery explanation and Retry action are grouped inside the expanded row.",
+        "simplicity_verdict": "pass",
+        "visual": "Retry is visible and the desktop row has no horizontal overflow.",
+        "visual_verdict": "pass"
+      },
+      "phone/recovery-required": {
+        "capture": "apps/web/.pr-assets/mobile-clarification-restart-answer-answers-an-inbox-question-during-session-recovery-on-phone--clarification-recovery-expanded-phone.png",
+        "simplicity": "The recovery explanation and Retry action remain readable in the expanded phone row.",
+        "simplicity_verdict": "pass",
+        "visual": "The phone Retry target is visible at the tested touch size and the page has no horizontal overflow.",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```

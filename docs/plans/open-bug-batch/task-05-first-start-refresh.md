@@ -341,6 +341,231 @@ Launch admission can now relocate a moved adopted worktree (`reconcileMovedWorkt
     },
     "verdict": "pass",
     "resolution": "Revalidated first-start refresh after routing preparation progress through the public runtime seam."
+  },
+  {
+    "id": "S1",
+    "attempt": 5,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "fd697854a163a063ee08ac5e9dda6419592771967134fca99ad88b8fe76bfeee",
+    "observed": "Prepared and new session first-start checks passed after the final worktree refresh edits.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log": "c7f19270c3cfec7cf297d2af73c6de15dab91b6917307129440cde0bf17e5bb2"
+    },
+    "verdict": "pass",
+    "resolution": "The earlier attempts became stale after the ancestry diagnostic and rewritten-base regression were added. Re-ran the worktree and executor FirstStart checks on the current inputs."
+  },
+  {
+    "id": "S2",
+    "attempt": 5,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "fd697854a163a063ee08ac5e9dda6419592771967134fca99ad88b8fe76bfeee",
+    "observed": "The local-commit and rewritten-base cases kept HEAD and files unchanged without a user warning; the executor first-start checks passed.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log": "c7f19270c3cfec7cf297d2af73c6de15dab91b6917307129440cde0bf17e5bb2"
+    },
+    "verdict": "pass",
+    "resolution": "The earlier attempts became stale after the ancestry diagnostic and rewritten-base regression were added. Re-ran the worktree and executor FirstStart checks on the current inputs."
+  },
+  {
+    "id": "S3",
+    "attempt": 5,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "fd697854a163a063ee08ac5e9dda6419592771967134fca99ad88b8fe76bfeee",
+    "observed": "Fetch failure and ignored-file conflicts preserved HEAD and the local ignored file with a warning; cancellation returned an error before merge.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log": "c7f19270c3cfec7cf297d2af73c6de15dab91b6917307129440cde0bf17e5bb2"
+    },
+    "verdict": "pass",
+    "resolution": "The earlier attempts became stale after the ancestry diagnostic and rewritten-base regression were added. Re-ran the worktree and executor FirstStart checks on the current inputs."
+  },
+  {
+    "id": "S1",
+    "attempt": 6,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "fd697854a163a063ee08ac5e9dda6419592771967134fca99ad88b8fe76bfeee",
+    "observed": "Prepared and new session first-start checks passed after the final worktree refresh edits.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log": "c7f19270c3cfec7cf297d2af73c6de15dab91b6917307129440cde0bf17e5bb2"
+    },
+    "verdict": "pass",
+    "resolution": "The earlier attempts became stale after the ancestry diagnostic and rewritten-base regression were added. Re-ran the worktree and executor FirstStart checks on the current inputs."
+  },
+  {
+    "id": "S2",
+    "attempt": 6,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "fd697854a163a063ee08ac5e9dda6419592771967134fca99ad88b8fe76bfeee",
+    "observed": "The local-commit and rewritten-base cases kept HEAD and files unchanged without a user warning; the executor first-start checks passed.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log": "c7f19270c3cfec7cf297d2af73c6de15dab91b6917307129440cde0bf17e5bb2"
+    },
+    "verdict": "pass",
+    "resolution": "The earlier attempts became stale after the ancestry diagnostic and rewritten-base regression were added. Re-ran the worktree and executor FirstStart checks on the current inputs."
+  },
+  {
+    "id": "S3",
+    "attempt": 6,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "fd697854a163a063ee08ac5e9dda6419592771967134fca99ad88b8fe76bfeee",
+    "observed": "Fetch failure and ignored-file conflicts preserved HEAD and the local ignored file with a warning; cancellation returned an error before merge.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log": "c7f19270c3cfec7cf297d2af73c6de15dab91b6917307129440cde0bf17e5bb2"
+    },
+    "verdict": "pass",
+    "resolution": "The earlier attempts became stale after the ancestry diagnostic and rewritten-base regression were added. Re-ran the worktree and executor FirstStart checks on the current inputs."
+  },
+  {
+    "id": "S1",
+    "attempt": 7,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "fd697854a163a063ee08ac5e9dda6419592771967134fca99ad88b8fe76bfeee",
+    "observed": "Prepared and new session first-start checks passed after the final worktree refresh edits.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log": "c7f19270c3cfec7cf297d2af73c6de15dab91b6917307129440cde0bf17e5bb2"
+    },
+    "verdict": "pass",
+    "resolution": "The earlier attempts became stale after the ancestry diagnostic and rewritten-base regression were added. Re-ran the worktree and executor FirstStart checks on the current inputs."
+  },
+  {
+    "id": "S2",
+    "attempt": 7,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "fd697854a163a063ee08ac5e9dda6419592771967134fca99ad88b8fe76bfeee",
+    "observed": "The local-commit and rewritten-base cases kept HEAD and files unchanged without a user warning; the executor first-start checks passed.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log": "c7f19270c3cfec7cf297d2af73c6de15dab91b6917307129440cde0bf17e5bb2"
+    },
+    "verdict": "pass",
+    "resolution": "The earlier attempts became stale after the ancestry diagnostic and rewritten-base regression were added. Re-ran the worktree and executor FirstStart checks on the current inputs."
+  },
+  {
+    "id": "S3",
+    "attempt": 7,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "fd697854a163a063ee08ac5e9dda6419592771967134fca99ad88b8fe76bfeee",
+    "observed": "Fetch failure and ignored-file conflicts preserved HEAD and the local ignored file with a warning; cancellation returned an error before merge.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log": "c7f19270c3cfec7cf297d2af73c6de15dab91b6917307129440cde0bf17e5bb2"
+    },
+    "verdict": "pass",
+    "resolution": "The earlier attempts became stale after the ancestry diagnostic and rewritten-base regression were added. Re-ran the worktree and executor FirstStart checks on the current inputs."
+  },
+  {
+    "id": "S1",
+    "attempt": 8,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "fd697854a163a063ee08ac5e9dda6419592771967134fca99ad88b8fe76bfeee",
+    "observed": "Prepared and new session first-start checks passed after the final worktree refresh edits.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log": "c7f19270c3cfec7cf297d2af73c6de15dab91b6917307129440cde0bf17e5bb2"
+    },
+    "verdict": "pass",
+    "resolution": "The earlier attempts became stale after the ancestry diagnostic and rewritten-base regression were added. Re-ran the worktree and executor FirstStart checks on the current inputs."
+  },
+  {
+    "id": "S2",
+    "attempt": 8,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "fd697854a163a063ee08ac5e9dda6419592771967134fca99ad88b8fe76bfeee",
+    "observed": "The local-commit and rewritten-base cases kept HEAD and files unchanged without a user warning; the executor first-start checks passed.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log": "c7f19270c3cfec7cf297d2af73c6de15dab91b6917307129440cde0bf17e5bb2"
+    },
+    "verdict": "pass",
+    "resolution": "The earlier attempts became stale after the ancestry diagnostic and rewritten-base regression were added. Re-ran the worktree and executor FirstStart checks on the current inputs."
+  },
+  {
+    "id": "S3",
+    "attempt": 8,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "fd697854a163a063ee08ac5e9dda6419592771967134fca99ad88b8fe76bfeee",
+    "observed": "Fetch failure and ignored-file conflicts preserved HEAD and the local ignored file with a warning; cancellation returned an error before merge.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log": "c7f19270c3cfec7cf297d2af73c6de15dab91b6917307129440cde0bf17e5bb2"
+    },
+    "verdict": "pass",
+    "resolution": "The earlier attempts became stale after the ancestry diagnostic and rewritten-base regression were added. Re-ran the worktree and executor FirstStart checks on the current inputs."
+  },
+  {
+    "id": "S1",
+    "attempt": 9,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the ancestry diagnostic and unchanged-file assertions present.",
+    "digest": "733fcfda6dec8b9491e20574fcb53984b1dcc5b953ba80c7ae1469c221748cfa",
+    "observed": "Prepared and new session first-start checks passed on the current code and fixture inputs.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log": "3044d0980c21461a187ee21af8fc74720595227f1bb4afdf660b5910ad0ecefd"
+    },
+    "verdict": "pass",
+    "resolution": "The rewritten-base regression now also asserts unchanged worktree content. Re-ran the worktree and executor FirstStart checks on the latest inputs."
+  },
+  {
+    "id": "S2",
+    "attempt": 9,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the ancestry diagnostic and unchanged-file assertions present.",
+    "digest": "733fcfda6dec8b9491e20574fcb53984b1dcc5b953ba80c7ae1469c221748cfa",
+    "observed": "The local-commit and rewritten-base cases kept HEAD and README contents unchanged without a user warning; the executor first-start checks passed.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log": "3044d0980c21461a187ee21af8fc74720595227f1bb4afdf660b5910ad0ecefd"
+    },
+    "verdict": "pass",
+    "resolution": "The rewritten-base regression now also asserts unchanged worktree content. Re-ran the worktree and executor FirstStart checks on the latest inputs."
+  },
+  {
+    "id": "S3",
+    "attempt": 9,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the ancestry diagnostic and unchanged-file assertions present.",
+    "digest": "733fcfda6dec8b9491e20574fcb53984b1dcc5b953ba80c7ae1469c221748cfa",
+    "observed": "Fetch failure and ignored-file conflicts preserved HEAD and the local ignored file with a warning; cancellation returned an error before merge.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-05-final-2027-01-02.log": "3044d0980c21461a187ee21af8fc74720595227f1bb4afdf660b5910ad0ecefd"
+    },
+    "verdict": "pass",
+    "resolution": "The rewritten-base regression now also asserts unchanged worktree content. Re-ran the worktree and executor FirstStart checks on the latest inputs."
   }
 ]
 ```

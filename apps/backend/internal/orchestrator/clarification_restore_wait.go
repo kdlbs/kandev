@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 
 	"github.com/kandev/kandev/internal/clarification"
 	"github.com/kandev/kandev/internal/task/models"
@@ -14,15 +15,9 @@ func (s *Service) WaitForDetachedClarification(ctx context.Context, taskID, sess
 	if taskID == "" || sessionID == "" {
 		return clarification.ErrClarificationSessionRecoveryRequired
 	}
-	block, err := s.GetOpenSessionRecoveryBlock(ctx, sessionID)
-	if err != nil {
-		return clarification.ErrClarificationSessionRecoveryRequired
-	}
-	if block == nil {
-		return nil
-	}
-	if block.ConsumerReference != agentDeliveryConsumer {
-		return clarification.ErrClarificationSessionRecoveryRequired
+	err := s.detachedAnswerReady(ctx, sessionID)
+	if !errors.Is(err, clarification.ErrClarificationSessionRecoveryRequired) {
+		return err
 	}
 
 	ownerCtx := s.recoveryLifecycleContext()
@@ -31,8 +26,12 @@ func (s *Service) WaitForDetachedClarification(ctx context.Context, taskID, sess
 		return clarification.ErrClarificationSessionRecoveryRequired
 	}
 	candidate, err := s.focusedRestartCandidate(ctx, &LaunchSessionRequest{TaskID: taskID, SessionID: sessionID})
-	if err != nil || candidate == nil {
-		return clarification.ErrClarificationSessionRecoveryRequired
+	if err != nil {
+		return err
+	}
+	if candidate == nil {
+		// A restore may resolve the block between the readiness check and this lookup.
+		return s.detachedAnswerReady(ctx, sessionID)
 	}
 
 	queue := s.restartRestoreScheduler(ownerCtx)
@@ -46,9 +45,14 @@ func (s *Service) WaitForDetachedClarification(ctx context.Context, taskID, sess
 	case <-job.done:
 	}
 
-	block, err = s.GetOpenSessionRecoveryBlock(ctx, sessionID)
-	if err != nil || block != nil {
+	return s.detachedAnswerReady(ctx, sessionID)
+}
+
+// detachedAnswerReady applies prompt admission's own block check.
+func (s *Service) detachedAnswerReady(ctx context.Context, sessionID string) error {
+	err := s.checkSessionRecoveryBlock(ctx, sessionID)
+	if errors.Is(err, ErrSessionRecoveryRequired) {
 		return clarification.ErrClarificationSessionRecoveryRequired
 	}
-	return nil
+	return err
 }

@@ -390,6 +390,186 @@ Independent of orders 01 to 08. Order 10 needs its codes. Run Go test builds one
     },
     "verdict": "pass",
     "resolution": "Refresh the evidence receipt to include all implementation files changed by this order."
+  },
+  {
+    "id": "wait-before-claim",
+    "attempt": 3,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "6fb916493f63e9bdf3e24140f14d8898497a8a65216deba42c9235ea6b3eaea9",
+    "observed": "The complete clarification package passed under the race detector; the detached answer remains unclaimed until readiness, then resumes once.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log": "e148bd05122bd0b2695ab68a13d01360297442c5c0af23454901dc97879e6f1e"
+    },
+    "verdict": "pass",
+    "resolution": "The previous receipt was stale after the wait readiness path changed. The new tests failed against the prior source via overlay, then the clarification, orchestrator and MCP focused checks passed on the corrected source."
+  },
+  {
+    "id": "join-restore",
+    "attempt": 3,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "6fb916493f63e9bdf3e24140f14d8898497a8a65216deba42c9235ea6b3eaea9",
+    "observed": "The orchestrator restore-wait and silent-restore regressions passed under the race detector, including joining an in-flight restore.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log": "e148bd05122bd0b2695ab68a13d01360297442c5c0af23454901dc97879e6f1e"
+    },
+    "verdict": "pass",
+    "resolution": "The previous receipt was stale after the wait readiness path changed. The new tests failed against the prior source via overlay, then the clarification, orchestrator and MCP focused checks passed on the corrected source."
+  },
+  {
+    "id": "not-ready",
+    "attempt": 3,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "6fb916493f63e9bdf3e24140f14d8898497a8a65216deba42c9235ea6b3eaea9",
+    "observed": "Failed restore and unavailable-route cases remained recovery-required; caller deadline remained session-resuming and did not cancel the owner job.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log": "e148bd05122bd0b2695ab68a13d01360297442c5c0af23454901dc97879e6f1e"
+    },
+    "verdict": "pass",
+    "resolution": "The previous receipt was stale after the wait readiness path changed. The new tests failed against the prior source via overlay, then the clarification, orchestrator and MCP focused checks passed on the corrected source."
+  },
+  {
+    "id": "no-wait",
+    "attempt": 3,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "6fb916493f63e9bdf3e24140f14d8898497a8a65216deba42c9235ea6b3eaea9",
+    "observed": "Rejections, live waiters and unblocked sessions kept their existing no-wait behavior; the full clarification package passed under the race detector.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log": "e148bd05122bd0b2695ab68a13d01360297442c5c0af23454901dc97879e6f1e"
+    },
+    "verdict": "pass",
+    "resolution": "The previous receipt was stale after the wait readiness path changed. The new tests failed against the prior source via overlay, then the clarification, orchestrator and MCP focused checks passed on the corrected source."
+  },
+  {
+    "id": "same-readiness",
+    "attempt": 3,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "6fb916493f63e9bdf3e24140f14d8898497a8a65216deba42c9235ea6b3eaea9",
+    "observed": "Loaded native evidence made the wait succeed like prompt admission; a canceled readiness lookup preserved context.Canceled.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log": "e148bd05122bd0b2695ab68a13d01360297442c5c0af23454901dc97879e6f1e"
+    },
+    "verdict": "pass",
+    "resolution": "The previous receipt was stale after the wait readiness path changed. The new tests failed against the prior source via overlay, then the clarification, orchestrator and MCP focused checks passed on the corrected source."
+  },
+  {
+    "id": "write-deadline",
+    "attempt": 3,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "6fb916493f63e9bdf3e24140f14d8898497a8a65216deba42c9235ea6b3eaea9",
+    "observed": "The full clarification package passed under the race detector, including the response surviving the server write deadline.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log": "e148bd05122bd0b2695ab68a13d01360297442c5c0af23454901dc97879e6f1e"
+    },
+    "verdict": "pass",
+    "resolution": "The previous receipt was stale after the wait readiness path changed. The new tests failed against the prior source via overlay, then the clarification, orchestrator and MCP focused checks passed on the corrected source."
+  },
+  {
+    "id": "wait-before-claim",
+    "attempt": 4,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "6fb916493f63e9bdf3e24140f14d8898497a8a65216deba42c9235ea6b3eaea9",
+    "observed": "The complete clarification package passed under the race detector; the detached answer remains unclaimed until readiness, then resumes once.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log": "e148bd05122bd0b2695ab68a13d01360297442c5c0af23454901dc97879e6f1e"
+    },
+    "verdict": "pass",
+    "resolution": "The previous receipt was stale after the wait readiness path changed. The new tests failed against the prior source via overlay, then the clarification, orchestrator and MCP focused checks passed on the corrected source."
+  },
+  {
+    "id": "join-restore",
+    "attempt": 4,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "6fb916493f63e9bdf3e24140f14d8898497a8a65216deba42c9235ea6b3eaea9",
+    "observed": "The orchestrator restore-wait and silent-restore regressions passed under the race detector, including joining an in-flight restore.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log": "e148bd05122bd0b2695ab68a13d01360297442c5c0af23454901dc97879e6f1e"
+    },
+    "verdict": "pass",
+    "resolution": "The previous receipt was stale after the wait readiness path changed. The new tests failed against the prior source via overlay, then the clarification, orchestrator and MCP focused checks passed on the corrected source."
+  },
+  {
+    "id": "not-ready",
+    "attempt": 4,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "6fb916493f63e9bdf3e24140f14d8898497a8a65216deba42c9235ea6b3eaea9",
+    "observed": "Failed restore and unavailable-route cases remained recovery-required; caller deadline remained session-resuming and did not cancel the owner job.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log": "e148bd05122bd0b2695ab68a13d01360297442c5c0af23454901dc97879e6f1e"
+    },
+    "verdict": "pass",
+    "resolution": "The previous receipt was stale after the wait readiness path changed. The new tests failed against the prior source via overlay, then the clarification, orchestrator and MCP focused checks passed on the corrected source."
+  },
+  {
+    "id": "no-wait",
+    "attempt": 4,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "6fb916493f63e9bdf3e24140f14d8898497a8a65216deba42c9235ea6b3eaea9",
+    "observed": "Rejections, live waiters and unblocked sessions kept their existing no-wait behavior; the full clarification package passed under the race detector.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log": "e148bd05122bd0b2695ab68a13d01360297442c5c0af23454901dc97879e6f1e"
+    },
+    "verdict": "pass",
+    "resolution": "The previous receipt was stale after the wait readiness path changed. The new tests failed against the prior source via overlay, then the clarification, orchestrator and MCP focused checks passed on the corrected source."
+  },
+  {
+    "id": "same-readiness",
+    "attempt": 4,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "6fb916493f63e9bdf3e24140f14d8898497a8a65216deba42c9235ea6b3eaea9",
+    "observed": "Loaded native evidence made the wait succeed like prompt admission; a canceled readiness lookup preserved context.Canceled.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log": "e148bd05122bd0b2695ab68a13d01360297442c5c0af23454901dc97879e6f1e"
+    },
+    "verdict": "pass",
+    "resolution": "The previous receipt was stale after the wait readiness path changed. The new tests failed against the prior source via overlay, then the clarification, orchestrator and MCP focused checks passed on the corrected source."
+  },
+  {
+    "id": "write-deadline",
+    "attempt": 4,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the listed corrections present.",
+    "digest": "6fb916493f63e9bdf3e24140f14d8898497a8a65216deba42c9235ea6b3eaea9",
+    "observed": "The full clarification package passed under the race detector, including the response surviving the server write deadline.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-09-final-2027-01-02.log": "e148bd05122bd0b2695ab68a13d01360297442c5c0af23454901dc97879e6f1e"
+    },
+    "verdict": "pass",
+    "resolution": "The previous receipt was stale after the wait readiness path changed. The new tests failed against the prior source via overlay, then the clarification, orchestrator and MCP focused checks passed on the corrected source."
   }
 ]
 ```

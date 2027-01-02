@@ -287,6 +287,123 @@ func TestWaitForDetachedResumeWithoutBlock(t *testing.T) {
 	require.Nil(t, f.service.silentRestoreQueue, "a session without a block must not schedule restoration")
 }
 
+func TestWaitForDetachedResumeReportsRecoveryRequired(t *testing.T) {
+	t.Run("failed restore keeps the block closed", func(t *testing.T) {
+		ctx := context.Background()
+		f := newRestartSynthesizedClarificationFixture(t, "wait-fails")
+		f.service.recoveryLifecycleCtx = ctx
+		queue := f.service.restartRestoreScheduler(ctx)
+		defer queue.stop()
+
+		started := make(chan struct{})
+		release := make(chan struct{})
+		job := queue.submit(models.SilentRestoreCandidate{
+			TaskID: f.session.TaskID, SessionID: f.session.ID, WorkspaceID: "ws1",
+		}, func(context.Context, models.SilentRestoreCandidate) error {
+			close(started)
+			<-release
+			return errors.New("test restore failure")
+		})
+		<-started
+
+		waitDone := make(chan error, 1)
+		go func() {
+			waitDone <- f.service.WaitForDetachedClarification(ctx, f.session.TaskID, f.session.ID)
+		}()
+		select {
+		case err := <-waitDone:
+			t.Fatalf("wait returned before the restore finished: %v", err)
+		case <-time.After(20 * time.Millisecond):
+		}
+		close(release)
+		require.ErrorIs(t, <-waitDone, clarification.ErrClarificationSessionRecoveryRequired)
+		<-job.done
+	})
+
+	t.Run("session cannot be restored", func(t *testing.T) {
+		ctx := context.Background()
+		f := newRestartSynthesizedClarificationFixture(t, "wait-ineligible")
+		f.service.recoveryLifecycleCtx = ctx
+		_, err := f.repo.DB().ExecContext(ctx, `UPDATE task_sessions SET route_state = 'unavailable' WHERE id = ?`, f.session.ID)
+		require.NoError(t, err)
+
+		require.ErrorIs(t,
+			f.service.WaitForDetachedClarification(ctx, f.session.TaskID, f.session.ID),
+			clarification.ErrClarificationSessionRecoveryRequired,
+		)
+		require.Nil(t, f.service.silentRestoreQueue, "an ineligible session must not queue a restore")
+	})
+
+	t.Run("expired wait leaves the restore running", func(t *testing.T) {
+		f := newRestartSynthesizedClarificationFixture(t, "wait-expires")
+		f.service.recoveryLifecycleCtx = context.Background()
+		queue := f.service.restartRestoreScheduler(context.Background())
+		defer queue.stop()
+
+		started := make(chan struct{})
+		release := make(chan struct{})
+		job := queue.submit(models.SilentRestoreCandidate{
+			TaskID: f.session.TaskID, SessionID: f.session.ID, WorkspaceID: "ws1",
+		}, func(jobCtx context.Context, _ models.SilentRestoreCandidate) error {
+			close(started)
+			<-release
+			return jobCtx.Err()
+		})
+		<-started
+
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+		require.ErrorIs(t,
+			f.service.WaitForDetachedClarification(ctx, f.session.TaskID, f.session.ID),
+			context.DeadlineExceeded,
+		)
+		require.NoError(t, job.ctx.Err(), "the request deadline must not cancel the shared restore")
+		close(release)
+		<-job.done
+		require.NoError(t, job.err)
+	})
+}
+
+func TestWaitForDetachedResumeUsesPromptAdmission(t *testing.T) {
+	ctx := context.Background()
+	service, manager, block, submission, _, _ := nativeResumeFixture(t, "unknown_prompt_outcome", false, false)
+	repo := service.repo.(*sqliterepo.Repository)
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, submission.SessionID, models.SessionMetaKeyAgentDeliveryRecovery, nil))
+	_, err := repo.DB().ExecContext(ctx, `UPDATE session_recovery_blocks SET delivery_stream_id = '' WHERE id = ?`, block.ID)
+	require.NoError(t, err)
+	running, err := repo.GetExecutorRunningBySessionID(ctx, submission.SessionID)
+	require.NoError(t, err)
+	service.agentManager = &loadedNativeProofTestManager{&nativeProofTestManager{
+		nativeResumeTestManager: manager,
+		proof: func(context.Context, string) (*models.NativeResumeDeliveryEvidence, error) {
+			return &models.NativeResumeDeliveryEvidence{
+				SessionID: submission.SessionID, IncarnationID: submission.IncarnationID,
+				HarnessGeneration: submission.HarnessGeneration, NativeSessionID: "native-conversation",
+				ExecutionID: running.AgentExecutionID, StreamID: block.DeliveryStreamID,
+				Submissions: []models.NativeResumeSubmissionEvidence{{
+					ID: submission.ID, HarnessGeneration: submission.HarnessGeneration,
+					PayloadHash: submission.PayloadHash, StreamID: block.DeliveryStreamID,
+				}},
+			}, nil
+		},
+	}}
+
+	require.NoError(t, service.WaitForDetachedClarification(ctx, "task1", submission.SessionID))
+	require.NoError(t, service.checkSessionRecoveryBlock(ctx, submission.SessionID), "prompt admission accepts the same session")
+	require.Nil(t, service.silentRestoreQueue, "loaded native evidence must not queue another restore")
+}
+
+func TestWaitForDetachedResumeKeepsLookupErrors(t *testing.T) {
+	f := newRestartSynthesizedClarificationFixture(t, "wait-lookup")
+	f.service.recoveryLifecycleCtx = context.Background()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	err := f.service.WaitForDetachedClarification(ctx, f.session.TaskID, f.session.ID)
+	require.ErrorIs(t, err, context.Canceled)
+	require.NotErrorIs(t, err, clarification.ErrClarificationSessionRecoveryRequired)
+}
+
 func TestRestartSynthesizedBlockMatchingRejectsBoundOrIncompleteRecovery(t *testing.T) {
 	now := time.Now().UTC()
 	recovery := models.AgentDeliveryRecovery{

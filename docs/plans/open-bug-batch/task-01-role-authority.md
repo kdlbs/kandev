@@ -48,6 +48,7 @@ Role definitions, hiding controls in the web UI, the Jira checks that are alread
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6608.json",
     "apps/backend/internal/automation/handlers.go",
     "apps/backend/internal/automation/handlers_test.go",
     "apps/backend/internal/automation/service.go",
@@ -282,6 +283,51 @@ The [role scope mapping](../../specs/auth/requirements/roles-and-scopes.md) and 
       "/home/worker/.cache/kdev-control/runs/task-60e5aac0-f130-43de-91a0-4444524e9458-implement/task-01-authorization-attempt-2.md": "739a28a22ada3d8e57f45f8765ffc24493a23b49ad495bb8e18c24cc7b960db7"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "S1",
+    "attempt": 4,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the release note and input declaration updated.",
+    "digest": "fd9d918a471a7cec8e9e3d14175fe0086b89b4d8c2b163b6f9e80fd61708236a",
+    "observed": "Automation authorization regressions passed: read-only callers were refused every protected mutation and secret read without changing stored automation state or starting a run.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-01-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-01-final-2027-01-02.log": "364cb4b656e8291b444e96d51829dd5aded3fbb2a2fcfa9ffdad14bbb81a8236"
+    },
+    "verdict": "pass",
+    "resolution": "The release highlight is now a declared Order 01 input. Corrected its wording and reran both focused authorization package checks on the current inputs."
+  },
+  {
+    "id": "S2",
+    "attempt": 4,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the release note and input declaration updated.",
+    "digest": "fd9d918a471a7cec8e9e3d14175fe0086b89b4d8c2b163b6f9e80fd61708236a",
+    "observed": "Workflow-sync authorization regressions passed: collaborators and viewers were refused sync changes and manual runs without changing configuration or calling the provider.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-01-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-01-final-2027-01-02.log": "364cb4b656e8291b444e96d51829dd5aded3fbb2a2fcfa9ffdad14bbb81a8236"
+    },
+    "verdict": "pass",
+    "resolution": "The release highlight is now a declared Order 01 input. Corrected its wording and reran both focused authorization package checks on the current inputs."
+  },
+  {
+    "id": "S3",
+    "attempt": 4,
+    "revision": "Working tree on feature/open-bug-issues-and-ac0 at HEAD 9a14dbde92ee2f53c30de99dee4329c72694eca9 with the release note and input declaration updated.",
+    "digest": "fd9d918a471a7cec8e9e3d14175fe0086b89b4d8c2b163b6f9e80fd61708236a",
+    "observed": "Authorized collaborator automation operations and no-identity background sync regressions passed; both affected packages passed their focused checks.",
+    "evidence": [
+      "docs/plans/open-bug-batch/evidence/task-01-final-2027-01-02.log"
+    ],
+    "sha256": {
+      "docs/plans/open-bug-batch/evidence/task-01-final-2027-01-02.log": "364cb4b656e8291b444e96d51829dd5aded3fbb2a2fcfa9ffdad14bbb81a8236"
+    },
+    "verdict": "pass",
+    "resolution": "The release highlight is now a declared Order 01 input. Corrected its wording and reran both focused authorization package checks on the current inputs."
   }
 ]
 ```
