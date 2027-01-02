@@ -6,8 +6,10 @@ import { IconArrowLeft } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@kandev/ui/card";
 import { cn } from "@kandev/ui/utils";
+import Link from "@/components/routing/app-link";
 import type { ChatCardSnapshot } from "@/lib/plugins/chat-card";
 import { reportCardRuntimeError } from "@/lib/plugins/chat-card-api";
+import { getCardOriginChat, type CardOriginChat } from "@/lib/plugins/chat-card-origin";
 import { CardUserGestureBoundary } from "@/lib/plugins/card-user-gesture";
 import { PluginActionSurfaceProvider } from "./plugin-action-surface";
 import { ChatCardErrorBoundary } from "./chat-card-error-boundary";
@@ -38,16 +40,36 @@ export type ChatCardPanelProps = {
 
 const TEXT = "text-sm text-muted-foreground";
 
-function FailedText({ onRetry }: { onRetry: () => void }) {
+function FailedText({
+  onRetry,
+  originChat,
+}: {
+  onRetry: () => void;
+  originChat: CardOriginChat | null;
+}) {
   const { t } = useTranslation("plugins");
+  const touchTargets = useTouchTargets();
+  const buttonClass = touchTargets ? "min-h-11" : undefined;
   return (
     <div className="flex flex-col items-start gap-3">
       <p role="alert" className={TEXT}>
         {t("chatCardFailed")}
       </p>
-      <Button type="button" variant="outline" onClick={onRetry}>
-        {t("chatCardTryAgain")}
-      </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" className={buttonClass} onClick={onRetry}>
+          {t("chatCardTryAgain")}
+        </Button>
+        {originChat && !originChat.gone ? (
+          <Button asChild variant="outline" className={buttonClass}>
+            <Link href={originChat.href}>{t("chatCardOpenChat")}</Link>
+          </Button>
+        ) : null}
+      </div>
+      {originChat?.gone ? (
+        <p role="status" className={TEXT}>
+          {t("chatCardSendChatGone")}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -147,6 +169,7 @@ export function PanelBody({
   onDecline,
 }: ChatCardPanelBodyProps): ReactNode {
   const { t } = useTranslation("plugins");
+  const originChat = getCardOriginChat(snapshot);
   switch (snapshot.phase) {
     case "approval":
       return <ApprovalState snapshot={snapshot} onAllow={onAllow} onDecline={onDecline} />;
@@ -172,6 +195,7 @@ export function PanelBody({
             }}
             fallback={(reset) => (
               <FailedText
+                originChat={originChat}
                 onRetry={() => {
                   reset();
                   onRetry();
@@ -213,7 +237,7 @@ export function PanelBody({
         </>
       );
     case "failed":
-      return <FailedText onRetry={onRetry} />;
+      return <FailedText originChat={originChat} onRetry={onRetry} />;
     default:
       return null;
   }

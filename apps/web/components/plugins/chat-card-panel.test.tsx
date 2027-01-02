@@ -569,7 +569,7 @@ function tasksSnapshot(overrides: Partial<ChatCardSnapshot> = {}): ChatCardSnaps
 }
 
 describe("ChatCardPanel open larger", () => {
-  it("shows Open larger only on desktop live task cards", () => {
+  it("shows Open larger on desktop live cards including non-task cards", () => {
     const p = props(tasksSnapshot());
     const { rerender } = render(<ChatCardPanel {...p} />);
     const button = screen.getByRole("button", { name: OPEN_LARGER });
@@ -591,7 +591,7 @@ describe("ChatCardPanel open larger", () => {
         })}
       />,
     );
-    expect(screen.queryByRole("button", { name: OPEN_LARGER })).toBeNull();
+    expect(screen.getByRole("button", { name: OPEN_LARGER })).not.toBeNull();
   });
 
   it("opens a wide dialog with the title and the card in a desktop surface", () => {
