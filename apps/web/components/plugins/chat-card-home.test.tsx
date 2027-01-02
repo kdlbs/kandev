@@ -551,4 +551,26 @@ describe("ChatCardHomeColumn several cards", () => {
     expect(screen.getByTestId("recent").parentElement?.className).toContain("mt-6");
     expect(screen.getByTestId("recent").parentElement?.className).toContain("top-full");
   });
+
+  it("does not count removed tombstones as reorderable cards", async () => {
+    const removedCard: ChatCardSnapshot = {
+      ...liveSnapshot(),
+      id: "chat-removed",
+      phase: "removed",
+      card: null,
+      component: null,
+      title: null,
+      canUndo: true,
+    };
+    state.snapshot = multiSnapshot([removedCard, liveCard("chat-a", "Card A")]);
+    state.mobile = false;
+    setContainerWidth(1088);
+    renderColumn();
+
+    const trigger = screen.getByRole("button", { name: CARD_ACTIONS });
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    await screen.findByRole("menu");
+    expect(screen.queryByRole("menuitem", { name: "Move up" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Move down" })).toBeNull();
+  });
 });

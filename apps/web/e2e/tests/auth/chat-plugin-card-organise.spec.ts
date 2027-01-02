@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type TestInfo } from "@playwright/test";
 import { backendFixture as test } from "../../fixtures/backend";
 import { WORKBENCH_ENV } from "../../helpers/workbench-mode";
 import {
@@ -21,14 +21,11 @@ const ADMIN = {
   displayName: "Card Organise Owner",
 };
 
-const SHOT_DIR =
-  process.env.KANDEV_E2E_SCREENSHOT_DIR ||
-  "/root/.cache/kdev-control/runs/workbench/screenshots/card-organise-6215";
-
-async function saveShot(page: Page, name: string): Promise<void> {
-  fs.mkdirSync(SHOT_DIR, { recursive: true });
+async function saveShot(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  const shotDir = process.env.KANDEV_E2E_SCREENSHOT_DIR || testInfo.outputPath("screenshots");
+  fs.mkdirSync(shotDir, { recursive: true });
   await page.screenshot({
-    path: path.join(SHOT_DIR, name),
+    path: path.join(shotDir, name),
     fullPage: false,
     animations: "disabled",
   });
@@ -51,7 +48,7 @@ test.describe.serial("chat card organise", () => {
   test("reorders cards and hides a page card from Home on desktop and phone", async ({
     browser,
     backend,
-  }) => {
+  }, testInfo) => {
     test.setTimeout(240_000);
     const context = await browser.newContext({
       baseURL: backend.frontendUrl,
@@ -97,7 +94,7 @@ test.describe.serial("chat card organise", () => {
       await expect(homeCard(page, "Second card")).toBeVisible({ timeout: 30_000 });
 
       await setCardPageTheme(page, "light");
-      await saveShot(page, "desktop-1440-light-initial.png");
+      await saveShot(page, testInfo, "desktop-1440-light-initial.png");
 
       // Open Second card menu and move it up.
       const secondPanel = homeCard(page, "Second card");
@@ -106,7 +103,7 @@ test.describe.serial("chat card organise", () => {
       const moveDown = page.getByRole("menuitem", { name: "Move down" });
       await expect(moveUp).toBeEnabled();
       await expect(moveDown).toBeDisabled();
-      await saveShot(page, "desktop-1440-light-menu.png");
+      await saveShot(page, testInfo, "desktop-1440-light-menu.png");
       await moveUp.click();
 
       await waitForCard(
@@ -138,7 +135,7 @@ test.describe.serial("chat card organise", () => {
       await setCardPageTheme(page, "dark");
       await page.getByRole("button", { name: "Card actions" }).click();
       await expect(page.getByRole("menuitem", { name: "Show on Home" })).toBeVisible();
-      await saveShot(page, "desktop-1440-dark-page-menu.png");
+      await saveShot(page, testInfo, "desktop-1440-dark-page-menu.png");
       await page.keyboard.press("Escape");
 
       // Back to Home: only First card should be shown.
@@ -148,7 +145,7 @@ test.describe.serial("chat card organise", () => {
         .click();
       await expect(homeCard(page, "First card")).toBeVisible();
       await expect(homeCard(page, "Second card")).toHaveCount(0);
-      await saveShot(page, "desktop-1440-dark-home-hidden.png");
+      await saveShot(page, testInfo, "desktop-1440-dark-home-hidden.png");
 
       // Show Second card back on Home from its page.
       await page.goto(`/pages/${encodeURIComponent(secondChat.draftId)}`);
@@ -178,7 +175,7 @@ test.describe.serial("chat card organise", () => {
       await expect
         .poll(async () => (await phoneMoveDown.boundingBox())?.height ?? 0)
         .toBeGreaterThanOrEqual(44);
-      await saveShot(page, "phone-390-light-menu.png");
+      await saveShot(page, testInfo, "phone-390-light-menu.png");
       await phoneMoveDown.click();
 
       await waitForCard(
@@ -194,7 +191,7 @@ test.describe.serial("chat card organise", () => {
       await page.getByTestId("chat-card-row").filter({ hasText: "Second card" }).click();
       await expect(fullView).toBeVisible();
       await fullView.getByRole("button", { name: "Card actions" }).click();
-      await saveShot(page, "phone-390-dark-menu.png");
+      await saveShot(page, testInfo, "phone-390-dark-menu.png");
     } finally {
       await context.close();
     }

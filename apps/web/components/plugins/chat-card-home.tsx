@@ -117,23 +117,32 @@ function cardKey(card: ChatCardSnapshot, index: number): string {
   return id || `card-${index}`;
 }
 
+function isReorderableCard(card: ChatCardSnapshot): boolean {
+  return Boolean(card.phase !== "removed" && cardIdentity(card) && (card.card || card.pending));
+}
+
+function reorderMeta(cards: ChatCardSnapshot[], card: ChatCardSnapshot) {
+  if (!isReorderableCard(card)) return { canReorder: false, index: -1, count: 0 };
+  const reorderable = cards.filter(isReorderableCard);
+  const index = reorderable.indexOf(card);
+  return { canReorder: reorderable.length > 1 && index >= 0, index, count: reorderable.length };
+}
+
 function CardPanel({
   card,
   variant,
   onBack,
   setPage,
-  index,
-  count,
+  cards,
 }: {
   card: ChatCardSnapshot;
   variant: "desktop" | "phone" | "phone-full";
   onBack?: () => void;
   setPage: SetPage;
-  index: number;
-  count: number;
+  cards: ChatCardSnapshot[];
 }) {
   const id = cardIdentity(card);
-  const canReorder = count > 1 && Boolean(id && (card.card || card.pending));
+  const { canReorder, index, count } = reorderMeta(cards, card);
   return (
     <ChatCardPanel
       snapshot={card}
@@ -193,8 +202,7 @@ function CompactContent({
               card={card}
               variant={isMobile ? "phone" : "desktop"}
               setPage={setPage}
-              index={index}
-              count={cards.length}
+              cards={cards}
             />
           );
         })}
@@ -209,8 +217,7 @@ function CompactContent({
             variant="phone-full"
             onBack={() => setOpenCardId(null)}
             setPage={setPage}
-            index={openCardIndex}
-            count={cards.length}
+            cards={cards}
           />
         </div>
       ) : null}
@@ -245,8 +252,7 @@ function WideContent({
             card={card}
             variant="desktop"
             setPage={setPage}
-            index={index}
-            count={cards.length}
+            cards={cards}
           />
         ))}
       </div>
