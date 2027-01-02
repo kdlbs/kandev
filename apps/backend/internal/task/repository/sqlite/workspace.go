@@ -42,53 +42,50 @@ func (r *Repository) prepareWorkspace(workspace *models.Workspace) {
 }
 
 func (r *Repository) insertWorkspace(ctx context.Context, exec sqlx.ExtContext, workspace *models.Workspace) error {
-	var appPreferences *string
-	if workspace.AppPreferences != nil {
+	columns := workspaceColumns
+	values := "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
+	args := []any{
+		workspace.ID, workspace.Name, workspace.Description, workspace.OwnerID,
+		workspace.OwnershipRevision, workspace.OrgID, workspace.UnitID,
+		workspace.DefaultExecutorID, workspace.DefaultEnvironmentID, workspace.DefaultAgentProfileID,
+		workspace.DefaultConfigAgentProfileID, workspace.TaskPrefix, workspace.TaskSequence,
+		workspace.OfficeWorkflowID, workspace.ACPIdleSuspensionEnabled, workspace.ACPIdleTimeoutMinutes,
+		workspace.CreatedAt, workspace.UpdatedAt,
+	}
+	if !r.workspaceAppsIgnored && workspace.AppPreferences != nil {
 		encoded, err := json.Marshal(workspace.AppPreferences)
 		if err != nil {
 			return err
 		}
-		value := string(encoded)
-		appPreferences = &value
+		columns += ", app_preferences"
+		values += ", ?"
+		args = append(args, string(encoded))
 	}
-	_, err := exec.ExecContext(ctx, r.db.Rebind(`
-		INSERT INTO workspaces (
-			id,
-			name,
-			description,
-			owner_id,
-			ownership_revision,
-			org_id,
-			unit_id,
-			default_executor_id,
-			default_environment_id,
-			default_agent_profile_id,
-			default_config_agent_profile_id,
-			task_prefix,
-			task_sequence,
-			office_workflow_id,
-			acp_idle_suspension_enabled,
-			acp_idle_timeout_minutes,
-			created_at,
-			updated_at,
-			app_preferences
-		)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`), workspace.ID, workspace.Name, workspace.Description, workspace.OwnerID, workspace.OwnershipRevision, workspace.OrgID, workspace.UnitID, workspace.DefaultExecutorID, workspace.DefaultEnvironmentID, workspace.DefaultAgentProfileID, workspace.DefaultConfigAgentProfileID, workspace.TaskPrefix, workspace.TaskSequence, workspace.OfficeWorkflowID, workspace.ACPIdleSuspensionEnabled, workspace.ACPIdleTimeoutMinutes, workspace.CreatedAt, workspace.UpdatedAt, appPreferences)
-
+	query := "INSERT INTO workspaces (" + columns + ") VALUES (" + values + ")"
+	_, err := exec.ExecContext(ctx, r.db.Rebind(query), args...)
 	return err
 }
 
 // GetWorkspace retrieves a workspace by ID
 func (r *Repository) GetWorkspace(ctx context.Context, id string) (*models.Workspace, error) {
-	workspace, err := r.scanWorkspaceRow(db.QueryerFor(ctx, r.ro).QueryRowContext(ctx, r.ro.Rebind("SELECT "+workspaceSelectColumns+" FROM workspaces WHERE id = ?"), id))
+	query := "SELECT " + r.workspaceReadColumns() + " FROM workspaces WHERE id = ?"
+	workspace, err := r.scanWorkspaceRow(db.QueryerFor(ctx, r.ro).QueryRowContext(ctx, r.ro.Rebind(query), id))
 	if err == sql.ErrNoRows {
 		return nil, workspaceNotFoundError(id)
 	}
 	return workspace, err
 }
 
-const workspaceSelectColumns = "id, name, description, owner_id, ownership_revision, org_id, unit_id, default_executor_id, default_environment_id, default_agent_profile_id, default_config_agent_profile_id, task_prefix, task_sequence, office_workflow_id, acp_idle_suspension_enabled, acp_idle_timeout_minutes, created_at, updated_at, app_preferences"
+const workspaceColumns = "id, name, description, owner_id, ownership_revision, org_id, unit_id, " +
+	"default_executor_id, default_environment_id, default_agent_profile_id, default_config_agent_profile_id, " +
+	"task_prefix, task_sequence, office_workflow_id, acp_idle_suspension_enabled, acp_idle_timeout_minutes, created_at, updated_at"
+
+func (r *Repository) workspaceReadColumns() string {
+	if r.workspaceAppsIgnored {
+		return workspaceColumns + ", NULL"
+	}
+	return workspaceColumns + ", app_preferences"
+}
 
 type workspaceScanner interface {
 	Scan(...any) error
@@ -141,7 +138,7 @@ func (r *Repository) scanWorkspaceRow(scanner workspaceScanner) (*models.Workspa
 	if err != nil {
 		return nil, err
 	}
-	if appPreferences.Valid && !r.workspaceAppsIgnored {
+	if appPreferences.Valid {
 		workspace.AppPreferences = decodeWorkspaceAppPreferences(appPreferences.String)
 		if workspace.AppPreferences == nil && r.log != nil {
 			r.log.Warn("invalid stored workspace app preferences", zap.String("workspace_id", workspace.ID))
@@ -600,7 +597,7 @@ func (r *Repository) ClaimUnownedWorkspaces(ctx context.Context, ownerID string)
 }
 
 func (r *Repository) ListWorkspaces(ctx context.Context) ([]*models.Workspace, error) {
-	rows, err := r.ro.QueryContext(ctx, "SELECT "+workspaceSelectColumns+" FROM workspaces ORDER BY created_at DESC")
+	rows, err := r.ro.QueryContext(ctx, "SELECT "+r.workspaceReadColumns()+" FROM workspaces ORDER BY created_at DESC")
 	if err != nil {
 		return nil, err
 	}

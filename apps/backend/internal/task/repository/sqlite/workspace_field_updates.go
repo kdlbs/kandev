@@ -44,7 +44,7 @@ func (r *Repository) UpdateWorkspaceFields(ctx context.Context, id string, updat
 	if update.ACPIdleTimeoutMinutes != nil {
 		appendValue("acp_idle_timeout_minutes", *update.ACPIdleTimeoutMinutes)
 	}
-	if update.AppPreferences != nil {
+	if !r.workspaceAppsIgnored && update.AppPreferences != nil {
 		encoded, err := json.Marshal(update.AppPreferences)
 		if err != nil {
 			return nil, err
@@ -57,7 +57,7 @@ func (r *Repository) UpdateWorkspaceFields(ctx context.Context, id string, updat
 		query += optimisticUpdatedAtPredicate
 		args = append(args, *expected)
 	}
-	query += " RETURNING " + workspaceSelectColumns
+	query += " RETURNING " + r.workspaceReadColumns()
 	workspace, err := r.scanWorkspaceRow(r.db.QueryRowContext(ctx, r.db.Rebind(query), args...))
 	if errors.Is(err, sql.ErrNoRows) {
 		if expected != nil {

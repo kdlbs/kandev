@@ -309,7 +309,13 @@ func NewWithDB(writer, reader *sqlx.DB, log *logger.Logger) (*Repository, error)
 // the database driver can finish before that driver reports cancellation; the
 // caller retains pool ownership until this constructor returns.
 func NewWithDBContext(ctx context.Context, writer, reader *sqlx.DB, log *logger.Logger) (*Repository, error) {
-	return newRepositoryContext(ctx, writer, reader, log, false)
+	return newRepositoryContext(ctx, writer, reader, log, false, true)
+}
+
+// NewForStartup defers the workspace app migration until ConfigureWorkspaceApps
+// receives the effective Workbench setting.
+func NewForStartup(ctx context.Context, writer, reader *sqlx.DB, log *logger.Logger) (*Repository, error) {
+	return newRepositoryContext(ctx, writer, reader, log, false, false)
 }
 
 // NewWithInitializedDB binds a repository to a database whose complete task
@@ -339,10 +345,10 @@ func NewReadOnlyWithDB(reader *sqlx.DB, log *logger.Logger) *Repository {
 }
 
 func newRepository(writer, reader *sqlx.DB, log *logger.Logger, ownsDB bool) (*Repository, error) {
-	return newRepositoryContext(context.Background(), writer, reader, log, ownsDB)
+	return newRepositoryContext(context.Background(), writer, reader, log, ownsDB, true)
 }
 
-func newRepositoryContext(ctx context.Context, writer, reader *sqlx.DB, log *logger.Logger, ownsDB bool) (*Repository, error) {
+func newRepositoryContext(ctx context.Context, writer, reader *sqlx.DB, log *logger.Logger, ownsDB, workspaceAppsEnabled bool) (*Repository, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -350,11 +356,12 @@ func newRepositoryContext(ctx context.Context, writer, reader *sqlx.DB, log *log
 		return nil, err
 	}
 	repo := &Repository{
-		db:      writer,
-		ro:      reader,
-		ownsDB:  ownsDB,
-		log:     log,
-		migrate: db.NewRequiredMigrateLoggerContext(writer, log, ctx),
+		db:                   writer,
+		ro:                   reader,
+		ownsDB:               ownsDB,
+		workspaceAppsIgnored: !workspaceAppsEnabled,
+		log:                  log,
+		migrate:              db.NewRequiredMigrateLoggerContext(writer, log, ctx),
 	}
 	if err := repo.initSchemaContext(ctx); err != nil {
 		if ownsDB {

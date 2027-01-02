@@ -85,7 +85,7 @@ func TestWorkspaceAppsDisabledKeepsSavedSwitches(t *testing.T) {
 		workspace := &models.Workspace{Name: "Saved", AppPreferences: saved}
 		require.NoError(t, repo.CreateWorkspace(ctx, workspace))
 
-		repo.SetWorkspaceAppsEnabled(false)
+		require.NoError(t, repo.ConfigureWorkspaceApps(ctx, false))
 		name := "Renamed"
 		_, err := repo.UpdateWorkspaceFields(ctx, workspace.ID, models.WorkspaceFieldUpdate{Name: &name}, nil)
 		require.NoError(t, err)
@@ -99,7 +99,7 @@ func TestWorkspaceAppsDisabledKeepsSavedSwitches(t *testing.T) {
 		require.NoError(t, err)
 		require.Empty(t, off)
 
-		repo.SetWorkspaceAppsEnabled(true)
+		require.NoError(t, repo.ConfigureWorkspaceApps(ctx, true))
 		restored, err := repo.GetWorkspace(ctx, workspace.ID)
 		require.NoError(t, err)
 		require.Equal(t, name, restored.Name)

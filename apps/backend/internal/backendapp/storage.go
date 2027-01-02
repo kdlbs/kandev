@@ -24,7 +24,6 @@ import (
 	"github.com/kandev/kandev/internal/secrets"
 	"github.com/kandev/kandev/internal/startup"
 	systemsettings "github.com/kandev/kandev/internal/system/settings"
-	"github.com/kandev/kandev/internal/task/repository"
 	tasksqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/kandev/kandev/internal/telemetrycontract"
 	terminalrepo "github.com/kandev/kandev/internal/terminal/repository"
@@ -78,7 +77,7 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 	if err := checkStartupContext(ctx, "task repository"); err != nil {
 		return nil, nil, nil, err
 	}
-	// repository.ProvideContext's own migrations and backfills open and
+	// The task repository's own migrations and backfills open and
 	// close several of their own steps under this same ApplyingMigrations
 	// phase (journal turns/messages, prompt_seq, message_timestamps,
 	// subagent_context). It must finish before the sweep step below opens:
@@ -86,8 +85,10 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 	// stores.repositories was already active would silently end the sweep
 	// and turn every later recordRequiredStore call in this function into a
 	// no-op against a step that is no longer current.
-	taskRepoImpl, cleanup, taskRepoErr := repository.ProvideContext(ctx, writer, reader, log)
-	cleanups = append(cleanups, cleanup)
+	taskRepoImpl, taskRepoErr := tasksqliterepo.NewForStartup(ctx, writer, reader, log)
+	if taskRepoErr == nil {
+		cleanups = append(cleanups, taskRepoImpl.Close)
+	}
 
 	startup.BeginStep(ctx, startup.StepStoresRepositories)
 	startup.SetTotal(ctx, startup.StepStoresRepositories, int64(tracker.SweepTotal(startup.StepStoresRepositories)))
@@ -269,6 +270,9 @@ func provideRepositories(ctx context.Context, cfg *config.Config, log *logger.Lo
 	}
 	if !validateResolvedFeaturePairForStorage(cfg, log) {
 		return nil, nil, nil, fmt.Errorf("validate resolved feature configuration")
+	}
+	if err := taskRepoImpl.ConfigureWorkspaceApps(ctx, cfg.Features.Workbench); err != nil {
+		return nil, nil, nil, fmt.Errorf("configure workspace app storage: %w", err)
 	}
 	if cfg.Features.DynamicAgentRouting {
 		if err := checkStartupContext(ctx, "legacy office routing migration"); err != nil {

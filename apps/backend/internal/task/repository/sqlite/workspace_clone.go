@@ -17,7 +17,7 @@ import (
 // GetWorkspaceForCloneTx holds source deletion/placement changes until the
 // caller's configuration transaction has settled.
 func (r *Repository) GetWorkspaceForCloneTx(ctx context.Context, tx *sqlx.Tx, id string) (*models.Workspace, error) {
-	query := `SELECT ` + workspaceSelectColumns + ` FROM workspaces WHERE id = ?`
+	query := `SELECT ` + r.workspaceReadColumns() + ` FROM workspaces WHERE id = ?`
 	if dialect.IsPostgres(tx.DriverName()) {
 		query += ` FOR SHARE`
 	}
